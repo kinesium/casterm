@@ -69,12 +69,19 @@ export class Screen {
     this.eye = new ResizeObserver(() => {
       if (this.body.clientWidth === wide || !this.body.clientWidth) return;
       wide = this.body.clientWidth;
-      const { cols, rows } = this.#room(), size = new DataView(new ArrayBuffer(8));
-      size.setUint16(0, cols, true);
-      size.setUint16(2, rows, true);
-      this.#tell(2, new Uint8Array(size.buffer));
+      this.#fit();
     });
     this.eye.observe(this.body);
+  }
+
+  /** Has the program draw for this phone, if it does for another width: that of the phone on its side, or the Mac's. */
+  #fit() {
+    const { cols, rows } = this.#room();
+    if (!this.terminal || cols === this.terminal.cols) return;
+    const size = new DataView(new ArrayBuffer(8));
+    size.setUint16(0, cols, true);
+    size.setUint16(2, rows, true);
+    this.#tell(2, new Uint8Array(size.buffer));
   }
 
   /** The columns and rows there is room for. */
@@ -87,7 +94,7 @@ export class Screen {
 
   connect() {
     if (this.#isOver || !this.terminal) return;
-    const { cols, rows } = this.#socket ? this.terminal : this.#room();
+    const { cols, rows } = this.#room();
     const before = this.#socket, socket = socketTo(`pane/${this.id}?cols=${cols}&rows=${rows}`);
     this.#socket = socket;
     before?.close();
@@ -121,6 +128,7 @@ export class Screen {
   }
   looks() {
     this.#tell(5, new Uint8Array([document.hidden ? 0 : 1]));
+    if (!document.hidden) this.#fit();
   }
   /** Types something as it is, for a program that takes each key by itself. */
   type(text) {

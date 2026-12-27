@@ -1,5 +1,5 @@
 // One pane on the whole phone: an agent's conversation, or a terminal, with what is asked or can be said below it.
-import { agents, sessionOf } from "./home.js";
+import { GOES_ON, agents, sessionOf } from "./home.js";
 import { ask, known } from "./link.js";
 import { formOf, icon, keepsKeyboard, light, make, nameOf, question, titleOf } from "./parts.js";
 import { field } from "./say.js";
@@ -13,8 +13,6 @@ const KEYS = [["esc", "Escape"], ["tab", "Tab"], ["^C", "Ctrl+C"], ["↑", "Up"]
 const HELD = 400, AGAIN = 90;
 /** An agent that was just started has this long to say where its conversation is. */
 const STARTS = 12000;
-/** The next question of a form comes a moment after the answer to the one before. */
-const GOES_ON = 1600;
 
 /** Whether an agent's conversation can be read: it told its file with how it is resumed. */
 const talks = (pane) => pane.agent?.resume?.some((word) => word.endsWith(".jsonl"));
@@ -28,6 +26,7 @@ export class Page {
   /** What the parts of the page were made of, so that only what changes is made anew. */
   #made = {};
   #wasThere = false;
+  #isClosed = false;
 
   /** `said` is what an agent that has just been started was told. */
   constructor(id, { leave, said }) {
@@ -58,7 +57,7 @@ export class Page {
 
   update() {
     const { pane } = this;
-    if (!pane) return;
+    if (!pane || this.#isClosed) return;
     this.#wasThere = true;
     const { agent } = pane, session = sessionOf(this.id), can = talks(pane);
     const isStarting = !can && this.startedAt && Date.now() - this.startedAt < STARTS;
@@ -192,6 +191,7 @@ export class Page {
     this.#view?.looks();
   }
   close() {
+    this.#isClosed = true;
     this.#view?.close();
   }
 }

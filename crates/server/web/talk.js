@@ -144,12 +144,14 @@ export class Talk {
     if (detail) return this.#waits.get(detail.id)?.(detail);
     if (before) {
       this.#earlier = 0;
-      this.#hold([...before, ...this.parts]);
+      this.#hold([...before.filter((part) => !this.#at.has(part.id)), ...this.parts]);
       return this.#keepingPlace(() => this.paint());
     }
     if (anew) {
-      this.#earlier = earlier;
-      this.#hold(parts);
+      // Connected again, what came before the first of these is here still.
+      const from = this.#at.get(parts[0]?.id);
+      if (from === undefined) this.#earlier = earlier;
+      this.#hold([...this.parts.slice(0, from ?? 0), ...parts]);
     } else {
       for (const part of parts) {
         const at = this.#at.get(part.id);

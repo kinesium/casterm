@@ -4,6 +4,8 @@ import { ask, known } from "./link.js";
 import { Kept, arrange, folderOf, formOf, glide, icon, keepsKeyboard, lasts, light, make, nameOf, question, since, titleOf } from "./parts.js";
 import { field } from "./say.js";
 
+/** An agent goes on, or asks the next question of its form, a moment after it was answered. */
+export const GOES_ON = 1600;
 const WAITS = ["blocked", "failed", "done"];
 /** How many, in the words of the island. */
 const COUNTED = { blocked: ["asks", "ask"], failed: ["failed", "failed"], done: ["done", "done"], working: ["at work", "at work"] };
@@ -32,6 +34,8 @@ export class Home {
   #isStale = false;
   /** The pane whose card the page grows out of, or goes back into. */
   opened = null;
+  /** Agents that were just answered here, as they were then: until they go on, their questions stay as they are. */
+  #answered = new Map();
 
   constructor(open) {
     this.#open = open;
@@ -46,6 +50,8 @@ export class Home {
       if (this.#isStale) this.update();
     }, 80);
     for (const end of ["pointerup", "pointercancel"]) addEventListener(end, lifted);
+    // A page that was put away under a finger never hears that it was lifted.
+    document.addEventListener("visibilitychange", lifted);
   }
 
   update() {
@@ -74,7 +80,10 @@ export class Home {
     const says = counts.filter(Boolean).join(", ") || (all.length ? "All quiet" : "No agents");
     arrange(this.top, [this.#kept.get("top", [states, says], () => make("div", { className: "rest" }, make("span", { className: "lights" }, states.map(light)), says))]);
     arrange(this.list, [
-      ...waiting.map((it) => this.#card(it, it.agent.ask ? this.#asks : this.#says)),
+      ...waiting.map((it) => {
+        const before = !it.agent.ask && this.#answered.get(it.pane.id);
+        return before ? this.#card(before, this.#asks, before.from) : this.#card(it, it.agent.ask ? this.#asks : this.#says);
+      }),
       ...(working.length ? [title("work", "At work"), ...working.map((it) => this.#works(it))] : []),
       ...(idle.length ? [title("idle", "Idle"), ...idle.map((it) => this.#card(it, this.#rests))] : []),
       this.#sessions(),
@@ -97,7 +106,16 @@ export class Home {
   }
 
   #asks(it) {
-    const { pane, agent } = it, give = (answer) => ask("reply", { pane: pane.id, answer });
+    const { pane, agent } = it, give = async (answer) => {
+      this.#answered.set(pane.id, { ...it, from: [agent, known.glances.get(pane.id)] });
+      setTimeout(() => {
+        this.#answered.delete(pane.id);
+        this.update();
+      }, GOES_ON);
+      const given = await ask("reply", { pane: pane.id, answer });
+      if (given.error) this.#answered.delete(pane.id);
+      return given;
+    };
     return make("article", { className: "card blocked question" }, this.#who(it), question(agent.ask, formOf(agent.ask, known.glances.get(pane.id)?.asks), give));
   }
 
@@ -172,9 +190,9 @@ export class Home {
       name: "new", placeholder: "What should it do?",
       send: async (prompt) => {
         const session = sessions.find((session) => session.id === chosen);
-        const { result, error } = await ask("new-agent", { prompt, cwd: session?.root, background: true });
+        const { result, error, isLost } = await ask("new-agent", { prompt, cwd: session?.root, background: true });
         if (error) {
-          below("It did not start", error, say);
+          below(isLost ? "It may have started" : "It did not start", isLost ? "The connection was lost before Casterm answered. Look at the list first." : error, say);
           return false;
         }
         localStorage.setItem("session", chosen);

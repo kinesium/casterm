@@ -26,6 +26,8 @@
 :root {
   --yes: linear-gradient(#ffd19b, #ffb365); --yes-ink: #371f17;
   --top: max(env(safe-area-inset-top), 12px); --bottom: max(env(safe-area-inset-bottom), 12px);
+  /* Held sideways the camera is at one side, and on a tablet lines would be too long to read. */
+  --left: max(env(safe-area-inset-left), (100vw - 46rem) / 2); --right: max(env(safe-area-inset-right), (100vw - 46rem) / 2);
   --mono: "Commit Mono", ui-monospace, Menlo, monospace;
   --less: .882rem; --small: .765rem;
   /* The window's springs, as in motion.rs. */
@@ -60,13 +62,13 @@ b { font-weight: 600; } p, h3, h4 { margin: 0; } em { font-style: normal; } time
   background: radial-gradient(105% 58% at 50% 0, color-mix(in oklab, var(--lamp) var(--lamp-strength), transparent), color-mix(in oklab, var(--lamp) 7%, transparent) 52%, transparent 78%); }
 [data-lamp=blocked] #lamp { --lamp: var(--blocked); opacity: 1; } [data-lamp=done] #lamp { --lamp: var(--done); opacity: .75; } [data-lamp=failed] #lamp { --lamp: var(--failed); opacity: .9; }
 #view { position: absolute; inset: 0 0 var(--keyboard, 0px); transition: inset var(--keys); }
-#view > section { position: absolute; inset: 0; display: flex; flex-direction: column; min-height: 0; }
+#view > section { position: absolute; inset: 0; display: flex; flex-direction: column; min-height: 0; padding: 0 var(--right) 0 var(--left); } #view > .shows { padding-inline: env(safe-area-inset-left) env(safe-area-inset-right); }
 /* What is there may be from before, and nothing can be asked until there is a connection again. */
 #view { transition: inset var(--keys), opacity 300ms; } .away #view { opacity: .5; }
 
 /* What there is to say of the connection: in the middle while there is nothing else, and else above it all. */
 #away { position: absolute; z-index: 12; inset: 0 34px; display: grid; place-content: center; text-align: center; color: var(--cool-soft); text-wrap: balance; }
-.there #away { inset: calc(var(--top) + 4px) 14px auto; padding: 11px 18px; border-radius: 22px; background: var(--island); color: var(--ink); font-size: var(--less); box-shadow: 0 0 0 .5px var(--line), var(--shadow); }
+.there #away { inset: calc(var(--top) + 4px) calc(var(--right) + 14px) auto calc(var(--left) + 14px); padding: 11px 18px; border-radius: 22px; background: var(--island); color: var(--ink); font-size: var(--less); box-shadow: 0 0 0 .5px var(--line), var(--shadow); }
 #away:empty { display: none; }
 
 /* An agent's light says what it does. */
@@ -99,7 +101,7 @@ h2 { margin: 24px 6px 9px; font-size: var(--small); font-weight: 500; color: var
 .chip { display: flex; align-items: center; gap: 8px; min-height: 40px; padding: 4px 14px; border-radius: 13px; background: var(--over); font-size: var(--less); color: var(--cool); white-space: nowrap; }
 .chip.on { background: var(--lit); color: var(--ink); box-shadow: 0 0 0 1px color-mix(in srgb, var(--blocked) 34%, transparent); }
 
-.home .dock { position: absolute; inset: auto 0 0; padding-top: 34px; background: linear-gradient(transparent, color-mix(in srgb, var(--foot) 88%, transparent) 40%, var(--foot) 75%); pointer-events: none; } .home .dock > * { pointer-events: auto; }
+.home .dock { position: absolute; inset: auto var(--right) 0 var(--left); padding-top: 34px; background: linear-gradient(transparent, color-mix(in srgb, var(--foot) 88%, transparent) 40%, var(--foot) 75%); pointer-events: none; } .home .dock > * { pointer-events: auto; }
 .dock { padding: 8px 14px calc(var(--bottom) + 2px); }
 .start { display: flex; align-items: center; justify-content: space-between; width: 100%; min-height: 52px; padding: 0 7px 0 19px; border-radius: 26px; background: var(--island); color: var(--label); box-shadow: 0 0 0 .5px var(--line), var(--shadow); }
 .start i, .send { display: grid; place-items: center; flex: none; width: 38px; height: 38px; border-radius: 50%; background: var(--yes); color: var(--yes-ink); }
@@ -170,7 +172,8 @@ textarea::placeholder { color: var(--label); opacity: .9; }
 
 /* ---- A terminal, whose colors are the Mac's ---- */
 
-.screen { margin: 0 8px; padding: 10px 8px; border-radius: 18px; background: var(--background, #2a2939); color: var(--foreground, #e8e0da); font: 12.5px/1.44 var(--mono); -webkit-text-size-adjust: none; text-size-adjust: none; user-select: text; -webkit-user-select: text; }
+/* It is as wide as the phone, unless the Mac was used meanwhile and has it at its own width. */
+.screen { overflow-x: auto; margin: 0 8px; padding: 10px 8px; border-radius: 18px; background: var(--background, #2a2939); color: var(--foreground, #e8e0da); font: 12.5px/1.44 var(--mono); -webkit-text-size-adjust: none; text-size-adjust: none; user-select: text; -webkit-user-select: text; }
 .screen p { white-space: pre; height: 1.44em; } .screen i { display: inline-block; font-style: normal; overflow: visible; }
 .screen.whole { overscroll-behavior: none; } .keys { display: flex; gap: 6px; padding: 8px 8px 0; overflow-x: auto; scrollbar-width: none; overscroll-behavior-x: contain; } .keys::-webkit-scrollbar { display: none; }
 .keys button { flex: 1 0 auto; min-width: 44px; height: 42px; padding: 0 11px; border-radius: 12px; background: var(--over); font-size: var(--less); text-align: center; }
@@ -185,7 +188,7 @@ textarea::placeholder { color: var(--label); opacity: .9; }
 /* ---- A sheet from below ---- */
 
 #below { position: absolute; inset: 0; z-index: 9; pointer-events: none; } #below::before { content: ""; position: absolute; inset: 0; background: var(--dims); opacity: 0; transition: opacity 260ms; }
-#below > div { position: absolute; inset: auto 0 var(--keyboard, 0px); max-height: calc(100% - var(--top) - 24px - var(--keyboard, 0px)); display: flex; flex-direction: column; padding: 0 18px calc(var(--bottom) + 6px); border-radius: 30px 30px 0 0; background: var(--island); color: var(--ink); visibility: hidden; transform: translateY(105%); transition: transform var(--sheet), bottom var(--keys), visibility 0s 432ms; }
+#below > div { position: absolute; inset: auto max(0px, (100vw - 40rem) / 2) var(--keyboard, 0px); max-height: calc(100% - var(--top) - 24px - var(--keyboard, 0px)); display: flex; flex-direction: column; padding: 0 18px calc(var(--bottom) + 6px); border-radius: 30px 30px 0 0; background: var(--island); color: var(--ink); visibility: hidden; transform: translateY(105%); transition: transform var(--sheet), bottom var(--keys), visibility 0s 432ms; }
 #below.open { pointer-events: auto; } #below.open::before { opacity: 1; } #below.open > div { visibility: visible; transform: none; transition-delay: 0s; box-shadow: 0 -.5px 0 var(--line), 0 -20px 50px #05060f55; }
 #below header { flex: none; margin: 0 -18px; padding: 8px 18px 12px; touch-action: none; } .grip { display: block; width: 36px; height: 5px; margin: 0 auto 12px; border-radius: 3px; background: var(--over-more); }
 #below h3 { font-size: 1rem; font-weight: 600; overflow-wrap: anywhere; } #below header p { margin-top: 2px; font-size: .824rem; color: var(--label); overflow-wrap: anywhere; }

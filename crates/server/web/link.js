@@ -36,7 +36,7 @@ async function pair(key = "") {
   return ok;
 }
 
-/** Asks Casterm for something, and has what it answers, or an error. */
+/** Asks Casterm for something, and has what it answers, or an error. Of what `isLost`, nobody knows whether it was done. */
 export function ask(method, params) {
   if (control?.readyState !== WebSocket.OPEN) return Promise.resolve({ error: "There is no connection to your Mac" });
   control.send(JSON.stringify({ id: ++last, method, params }));
@@ -47,7 +47,7 @@ function connect() {
   const before = control, socket = socketTo("control");
   control = socket;
   before?.close();
-  asked.forEach((done) => done({ error: "The connection was lost" }));
+  asked.forEach((done) => done({ error: "The connection was lost", isLost: true }));
   asked.clear();
   hears();
   socket.onopen = () => {
