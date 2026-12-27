@@ -2,7 +2,6 @@
 //! encrypted, so the card helps to set that up, and goes over a network that others are in only when the user says so.
 
 use std::path::Path;
-use std::process::Command;
 use std::time::Duration;
 
 use casterm_proto::{AgentState, Over, Request};
@@ -152,7 +151,7 @@ impl Pairing {
     fn render_tailscale(&self, kind: Pill, cx: &mut Context<Island>) -> Div {
         let turns_on = self.reach.tailscale;
         let (words, act) = if turns_on {
-            ("This Mac is connected to Tailscale, over which only your own devices reach it.", "Turn on")
+            ("This Mac is connected to Tailscale, and only devices in that network reach it.", "Turn on")
         } else if Path::new(TAILSCALE).exists() {
             ("Connect Tailscale on this Mac, and your phone has a way in from everywhere.", "Open Tailscale")
         } else {
@@ -231,9 +230,13 @@ impl Island {
         .detach();
     }
 
+    fn shows_remote(&self) -> bool {
+        matches!(self.opened, Some(Opened::Pairing(_)))
+    }
+
     /// Tells that a phone needs a new code, unless the user sees it already.
     pub fn remote_moved(&mut self, cx: &mut Context<Self>) {
-        if !matches!(self.opened, Some(Opened::Pairing(_))) {
+        if !self.shows_remote() {
             let show = |window: &mut Window, cx: &mut App| window.dispatch_action(Box::new(ToggleRemote), cx);
             self.say(Note::new(MOVED).offering("Show the code", show).that_stays(), cx);
         }
@@ -256,7 +259,9 @@ impl Island {
                 Ok(reach) => this.follow_reach(reach, cx),
                 Err(error) => {
                     // What went wrong is said where the card is.
-                    this.close(window, cx);
+                    if this.shows_remote() {
+                        this.close(window, cx);
+                    }
                     fail(error, cx);
                 }
             });
@@ -271,11 +276,11 @@ impl Island {
         if pairing.reach.code.is_empty() {
             self.ask_remote(Request::RemoteOn { bind: None, tailscale: true, new_code: false }, window, cx);
         }
-        if !Path::new(TAILSCALE).exists() {
+        if Path::new(TAILSCALE).exists() {
+            cx.open_with_system(Path::new(TAILSCALE));
+        } else {
             self.close(window, cx);
             windows::install("Tailscale", INSTALL_TAILSCALE, self.around.pane, cx);
-        } else if let Err(error) = Command::new("open").args(["-a", TAILSCALE]).spawn() {
-            fail(format!("Tailscale does not open: {error}"), cx);
         }
     }
 
