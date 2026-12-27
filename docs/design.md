@@ -247,6 +247,29 @@ It does so where the keys have no meaning yet: they send the selection in an edi
 - A question that has only just come cannot be answered yet.
   Otherwise a key that is held, a double click or a late tap on the phone would approve what the next agent wants, which nobody has read.
 
+## On a phone
+
+The page of remote control has the same light and the same two looks, Dusk and Day, of which it takes the phone's.
+
+- **Who waits comes first.**
+  The list begins with the questions, each with its answers, and then those who are done or failed, with their last words.
+  Who works has a line for what it does now, and who rests has little room.
+  The sessions are at the end by their names alone, since most have nothing open but a terminal at rest.
+- **What you step into lies in the light.**
+  The list is in the shade, and a card grows into its page, which is lit, and back into its place.
+  The phone's own way back, a swipe from its edge, leads there too.
+- **A turn is what you said, one line for all the agent did, and its answer.**
+  An agent that is done opens where its answer begins.
+  While you follow one at work there is every word of it, with a line for the steps between two, and that turn folds only once the next begins.
+  What a step did, and a picture it looked at, comes in a sheet from below.
+- **What you touch is at the bottom**, where the thumb is: the answers, the field and a terminal's keys.
+- **An answer is there in full**, however long it is, or it would be approved unread.
+  Where the agent said what each answer means, that stands under it.
+- **An agent elsewhere is told of in the island**, for some seconds under the phone's own, and then by a light at the way back.
+- **The button that sends is the one that stops** while the agent works and nothing is written, but not in the moment after something was sent, when a second tap meant that.
+- **Safari's bars are part of the page.**
+  They have the color of what is beside them, and the light from above comes out of the upper one.
+
 ## Cost
 
 Measured with 40 terminals in four sessions, in a release build at 1440 by 860 on a screen of twice the density, on an Apple M3.

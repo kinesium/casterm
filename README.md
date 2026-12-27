@@ -67,6 +67,10 @@ Nothing that runs is closed without a question.
 2. Get Tailscale on your phone too, and sign in to the same account.
 3. Scan the code. Added to the home screen, the page opens like an app.
 
+The page begins with whoever waits for you, and an answer is one tap.
+A Castro agent is a conversation there: what you said, a line for all it did, which unfolds down to each change and picture, and its answer.
+Any other agent, and every shell, is a terminal as wide as the phone.
+
 From then on the phone reaches Casterm wherever it is, for as long as the Mac is awake.
 On its charger Casterm keeps it awake, with the lid open.
 Remote control stays on until you turn it off, also when the Mac starts again and you open Casterm.
@@ -103,4 +107,4 @@ See [AGENTS.md](AGENTS.md), [docs/architecture.md](docs/architecture.md) and, fo
 ## License
 
 [MIT](LICENSE).
-Commit Mono comes under the [OFL](assets/fonts/OFL.txt), and xterm.js, which draws terminals on the phone's page, under [MIT](crates/server/web/xterm.LICENSE).
+Commit Mono comes under the [OFL](assets/fonts/OFL.txt), and xterm.js, which reads what programs write for the phone's page, under [MIT](crates/server/web/xterm.LICENSE).

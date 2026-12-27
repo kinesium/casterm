@@ -114,6 +114,23 @@ phone, browser ┘   (WebSocket for these)  └─ state and screens on disk
   It sleeps, or is out of the network, and the connection looks open for minutes on both sides.
   So the daemon asks every ten seconds whether it is still there, and the page asks the daemon when it has not heard from it, says that the Mac does not answer, and keeps what could not be sent.
   Otherwise an agent's news would count as seen by a phone in a pocket.
+- **On a phone an agent is a conversation.**
+  A terminal is as wide as the desk it is on, and what an agent says there is wrapped for that and mixed with all it does.
+  So the daemon reads the file the agent keeps its conversation in, and gives a phone what was said, and what was done in between in the words Castro has for it.
+  It follows the file as it grows: 26 MB are read in 25 ms, of which a phone gets some 100 KB.
+  Castro and pi name their file in the command that resumes them, and any other agent shows its terminal.
+  What an agent asks still comes off its screen, which alone says what can be answered now, and the conversation adds what each answer means.
+- **A phone borrows a terminal's size.**
+  A program draws for one width, so a phone has it at its own for as long as it shows it.
+  The window's comes back as the phone leaves, or as the user is at the window again.
+  Another engine would wrap the lines of the past in its own way, so the phone gets the screen anew after each change.
+- **The page draws terminals itself.**
+  xterm.js reads what a program writes, but what it draws cannot be scrolled by touch.
+  As lines of text a terminal is scrolled, selected and copied as anything else on the phone.
+  It has the window's colors whatever look the phone has, since programs asked for those and draw in ones that go with them.
+- **Nothing an agent writes can act in the page.**
+  A script there could type into every terminal.
+  So the daemon makes the HTML of what agents say, in which their own tags are words, and the page may load and run nothing but its own files.
 - **An answer's `text` is how people and agents read it**, and its other fields are for programs, so the command line and the MCP server print one and Castro takes the others.
 - **macOS knows Casterm by its name, not by its code.**
   Casterm is signed without a certificate, so that anyone can build it.
@@ -203,7 +220,9 @@ Each file starts with what it is, so `head -1` of a folder's files is its table 
 | What outlives a restart | `server/src/persist.rs` |
 | Where remote control listens, and where it goes as the computer changes its network | `server/src/remote.rs`, and `network.rs` beside it for the addresses |
 | How a phone is paired, and the ways it can come by | `app/src/window/island/pairing.rs` |
-| The page on phones | `server/web`, served by `server/src/web.rs`, which says who gets in; try it in an iPhone simulator's Safari, which has other names and fonts than Chrome |
+| Who gets into remote control, and what a phone may ask | `server/src/web/mod.rs` |
+| What a phone gets of an agent's conversation, and what its steps are called | `server/src/conversation`, sent by `talk.rs` in `server/src/web`; the last words in the list, `glances.rs` beside it |
+| The page on phones | `server/web`, where each script starts with what it is; a file that is new there also goes into `server/src/web/assets.rs`. Try it in an iPhone simulator's Safari, whose keyboard, bars and fonts no other browser has |
 
 ## How agents are read
 
