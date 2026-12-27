@@ -14,7 +14,7 @@ use flate2::write::GzEncoder;
 /// What the page may load, and nothing else: what an agent writes is shown in it, and whoever could run a script there
 /// could type into every terminal.
 const ONLY_ITS_OWN: &str = "default-src 'none'; script-src 'self'; style-src 'self' 'unsafe-inline'; font-src 'self'; \
-     img-src 'self' data:; connect-src 'self' ws: wss:; manifest-src 'self'; base-uri 'none'; form-action 'none'; \
+     img-src 'self'; connect-src 'self' ws: wss:; manifest-src 'self'; base-uri 'none'; form-action 'none'; \
      frame-ancestors 'none'";
 
 const SCRIPT: &str = "text/javascript; charset=utf-8";
@@ -65,6 +65,13 @@ static ASSETS: LazyLock<Vec<Asset>> = LazyLock::new(|| {
     };
     FILES.iter().map(squeeze).collect()
 });
+
+/// What tells this page from that of another version.
+pub(super) fn version() -> String {
+    let mut hash = DefaultHasher::new();
+    ASSETS.iter().for_each(|asset| asset.tag.hash(&mut hash));
+    format!("{:016x}", hash.finish())
+}
 
 pub(super) fn routes<S: Clone + Send + Sync + 'static>() -> Router<S> {
     ASSETS.iter().fold(Router::new(), |router, asset| {

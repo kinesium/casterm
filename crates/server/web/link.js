@@ -17,6 +17,8 @@ export const socketTo = (path) =>
   new WebSocket(`${location.protocol === "https:" ? "wss" : "ws"}://${location.host}/casterm/${path}`);
 
 let control = null;
+/** Which version of the page Casterm has, as it said when this one was loaded. */
+let version = "";
 /** When something was last heard from Casterm, on any of its sockets, or a connection last begun; and since when there is none. */
 let heard = 0, lostAt = Date.now();
 export const hears = () => { heard = Date.now(); };
@@ -58,6 +60,10 @@ function connect() {
     if (told.id) {
       asked.get(told.id)?.(told);
       asked.delete(told.id);
+    } else if (told.page) {
+      // Casterm was upgraded meanwhile. What was being written is there again, and the pane that was open.
+      if (version && version !== told.page) location.reload();
+      version = told.page;
     } else if (told.glance) {
       known.glances.set(told.pane, told.glance);
       on.glance(told.pane);

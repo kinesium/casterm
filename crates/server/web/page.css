@@ -44,7 +44,8 @@
 :root:has(.pane) { --above: var(--page-top); --beneath: var(--page-foot); }
 .edge { position: fixed; inset: 0 0 auto; height: 12px; background-color: var(--above); } .edge.below { inset: auto 0 0; background-color: var(--beneath); }
 html, body { height: 100%; margin: 0; overflow: hidden; background: var(--above); overscroll-behavior: none; }
-body { position: relative; color: var(--cool); -webkit-text-size-adjust: 100%; -webkit-font-smoothing: antialiased; }
+/* Clipped, it cannot be scrolled by a script or by the keyboard either, as what is hidden can. */
+body { position: relative; overflow: clip; color: var(--cool); -webkit-text-size-adjust: 100%; -webkit-font-smoothing: antialiased; }
 body.typing { --bottom: 6px; }
 button { font: inherit; color: inherit; background: none; border: 0; padding: 0; text-align: inherit; touch-action: manipulation; user-select: none; -webkit-user-select: none; -webkit-touch-callout: none; }
 button:active { filter: brightness(1.14); }
@@ -139,10 +140,12 @@ textarea::placeholder { color: var(--label); opacity: .9; }
 
 .pane .scroll:not(.screen) { -webkit-mask-image: linear-gradient(transparent, #000 14px); mask-image: linear-gradient(transparent, #000 14px); }
 .talk { display: flex; flex-direction: column; align-items: stretch; gap: 14px; min-height: 100%; padding: 12px 18px 22px; user-select: text; -webkit-user-select: text; }
-.you { align-self: flex-end; max-width: 88%; margin: 8px 0 6px; padding: 10px 15px 11px; border-radius: 20px 20px 7px 20px; background: var(--over-more); white-space: pre-wrap; overflow-wrap: anywhere; } .you small { display: block; margin-top: 4px; font-size: var(--small); color: var(--label); } .you.waits { opacity: .55; }
+.you { align-self: flex-end; max-width: 88%; margin: 8px 0 6px; padding: 10px 15px 11px; border-radius: 20px 20px 7px 20px; background: var(--over-more); white-space: pre-wrap; overflow-wrap: anywhere; } .you button { display: block; min-height: 30px; margin-top: 4px; font-size: var(--small); color: var(--label); } .you.waits { opacity: .55; }
 .asked { display: flex; flex-direction: column; align-items: flex-end; } .asked small { max-width: 88%; font-size: var(--small); text-align: right; color: var(--label); } .asked .you { margin-top: 5px; }
 .wrong { padding: 11px 14px; border-radius: 14px; background: color-mix(in srgb, var(--failed) 13%, transparent); font-size: var(--less); overflow-wrap: anywhere; } .wrong.calm { padding: 0; background: none; color: var(--label); }
 .note, .earlier { align-self: center; max-width: 100%; padding: 7px 14px; border-radius: 15px; font-size: var(--small); color: var(--label); text-align: center; text-wrap: balance; overflow-wrap: anywhere; } .earlier { background: var(--over); color: var(--soft); }
+/* It may only be on its way still. */
+.note.empty { margin: auto; animation: fades 400ms 1200ms backwards; }
 
 .said { overflow-wrap: anywhere; line-height: 1.46; } .said > * { margin: 0 0 .7em; } .said > :last-child { margin-bottom: 0; }
 .said :is(h1, h2, h3, h4, h5, h6) { margin: 1.15em 0 .45em; font-size: 1rem; line-height: 1.3; font-weight: 600; color: inherit; } .said :is(h1, h2) { font-size: 1.12rem; } .said > :first-child { margin-top: 0; }
@@ -190,7 +193,7 @@ textarea::placeholder { color: var(--label); opacity: .9; }
 .rows { overflow-y: auto; } .rows button { display: flex; align-items: center; gap: 12px; width: 100%; min-height: 52px; padding: 6px 0; border-top: .5px solid var(--line); } .rows span { overflow: hidden; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; } .rows em { flex: none; margin-left: auto; font-size: .824rem; color: var(--label); }
 .detail { flex: 1; min-height: 0; overflow-y: auto; overscroll-behavior: contain; display: flex; flex-direction: column; margin: 0 -4px; user-select: text; -webkit-user-select: text; } .detail > :last-child { margin-bottom: 0; }
 .detail pre { flex: none; white-space: pre-wrap; overflow-wrap: anywhere; } .detail pre:not(.call) { flex: 0 1 auto; min-height: 120px; overflow-y: auto; color: var(--soft); } .detail .call { max-height: 38vh; overflow-y: auto; } .detail .call:not(:only-child) { background: none; padding: 0 4px; }
-.detail img { width: 100%; border-radius: 12px; margin-bottom: 10px; } .waiting { padding: 20px; text-align: center; color: var(--label); }
+.detail img { width: 100%; min-height: 60px; border-radius: 12px; margin-bottom: 10px; background: var(--well); } .waiting { padding: 20px; text-align: center; color: var(--label); }
 .diff { flex: none; padding: 10px 0; overflow-x: hidden; } .diff p { padding: 0 14px 0 46px; white-space: pre-wrap; overflow-wrap: anywhere; } .diff i { float: left; width: 30px; margin-left: -38px; text-align: right; font-style: normal; color: var(--label); opacity: .75; user-select: none; -webkit-user-select: none; }
 .diff .plus { background: color-mix(in srgb, var(--plus) 12%, transparent); } .diff .minus { background: color-mix(in srgb, var(--minus) 12%, transparent); }
 

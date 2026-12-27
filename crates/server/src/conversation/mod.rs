@@ -14,8 +14,8 @@ use std::path::{Path, PathBuf};
 use casterm_proto::Agent;
 use serde::{Deserialize, Serialize};
 
-pub(crate) use self::session::Detail;
 use self::session::Entry;
+pub(crate) use self::session::{At, Detail, Picture};
 pub(crate) use self::steps::Step;
 use crate::growing::Growing;
 
@@ -140,11 +140,11 @@ pub(crate) struct Followed {
 
 impl Followed {
     /// Follows the conversation in a file, of an agent that works in a folder. Nothing is read yet.
-    pub fn new(file: &Path, cwd: PathBuf) -> notify::Result<Self> {
-        Ok(Self { file: Growing::watch(file)?, conversation: Conversation::new(cwd.clone()), cwd })
+    pub fn new(file: &Path, cwd: PathBuf) -> Self {
+        Self { file: Growing::new(file), conversation: Conversation::new(cwd.clone()), cwd }
     }
 
-    /// Waits until the agent wrote something.
+    /// Waits until the agent may have written something.
     pub async fn changed(&mut self) {
         self.file.changed().await;
     }
@@ -152,6 +152,9 @@ impl Followed {
     /// Reads what the agent wrote since, and says what that changed.
     pub fn read(&mut self) -> io::Result<Changed> {
         let lines = self.file.read()?;
+        if lines.text.is_empty() {
+            return Ok(Changed::Parts(BTreeSet::new()));
+        }
         let is_anew = lines.at == 0;
         if is_anew {
             self.conversation = Conversation::new(self.cwd.clone());
@@ -176,17 +179,27 @@ impl Followed {
 
     /// All there is to a part: a step's whole call with what came of it, or a note's text.
     pub fn detail(&self, part: &str) -> io::Result<Detail> {
-        let places = self.conversation.places.get(part).map(Vec::as_slice).unwrap_or_default();
-        let mut file = File::open(self.file.path())?;
         let mut detail = Detail { id: part.to_owned(), ..Detail::default() };
-        for place in places {
-            let mut line = vec![0; place.length];
-            file.seek(SeekFrom::Start(place.at))?;
-            file.read_exact(&mut line)?;
-            detail.add(&line, &self.cwd);
+        for place in self.conversation.places.get(part).into_iter().flatten() {
+            detail.add(&place.read(self.file.path())?, *place, &self.cwd);
         }
         Ok(detail)
     }
+}
+
+impl Place {
+    fn read(self, file: &Path) -> io::Result<Vec<u8>> {
+        let mut file = File::open(file)?;
+        file.seek(SeekFrom::Start(self.at))?;
+        let mut line = Vec::new();
+        file.take(self.length as u64).read_to_end(&mut line)?;
+        Ok(line)
+    }
+}
+
+/// A picture of a conversation, by where it is in the file.
+pub(crate) fn picture(file: &Path, At { at, length, number }: At) -> Option<Picture> {
+    Picture::read(&Place { at, length }.read(file).ok()?, number)
 }
 
 /// What an agent said last, in plain words, and what it does or asks now.
@@ -476,7 +489,7 @@ mod tests {
 
     #[test]
     fn all_there_is_to_a_step_is_read_from_its_lines() {
-        let picture = json!({ "type": "message", "message": { "role": "toolResult", "toolCallId": "c2", "toolName": "read", "isError": false, "timestamp": 1,
+        let looked = json!({ "type": "message", "message": { "role": "toolResult", "toolCallId": "c2", "toolName": "read", "isError": false, "timestamp": 1,
             "content": [{ "type": "text", "text": "Read image file" }, { "type": "image", "data": "aGk=", "mimeType": "image/png" }] } });
         let all = [
             agent(
@@ -493,17 +506,19 @@ mod tests {
                 false,
                 json!({ "diff": "  1 a\n- 2 b\n+ 2 c", "firstChangedLine": 2 }),
             ),
-            picture,
+            looked,
         ];
         let folder = tempfile::tempdir().unwrap();
         let file = folder.path().join("s.jsonl");
         std::fs::write(&file, lines(&all)).unwrap();
-        let mut followed = Followed::new(&file, "/work/shop".into()).unwrap();
+        let mut followed = Followed::new(&file, "/work/shop".into());
         assert_eq!(followed.read().unwrap(), Changed::All);
         let detail = |id: &str| followed.detail(id).unwrap();
         let edit = detail("c1");
         assert_eq!((edit.call.as_str(), edit.diff.as_deref()), ("src/a.ts", Some("  1 a\n- 2 b\n+ 2 c")));
-        assert_eq!(detail("c2").pictures, ["data:image/png;base64,aGk="]);
+        let shown = picture(&file, detail("c2").pictures[0]).unwrap();
+        assert_eq!((shown.kind, shown.bytes.as_slice()), ("image/png", b"hi".as_slice()));
+        assert!(picture(&file, At { number: 1, ..detail("c2").pictures[0] }).is_none());
         let What::Step { step } = &followed.parts()[0].what else { panic!("a step") };
         assert_eq!((step.added, step.removed), (Some(1), Some(1)));
     }
@@ -513,7 +528,7 @@ mod tests {
         let folder = tempfile::tempdir().unwrap();
         let file = folder.path().join("s.jsonl");
         std::fs::write(&file, lines(&[user("One")])).unwrap();
-        let mut followed = Followed::new(&file, "/".into()).unwrap();
+        let mut followed = Followed::new(&file, "/".into());
         followed.read().unwrap();
         // Longer than before, and with other entries in it.
         let mut other = user("Another conversation, whose first message is longer");

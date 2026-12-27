@@ -61,7 +61,7 @@ impl Glances {
 }
 
 async fn follow(pane: PaneId, file: PathBuf, cwd: PathBuf, tell: UnboundedSender<(PaneId, Glance)>) {
-    let Ok(mut followed) = Followed::new(&file, cwd) else { return };
+    let mut followed = Followed::new(&file, cwd);
     let mut told = None;
     loop {
         if block_in_place(|| followed.read()).is_ok() {

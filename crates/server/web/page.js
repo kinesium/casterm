@@ -82,7 +82,10 @@ on.state = (before) => {
 function dress() {
   const [first] = agents().waiting;
   document.documentElement.dataset.lamp = first?.agent.state ?? "";
+  // Safari before 26, and Chrome, color their bar by this rather than by what is at the page's edge.
+  document.querySelector("meta[name=theme-color]").content = getComputedStyle(document.querySelector(".edge")).backgroundColor;
 }
+matchMedia("(prefers-color-scheme: light)").addEventListener("change", () => known.state && dress());
 
 /** Tells of an agent elsewhere that has come to want the user. In the list nothing need be told. */
 function tell(before) {

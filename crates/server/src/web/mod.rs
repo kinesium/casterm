@@ -33,9 +33,11 @@ use serde_json::json;
 use tokio::net::{TcpListener, TcpStream};
 use tokio::sync::mpsc::unbounded_channel;
 use tokio::sync::watch;
+use tokio::task::block_in_place;
 use tokio::time::{Interval, MissedTickBehavior, interval, timeout};
 
 use self::glances::Glances;
+use crate::conversation::{self, At, Picture, file_of};
 use crate::core::{Core, Message};
 use crate::network;
 use crate::socket::{Client, View};
@@ -85,7 +87,8 @@ pub(crate) fn serve(listener: TcpListener, over: Over, key: &str, core: Sender<M
         .route("/pair", post(pair))
         .route("/control", get(control))
         .route("/pane/{id}", get(pane))
-        .route("/talk/{id}", get(talk));
+        .route("/talk/{id}", get(talk))
+        .route("/picture/{id}", get(picture));
     let app = assets::routes().nest(PATH, own).with_state(shared.clone());
     tokio::spawn(async move {
         let door = Door { listener, over };
@@ -275,6 +278,10 @@ fn is_allowed(request: &Request) -> bool {
 }
 
 async fn serve_control(mut line: Line, core: Sender<Message>) {
+    // A page that is of another version of Casterm by now loads itself anew.
+    if !line.tell(&json!({ "page": assets::version() })).await {
+        return;
+    }
     let (replies, mut to_write) = unbounded_channel::<Reply>();
     let client = Client::new(core, replies);
     let mut glances = Glances::new();
@@ -310,11 +317,11 @@ async fn serve_control(mut line: Line, core: Sender<Message>) {
     }
 }
 
-/// The columns and rows a phone has room for.
+/// The columns and rows a phone has room for, if it says so.
 #[derive(Deserialize)]
 struct Room {
-    cols: u16,
-    rows: u16,
+    cols: Option<u16>,
+    rows: Option<u16>,
 }
 
 async fn pane(
@@ -334,8 +341,8 @@ async fn serve_pane(mut line: Line, id: PaneId, room: Room, core: Sender<Message
     if !line.tell(&json!({ "colors": colors })).await {
         return;
     }
-    let size = Size { cols: room.cols, rows: room.rows, cell: (0, 0) };
-    let Ok(mut view) = View::open(id, SnapshotFormat::Vt, Some(size), core).await else { return };
+    let size = room.cols.zip(room.rows).map(|(cols, rows)| Size { cols, rows, cell: (0, 0) });
+    let Ok(mut view) = View::open(id, SnapshotFormat::Vt, size, core).await else { return };
     loop {
         tokio::select! {
             frame = view.frames.recv() => {
@@ -368,6 +375,27 @@ async fn talk(
 ) -> Response {
     let core = shared.core.clone();
     accept(upgrade, &headers, shared, move |line| talk::serve(line, id, core))
+}
+
+/// A picture an agent looked at or was given, which stays the same for as long as its address does.
+async fn picture(
+    headers: HeaderMap,
+    Path(id): Path<PaneId>,
+    Query(at): Query<At>,
+    State(shared): State<Shared>,
+) -> Response {
+    if !shared.is_paired(&headers) {
+        return StatusCode::FORBIDDEN.into_response();
+    }
+    let file = move |core: &mut Core| file_of(core.state.panes.get(&id)?.agent.as_ref()?);
+    let Ok(Some(file)) = Core::then(&shared.core, file).await else { return StatusCode::NOT_FOUND.into_response() };
+    match block_in_place(|| conversation::picture(&file, at)) {
+        Some(Picture { kind, bytes }) => {
+            let keep = [(header::CONTENT_TYPE, kind), (header::CACHE_CONTROL, "private, max-age=86400, immutable")];
+            (keep, [(header::X_CONTENT_TYPE_OPTIONS, "nosniff")], bytes).into_response()
+        }
+        None => StatusCode::NOT_FOUND.into_response(),
+    }
 }
 
 #[cfg(test)]

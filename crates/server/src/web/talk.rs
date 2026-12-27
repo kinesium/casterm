@@ -33,7 +33,7 @@ pub(super) async fn serve(mut line: Line, pane: PaneId, core: Sender<Message>) {
         Some((file_of(pane.agent.as_ref()?)?, pane.cwd.clone()))
     };
     let Ok(Some((file, cwd))) = Core::then(&core, place).await else { return };
-    let Ok(mut followed) = Followed::new(&file, cwd) else { return };
+    let mut followed = Followed::new(&file, cwd);
     let reader = Reader::new(pane, core);
     let mut first = 0;
     loop {

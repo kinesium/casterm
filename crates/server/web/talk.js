@@ -69,13 +69,12 @@ function summed(parts) {
   if (parts.length > steps.length || steps.length > 12) words.push(counted(steps.length, "step"));
   else {
     const read = steps.filter((step) => step.did === "Read").length, ran = steps.filter((step) => step.kind === "run").length;
-    const other = steps.length - read - ran - changed.length;
     if (read) words.push(`read ${counted(read, "file")}`);
-    if (other === 1) words.push(steps.find((step) => step.kind === "look" && step.did !== "Read").did.toLowerCase().replace(/ (for|the web for)$/, ""));
-    else if (other) words.push(`looked ${other} times`);
     if (ran) words.push(`ran ${ran === 1 ? "a command" : `${ran} commands`}`);
   }
   if (files.size) words.push(files.size === 1 ? `changed ${changed[0].what}` : `changed ${files.size} files`);
+  const others = steps.filter((step) => step.kind === "look" && step.did !== "Read");
+  if (others.length && !words[0]?.endsWith("steps")) words.push(others.length === 1 ? `${others[0].did.toLowerCase()} ${others[0].what}` : `looked ${others.length} times`);
   return [make("span", { textContent: upper(words.join(", ")) }), changed.length > 0 && make("em", {}, changes(changed))];
 }
 /** Lines that are new and that are gone. */
@@ -221,13 +220,17 @@ export class Talk {
       }
       shown.push(this.live);
     }
+    if (!shown.length) shown.push(this.#kept.get("earlier", 1, () => make("p", { className: "note empty", textContent: "Nothing was said here yet" })));
     arrange(this.words, shown);
   }
 
   #draw({ name, parts, isFold }, before) {
     const [part] = parts;
     if (isFold) return this.#fold(name, parts, before);
-    if (part.you != null) return make("p", { className: "you", textContent: part.you }, part.pictures && make("small", { textContent: counted(part.pictures, "picture") }));
+    if (part.you != null) {
+      const pictures = part.pictures && make("button", { textContent: counted(part.pictures, "picture"), onclick: () => this.#detail(part, counted(part.pictures, "picture"), "") });
+      return make("p", { className: "you" }, part.you, pictures);
+    }
     if (part.said != null) return make("div", { className: "said", innerHTML: part.said });
     if (part.asked) return make("div", { className: "asked" }, part.asked.map(({ question, answer }) => [make("small", { textContent: question }), make("p", { className: "you", textContent: answer })]));
     if (part.wrong != null) return make("p", { className: `wrong ${part.wrong === "Stopped" ? "calm" : ""}`, textContent: part.wrong });
@@ -269,7 +272,7 @@ export class Talk {
         said != null && make("div", { className: "said", innerHTML: said }),
         call && make("pre", { className: "call", textContent: call }),
         diff != null && make("div", { className: "diff" }, diff.split("\n").map(line)),
-        pictures?.map((src) => make("img", { src, alt: "" })),
+        pictures?.map((at) => make("img", { src: `casterm/picture/${this.id}?${new URLSearchParams(at)}`, alt: "" })),
         text && !pictures && text,
       ].flat().filter(Boolean));
       // A command says how it went at its end.

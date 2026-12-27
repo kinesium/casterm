@@ -11,11 +11,18 @@ use tokio::time::sleep;
 
 /// Lines that come within a moment of each other are read together.
 const SETTLE: Duration = Duration::from_millis(30);
+/// How often a folder is looked for that is not there yet.
+const LOOK_AGAIN: Duration = Duration::from_secs(1);
 
 pub(crate) struct Growing {
     path: PathBuf,
     /// As far as it was read.
     at: u64,
+    /// Nothing until the folder is there.
+    watching: Option<Watching>,
+}
+
+struct Watching {
     changes: Receiver<()>,
     _watcher: RecommendedWatcher,
 }
@@ -27,14 +34,12 @@ pub(crate) struct Lines {
     pub text: Vec<u8>,
 }
 
-impl Growing {
-    /// Watches a file, which may not be there yet, in a folder that is.
-    pub fn watch(path: &Path) -> notify::Result<Self> {
+impl Watching {
+    fn start(path: &Path) -> notify::Result<Self> {
         // The system tells of changes by paths without links.
         let folder = path.parent().unwrap_or(path).canonicalize()?;
-        let path = folder.join(path.file_name().unwrap_or_default());
+        let own = folder.join(path.file_name().unwrap_or_default());
         let (send, changes) = channel(1);
-        let own = path.clone();
         let mut watcher = notify::recommended_watcher(move |event: notify::Result<notify::Event>| {
             if let Ok(event) = event
                 && !matches!(event.kind, EventKind::Access(_))
@@ -45,21 +50,36 @@ impl Growing {
             }
         })?;
         watcher.watch(&folder, RecursiveMode::NonRecursive)?;
-        Ok(Self { path, at: 0, changes, _watcher: watcher })
+        Ok(Self { changes, _watcher: watcher })
+    }
+}
+
+impl Growing {
+    /// A file, which may not be there yet, nor its folder: an agent makes both with the first message in a project.
+    pub fn new(path: &Path) -> Self {
+        Self { path: path.to_owned(), at: 0, watching: Watching::start(path).ok() }
     }
 
     pub fn path(&self) -> &Path {
         &self.path
     }
 
-    /// Waits until the file changed.
+    /// Waits until the file may have changed.
     pub async fn changed(&mut self) {
-        if self.changes.recv().await.is_none() {
-            // Nobody watches any more, so nothing is ever told again.
-            std::future::pending::<()>().await;
+        match &mut self.watching {
+            Some(watching) => {
+                if watching.changes.recv().await.is_none() {
+                    // Nobody watches any more, so nothing is ever told again.
+                    std::future::pending::<()>().await;
+                }
+                sleep(SETTLE).await;
+                let _ = watching.changes.try_recv();
+            }
+            None => {
+                sleep(LOOK_AGAIN).await;
+                self.watching = Watching::start(&self.path).ok();
+            }
         }
-        sleep(SETTLE).await;
-        let _ = self.changes.try_recv();
     }
 
     /// Has it read from its start the next time.
@@ -107,7 +127,7 @@ mod tests {
     async fn it_is_read_line_by_line_as_it_grows() {
         let folder = tempfile::tempdir().unwrap();
         let path = folder.path().join("talk.jsonl");
-        let mut growing = Growing::watch(&path).unwrap();
+        let mut growing = Growing::new(&path);
         assert_eq!(text(growing.read().unwrap()), (0, String::new()), "it is not there yet");
 
         let grow = |more: &str| {
@@ -123,5 +143,17 @@ mod tests {
 
         write(&path, "anew\n").unwrap();
         assert_eq!(text(growing.read().unwrap()), (0, "anew\n".into()));
+    }
+    #[tokio::test]
+    async fn its_folder_may_come_later() {
+        let folder = tempfile::tempdir().unwrap();
+        let path = folder.path().join("a/new/project/talk.jsonl");
+        let mut growing = Growing::new(&path);
+        std::fs::create_dir_all(path.parent().unwrap()).unwrap();
+        write(&path, "one\n").unwrap();
+        timeout(Duration::from_secs(10), growing.changed()).await.expect("looked for again");
+        assert_eq!(text(growing.read().unwrap()), (0, "one\n".into()));
+        // From now on it is told.
+        assert!(growing.watching.is_some());
     }
 }

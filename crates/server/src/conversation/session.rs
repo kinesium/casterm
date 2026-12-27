@@ -5,6 +5,8 @@ use std::borrow::Cow;
 use std::fmt;
 use std::path::Path;
 
+use base64::Engine;
+use base64::prelude::BASE64_STANDARD;
 use serde::de::{SeqAccess, Visitor};
 use serde::{Deserialize, Deserializer, Serialize};
 use serde_json::Value;
@@ -41,12 +43,27 @@ pub(crate) struct Detail {
     pub diff: Option<String>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub out: Option<String>,
-    /// Pictures among what came of it, as addresses that hold them.
+    /// Where the pictures among what came of it are, which may be megabytes and are asked for one by one.
     #[serde(skip_serializing_if = "Vec::is_empty")]
-    pub pictures: Vec<String>,
+    pub pictures: Vec<At>,
     /// The words of a note, as HTML.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub said: Option<String>,
+}
+
+/// Where a picture is: in which line of the file, and which one it is there. An address says so too, which cannot have
+/// numbers in what is within something else.
+#[derive(Clone, Copy, Debug, PartialEq, Serialize, Deserialize)]
+pub(crate) struct At {
+    pub at: u64,
+    pub length: usize,
+    pub number: usize,
+}
+
+/// A picture as a browser shows it.
+pub(crate) struct Picture {
+    pub kind: &'static str,
+    pub bytes: Vec<u8>,
 }
 
 #[derive(Default, Deserialize)]
@@ -89,14 +106,6 @@ struct Block {
     id: String,
     name: String,
     arguments: Value,
-}
-
-/// A picture, whose data only a detail needs, as it may be megabytes.
-#[derive(Default, Deserialize)]
-#[serde(default, rename_all = "camelCase")]
-struct Picture {
-    data: String,
-    mime_type: String,
 }
 
 impl<'de> Deserialize<'de> for Content {
@@ -272,12 +281,7 @@ impl Outcome {
 
 impl Detail {
     /// Adds what a line of the file says of the part.
-    pub fn add(&mut self, line: &[u8], cwd: &Path) {
-        #[derive(Default, Deserialize)]
-        #[serde(default)]
-        struct Shown {
-            content: Vec<Value>,
-        }
+    pub fn add(&mut self, line: &[u8], place: Place, cwd: &Path) {
         let Ok(Line { message, content, .. }) = serde_json::from_slice(line) else { return };
         let Some(message) = message else {
             self.said = Some(prose::html(&content.text()));
@@ -289,17 +293,42 @@ impl Detail {
             }
             return;
         }
-        self.diff = message.details["diff"].as_str().map(Into::into).or(self.diff.take());
-        let out = steps::plain(&message.content.text());
-        self.out = Some(out).filter(|out| !out.trim().is_empty() && self.diff.is_none());
-        let shown: Value = serde_json::from_slice(line).unwrap_or_default();
-        let shown = Shown::deserialize(&shown["message"]).unwrap_or_default();
-        let pictures = shown.content.iter().filter(|block| block["type"] == "image");
-        let pictures = pictures.filter_map(|block| Picture::deserialize(block).ok());
-        // Only what a browser shows as a picture, whatever the file says it is.
-        let pictures = pictures.filter(|picture| {
-            ["image/png", "image/jpeg", "image/gif", "image/webp"].contains(&picture.mime_type.as_str())
-        });
-        self.pictures = pictures.map(|picture| format!("data:{};base64,{}", picture.mime_type, picture.data)).collect();
+        let pictures = message.content.0.iter().filter(|block| block.kind == "image").count();
+        self.pictures = (0..pictures).map(|number| At { at: place.at, length: place.length, number }).collect();
+        if message.role == "toolResult" {
+            self.diff = message.details["diff"].as_str().map(Into::into).or(self.diff.take());
+            let out = steps::plain(&message.content.text());
+            self.out = Some(out).filter(|out| !out.trim().is_empty() && self.diff.is_none());
+        }
+    }
+}
+
+impl Picture {
+    /// One of the pictures in a line of the file.
+    pub fn read(line: &[u8], number: usize) -> Option<Self> {
+        #[derive(Default, Deserialize)]
+        #[serde(default)]
+        struct Held {
+            message: Shown,
+        }
+        #[derive(Default, Deserialize)]
+        #[serde(default)]
+        struct Shown {
+            content: Vec<Kept>,
+        }
+        #[derive(Default, Deserialize)]
+        #[serde(default, rename_all = "camelCase")]
+        struct Kept {
+            #[serde(rename = "type")]
+            kind: String,
+            data: String,
+            mime_type: String,
+        }
+        // Nothing else is given out as a picture, whatever the file says it is.
+        const KINDS: [&str; 4] = ["image/png", "image/jpeg", "image/gif", "image/webp"];
+        let held: Held = serde_json::from_slice(line).ok()?;
+        let kept = held.message.content.into_iter().filter(|block| block.kind == "image").nth(number)?;
+        let kind = KINDS.into_iter().find(|kind| *kind == kept.mime_type)?;
+        Some(Self { kind, bytes: BASE64_STANDARD.decode(kept.data).ok()? })
     }
 }
