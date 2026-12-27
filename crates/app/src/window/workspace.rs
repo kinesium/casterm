@@ -14,6 +14,7 @@ use serde_json::Value;
 
 use super::above::Above;
 use super::agents;
+use super::carry::Carrying;
 use super::closing::close_pane;
 use super::commands::*;
 use super::config::{self, Config};
@@ -46,14 +47,15 @@ pub struct Workspace {
     /// Where the island's room begins in the top, and how wide it is.
     pub room: (f32, f32),
     pub resizing: Option<Resizing>,
-    /// The pane that was picked up last, and where it would go now.
-    pub held: Option<PaneId>,
-    pub drop_side: Option<(PaneId, Side)>,
+    /// The tab or the pane the user carries.
+    pub carrying: Option<Carrying>,
+    /// Whether the pointer has the window by its top, to move it.
+    pub has_window: bool,
     /// The pane the window's focus last followed the tab's to.
     focused: Option<PaneId>,
     focus: FocusHandle,
-    /// The tab it showed last in each session.
-    been: HashMap<SessionId, TabId>,
+    /// The tabs it showed in each session, the last one at the end.
+    pub been: HashMap<SessionId, Vec<TabId>>,
     /// The question a key would answer, and since when that is the one.
     asked: Option<(PaneId, Ask, Instant)>,
     _subscriptions: [Subscription; 8],
@@ -111,8 +113,8 @@ impl Workspace {
             strip: Strip::default(),
             room: (0.0, 0.0),
             resizing: None,
-            held: None,
-            drop_side: None,
+            carrying: None,
+            has_window: false,
             focused: None,
             focus,
             been: HashMap::new(),
@@ -293,7 +295,9 @@ impl Workspace {
         });
         self.focus_watches.retain(|id, _| state.panes.contains_key(id));
         if let Some((session, tab)) = self.here(&state, cx) {
-            self.been.insert(session.id, tab.id);
+            let been = self.been.entry(session.id).or_default();
+            been.retain(|it| *it != tab.id && session.tab(*it).is_some());
+            been.push(tab.id);
             let title = format!("{} - {}", top::title(tab, &state), session.name);
             if self.title != title {
                 window.set_window_title(&title);
@@ -475,8 +479,9 @@ impl Workspace {
         let state = state(cx);
         let Some(session) = state.session(session) else { return };
         let own = self.tabs(session, cx);
-        let last = [Some(session.active_tab), self.been.get(&session.id).copied()];
-        let last = last.into_iter().flatten().find_map(|last| own.iter().find(|tab| tab.id == last));
+        let been = self.been.get(&session.id).and_then(|been| been.last());
+        let last = [Some(&session.active_tab), been];
+        let last = last.into_iter().flatten().find_map(|last| own.iter().find(|tab| tab.id == *last));
         if let Some(tab) = last.or(own.first()).copied().or_else(|| session.tab(session.active_tab)) {
             windows::go_to(tab.active_pane, cx);
         }
@@ -591,7 +596,10 @@ impl Workspace {
                 this.with_here(cx, |_, _, tab, cx| request(Request::Balance { tab }, cx))
             };
             PaneToTab => |this, _window, cx| if let Some(pane) = this.pane(cx) {
-                request(Request::PaneToTab { pane }, cx)
+                request(Request::PaneToTab { pane, index: None }, cx)
+            };
+            TabToPane => |this, window, cx| if let Some((_, tab)) = this.here(&state(cx), cx) {
+                this.find(Mode::Tabs { moved: tab.id }, window, cx)
             };
             FocusLeft => |this, _window, cx| this.focus_beside(Side::Left, cx);
             FocusRight => |this, _window, cx| this.focus_beside(Side::Right, cx);
@@ -704,9 +712,12 @@ impl Focusable for Workspace {
 impl Render for Workspace {
     fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
         self.follow_focus(window, cx);
+        if !cx.has_active_drag() {
+            self.carrying = None;
+        }
         let state = state(cx);
         let follows = self.is_pulled(window);
-        let tab = self.here(&state, cx).map(|(_, tab)| tab);
+        let tab = self.shown(&state, cx).map(|(_, tab)| tab);
         // How far the user has stepped back, which is none once they are in a tab again.
         let away = fade("away", self.above.is_open, motion::STEP, window, cx);
         let is_in = away == 0.0 && !self.above.is_open;
@@ -732,7 +743,9 @@ impl Render for Workspace {
         // A click beside the panes leaves the keyboard where it is.
         let root = div().on_any_mouse_down(|_, window, _| window.prevent_default());
         let root = root.track_focus(&self.focus).key_context("Workspace");
+        let root = root.on_mouse_move(cx.listener(Self::move_window));
         let root = self.with_dragged_bars(root, cx);
+        let root = self.with_carried(root, cx);
         self.with_commands(root, cx)
             .size_full()
             .relative()

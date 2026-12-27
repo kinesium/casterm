@@ -11,6 +11,7 @@ use gpui_kit::prelude::FluentBuilder;
 use gpui_kit::*;
 
 use super::agents::{self, Offer};
+use super::carry::DraggedTab;
 use super::commands::{Cast, OpenFolder};
 use super::hub::{request, state};
 use super::island::agents_of;
@@ -19,7 +20,6 @@ use super::motion::{self, fade};
 use super::sidebar::{ASIDE, Bar};
 use super::theme::ActiveTones;
 use super::tiles::Sheet;
-use super::top::DraggedTab;
 use super::windows;
 use super::workspace::{Workspace, rename_session};
 use crate::panes::TOOLS;

@@ -196,6 +196,7 @@ Each file starts with what it is, so `head -1` of a folder's files is its table 
 | How fast things move | `app/src/window/motion.rs` |
 | Rows, buttons, bars and keys, as they look everywhere | `app/src/ui.rs` |
 | Where panes are in a tab, and how one lies in the light | `places.rs` and `tiles.rs` in `app/src/window` |
+| How tabs and panes are carried, and become each other | `app/src/window/carry.rs` |
 | The tabs and the island's room, and the view from above | `top.rs` and `above.rs` in `app/src/window` |
 | Where the sidebars are and how large, and what is in them | `sidebar.rs`, and `sessions.rs` and `files.rs` beside it |
 | What is asked before something closes | `app/src/window/closing.rs`; what counts as running, `Pty::job` in `server/src/pty.rs` |

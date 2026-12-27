@@ -4,7 +4,6 @@
 //! Tabs keep their size. Those that do not fit are scrolled to, so they end where the island's room begins.
 
 use std::ops::Range;
-use std::rc::Rc;
 
 use casterm_proto::{Request, State, Tab, TabId, paths};
 use gpui_kit::assets::IconName;
@@ -15,16 +14,17 @@ use gpui_kit::component::{Icon, h_flex};
 use gpui_kit::prelude::FluentBuilder;
 use gpui_kit::*;
 
+use super::carry::{self, DraggedTab, Held};
 use super::commands::{Cast, NewTerminal, SeeAll, SplitRight, ToggleFiles, ToggleSessions};
-use super::hub::{Hub, request, state};
+use super::hub::state;
+use super::island::Mode;
 use super::light::{glow, placed};
 use super::motion::{self, fade};
 use super::sidebar::{Bar, sign};
 use super::theme::ActiveTones;
-use super::tiles::DraggedPane;
 use super::windows;
 use super::workspace::{Workspace, rename_tab};
-use crate::ui::{DragLabel, command_button, icon_button, width_of};
+use crate::ui::{command_button, icon_button, keep_press, width_of};
 
 pub const HEIGHT: Pixels = px(54.0);
 /// Between two things in the top, and a button in it.
@@ -51,6 +51,8 @@ const BEFORE_TABS: f32 = 24.0;
 /// Where tabs go on beyond the end of the strip they fade, and the open one keeps away from there.
 const FADES: f32 = 34.0;
 const CLEAR_OF_ENDS: f32 = 44.0;
+/// How near its ends the strip scrolls on, and how far beyond them a tab is still at the pointer.
+const NEAR: f32 = 30.0;
 
 /// The tabs that are in view.
 #[derive(Default)]
@@ -63,21 +65,33 @@ pub struct Strip {
     /// Where it is in the window, and how wide.
     left: f32,
     width: f32,
-    /// The tab the user drags among the others, and how far from its left end the pointer has it.
-    held: Option<HeldTab>,
-    grip: f32,
+    /// How far from its left end the pointer has the tab that is held among the others.
+    pub grip: f32,
 }
 
-struct HeldTab {
-    id: TabId,
-    /// Its left end among all tabs.
-    x: f32,
-}
-
-#[derive(Clone)]
-pub struct DraggedTab {
-    pub id: TabId,
-    title: SharedString,
+impl Strip {
+    /// Holds something among the tabs, where the pointer is in the top. At an end they scroll on, as there may be more to
+    /// go to.
+    pub fn hold(&self, id: u64, at: Point<Pixels>) -> Held {
+        let x = f32::from(at.x) - self.left;
+        if x < -NEAR {
+            return Held { id, x: f32::NEG_INFINITY, is_at_pointer: false };
+        }
+        if x > self.width + NEAR {
+            return Held { id, x: f32::INFINITY, is_at_pointer: false };
+        }
+        let by = if x < NEAR {
+            NEAR / 2.0
+        } else if x > self.width - NEAR {
+            -NEAR / 2.0
+        } else {
+            0.0
+        };
+        let least = -f32::from(self.scroll.max_offset().x);
+        let offset = (f32::from(self.scroll.offset().x) + by).clamp(least, 0.0);
+        self.scroll.set_offset(point(px(offset), px(0.0)));
+        Held { id, x: x - offset - self.grip, is_at_pointer: true }
+    }
 }
 
 /// The places of what is in the top, from its left end.
@@ -122,7 +136,8 @@ pub fn title(tab: &Tab, state: &State) -> String {
 
 /// A tab as it is drawn.
 struct Drawn {
-    id: TabId,
+    /// Its own, or that of a pane which is held among the tabs.
+    id: u64,
     title: SharedString,
     width: f32,
     is_open: bool,
@@ -131,12 +146,15 @@ struct Drawn {
 impl Workspace {
     pub fn render_top(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement + use<> {
         let state = state(cx);
-        let here = self.here(&state, cx);
+        let here = self.shown(&state, cx);
         let open = here.map(|(_, tab)| tab.id);
         let name = here.map(|(session, _)| SharedString::from(session.name.clone())).unwrap_or_default();
         let folder = here.map(|(session, _)| SharedString::from(paths::short(&session.root))).unwrap_or_default();
         let tabs = here.map(|(session, _)| self.tabs(session, cx)).unwrap_or_default();
-        let tabs: Vec<Drawn> = tabs.into_iter().map(|tab| draw(tab, &state, open, window, cx)).collect();
+        // A pane that is held among them is one of them.
+        let held = self.held().and_then(|held| state.panes.get(&held.id)).map(|pane| (pane.id, pane.title.clone()));
+        let tabs = tabs.into_iter().map(|tab| (tab.id, title(tab, &state))).chain(held);
+        let tabs: Vec<Drawn> = tabs.map(|(id, title)| draw(id, title, Some(id) == open, window, cx)).collect();
         let all = tabs.iter().map(|tab| tab.width + BETWEEN_TABS).sum::<f32>();
         let session = f32::from(width_of(name.clone(), FontWeight::SEMIBOLD, window, cx)).ceil();
         let session = session.min(LONGEST_NAME) + AROUND_SESSION;
@@ -163,6 +181,8 @@ impl Workspace {
             .child(div().min_w_0().truncate().font_weight(FontWeight::SEMIBOLD).child(name))
             .child(Icon::new(IconName::ChevronDown).flex_none().size(px(12.0)))
             .tooltip(move |window, cx| Tooltip::new(folder.clone()).build(window, cx))
+            .on_mouse_down(MouseButton::Left, keep_press)
+            .test_support()
             .on_click(|_, window, cx| {
                 window.dispatch_action(Box::new(SeeAll), cx);
                 cx.stop_propagation();
@@ -191,15 +211,14 @@ impl Workspace {
             .h(HEIGHT)
             .text_color(ground.cool.soft)
             .window_control_area(WindowControlArea::Drag)
+            // Whatever is in it keeps a press to itself, so this is where there is nothing to take but the window.
+            .on_mouse_down(MouseButton::Left, cx.listener(|this, _, _, _| this.has_window = true))
+            .on_mouse_up(MouseButton::Left, cx.listener(|this, _, _, _| this.has_window = false))
             .on_click(|event, window, _| {
                 if event.click_count() == 2 {
                     window.titlebar_double_click();
                 }
             })
-            // What is dropped here gets a tab of its own.
-            .on_drop(|dragged: &DraggedPane, _, cx| request(Request::PaneToTab { pane: dragged.id }, cx))
-            .on_drag_move(cx.listener(Self::drag_tab))
-            .on_drop(cx.listener(Self::drop_tab))
             // What is not seen is not there, or it would be in the way of who takes the window by its top.
             .when(is_above < 1.0, |top| {
                 let sign = sign(self.sidebars.bars.edge(Bar::Sessions));
@@ -230,13 +249,13 @@ impl Workspace {
         cx: &mut Context<Self>,
     ) -> Div {
         (self.strip.left, self.strip.width) = (x.into(), shown);
-        let held = self.strip.held.as_ref().map(|held| (held.id, held.x));
+        let held = self.held();
         let mut order: Vec<&Drawn> = tabs.iter().collect();
-        if let Some((id, x)) = held
-            && let Some(at) = order.iter().position(|tab| tab.id == id)
+        if let Some(held) = held
+            && let Some(at) = order.iter().position(|tab| tab.id == held.id)
         {
             let tab = order.remove(at);
-            order.insert(place_among(&order, x), tab);
+            order.insert(place_among(&order, held.x), tab);
         }
         let mut places = Vec::new();
         let mut end = 0.0;
@@ -251,7 +270,7 @@ impl Workspace {
         let clear =
             px(self.strip.left + fades(offset > 2.0))..px(self.strip.left + shown - fades(offset < end - shown - 2.0));
         // The one that is held is over the others.
-        places.sort_by_key(|(tab, _)| held.is_some_and(|(id, _)| tab.id == id));
+        places.sort_by_key(|(tab, _)| held.is_some_and(|held| tab.id == held.id));
         let tabs: Vec<_> =
             places.into_iter().map(|(tab, x)| self.render_tab(tab, x, clear.clone(), window, cx)).collect();
         div().absolute().left(x).top_0().w(px(shown)).h_full().child(
@@ -274,8 +293,11 @@ impl Workspace {
         let open = places.iter().find(|(tab, _)| tab.is_open);
         let offset = -f32::from(self.strip.scroll.offset().x);
         let end = places.last().map_or(0.0, |(tab, x)| x + tab.width);
-        if let Some((tab, x)) = open
-            && self.strip.held.is_none()
+        let held = self.held();
+        if let Some(held) = held.filter(|held| !held.is_at_pointer) {
+            self.strip.goal = Some(if held.x > 0.0 { (end - shown).max(0.0) } else { 0.0 });
+        } else if let Some((tab, x)) = open
+            && held.is_none()
             && self.strip.shown.replace((tab.id, places.len(), shown)) != Some((tab.id, places.len(), shown))
         {
             let (from, to) = (x - CLEAR_OF_ENDS, x + tab.width + CLEAR_OF_ENDS);
@@ -300,9 +322,10 @@ impl Workspace {
     ) -> impl IntoElement + use<> {
         let Drawn { id, title, width, is_open } = tab;
         let (id, is_open) = (*id, *is_open);
-        let held = self.strip.held.as_ref().filter(|held| held.id == id);
-        let glides = motion::TAB.with_travel(held.is_none());
-        let x = spring(ElementId::from(("tab", id)), held.map_or(x, |held| held.x), glides, window, cx);
+        let held = self.held().filter(|held| held.id == id);
+        let pulled = held.filter(|held| held.is_at_pointer);
+        let glides = motion::TAB.with_travel(pulled.is_none());
+        let x = spring(ElementId::from(("tab", id)), pulled.map_or(x, |held| held.x), glides, window, cx);
         let tones = *cx.tones();
         let (this, dragging, group) = (cx.entity(), cx.entity(), SharedString::from(format!("tab-{id}")));
         let close = icon_button("close", IconName::X, "Close tab").size(px(18.0)).on_click(cx.listener(
@@ -337,6 +360,7 @@ impl Workspace {
             .when(held.is_none(), |it| {
                 it.child(div().absolute().right(px(4.0)).invisible().group_hover(group, |it| it.visible()).child(close))
             })
+            .on_mouse_down(MouseButton::Left, keep_press)
             .on_mouse_down(
                 MouseButton::Middle,
                 cx.listener(move |this, _, _, cx| this.close(Request::CloseTab { tab: id }, cx)),
@@ -351,79 +375,45 @@ impl Workspace {
                 cx.stop_propagation();
             })
             .on_drag(DraggedTab { id, title: title.clone() }, move |dragged, grip, _, cx| {
-                dragging.update(cx, |this, _| this.strip.grip = grip.x.into());
-                let this = dragging.clone();
-                // Among the others it is the tab itself that is dragged.
-                cx.new(|_| DragLabel::new(dragged.title.clone()).shown_if(move |cx| this.read(cx).strip.held.is_none()))
+                carry::label(&dragging, &dragged.title, grip.x.into(), cx)
             })
+            .test_support()
             .context_menu(move |menu, _, _| {
-                let this = this.clone();
-                menu.item(PopupMenuItem::new("Rename").on_click(move |_, _, cx| rename_tab(id, cx))).separator().item(
-                    PopupMenuItem::new("Close tab").on_click(move |_, _, cx| {
+                let (this, moved) = (this.clone(), this.clone());
+                menu.item(PopupMenuItem::new("Rename").on_click(move |_, _, cx| rename_tab(id, cx)))
+                    .item(PopupMenuItem::new("Move into another tab…").on_click(move |_, window, cx| {
+                        moved.update(cx, |this, cx| this.find(Mode::Tabs { moved: id }, window, cx));
+                    }))
+                    .separator()
+                    .item(PopupMenuItem::new("Close tab").on_click(move |_, _, cx| {
                         this.update(cx, |this, cx| this.close(Request::CloseTab { tab: id }, cx));
-                    }),
-                )
+                    }))
             })
     }
 
-    /// Has a dragged tab follow the pointer while that is among the tabs.
-    fn drag_tab(&mut self, event: &DragMoveEvent<DraggedTab>, _: &mut Window, cx: &mut Context<Self>) {
-        const NEAR: f32 = 30.0;
-        let (id, at) = (event.drag(cx).id, event.event.position);
-        let (x, strip) = (f32::from(at.x) - self.strip.left, &mut self.strip);
-        let is_among = at.y < HEIGHT + px(NEAR) && (-NEAR..strip.width + NEAR).contains(&x);
-        if !is_among {
-            if strip.held.take().is_some() {
-                cx.notify();
-            }
-            return;
-        }
-        // At an end there may be more to go to.
-        let offset = strip.scroll.offset();
-        let by = if x < NEAR {
-            NEAR / 2.0
-        } else if x > strip.width - NEAR {
-            -NEAR / 2.0
-        } else {
-            0.0
-        };
-        let least = -f32::from(strip.scroll.max_offset().x);
-        strip.scroll.set_offset(point(px((f32::from(offset.x) + by).clamp(least, 0.0)), px(0.0)));
-        strip.held = Some(HeldTab { id, x: x - f32::from(strip.scroll.offset().x) - strip.grip });
-        cx.notify();
+    /// The place of a held tab among the others of the session, some of whose tabs may be in other windows.
+    pub fn index_of(&self, held: Held, window: &Window, cx: &App) -> Option<usize> {
+        let state = state(cx);
+        let (session, _) = self.here(&state, cx)?;
+        let others = self.tabs(session, cx).into_iter().filter(|other| other.id != held.id);
+        let others: Vec<Drawn> = others.map(|other| draw(other.id, title(other, &state), false, window, cx)).collect();
+        let at = place_among(&others.iter().collect::<Vec<_>>(), held.x);
+        let in_session = |of: &Drawn| session.tabs.iter().filter(|it| it.id != held.id).position(|it| it.id == of.id);
+        let after = at.checked_sub(1).and_then(|before| in_session(&others[before])).map(|before| before + 1);
+        Some(after.or_else(|| in_session(others.get(at)?)).unwrap_or(0))
     }
 
-    fn drop_tab(&mut self, dragged: &DraggedTab, window: &mut Window, cx: &mut Context<Self>) {
-        let (state, tab) = (state(cx), dragged.id);
-        let Some(held) = self.strip.held.take() else { return };
-        cx.notify();
-        let Some((session, _)) = self.here(&state, cx).filter(|(session, _)| session.tab(tab).is_some()) else {
-            return;
-        };
-        let others: Vec<Drawn> = self
-            .tabs(session, cx)
-            .into_iter()
-            .filter(|other| other.id != tab)
-            .map(|other| draw(other, &state, None, window, cx))
-            .collect();
-        let at = place_among(&others.iter().collect::<Vec<_>>(), held.x);
-        // Its place is one in the session, some of whose tabs may be in other windows.
-        let in_session = |of: &Drawn| session.tabs.iter().filter(|it| it.id != tab).position(|it| it.id == of.id);
-        let after = at.checked_sub(1).and_then(|before| in_session(&others[before])).map(|before| before + 1);
-        let index = after.or_else(|| in_session(others.get(at)?)).unwrap_or(0);
-        // Shown at once; the daemon's state says the same a moment later.
-        Hub::of(cx).update(cx, |hub, cx| {
-            let _ = Rc::make_mut(&mut hub.state).move_tab(tab, index, None);
-            cx.notify();
-        });
-        request(Request::MoveTab { tab, index, session: None }, cx);
+    /// Has the window follow the pointer, which has it by its top.
+    pub fn move_window(&mut self, event: &MouseMoveEvent, window: &mut Window, _: &mut Context<Self>) {
+        if std::mem::take(&mut self.has_window) && event.pressed_button == Some(MouseButton::Left) {
+            window.start_window_move();
+        }
     }
 }
 
-fn draw(tab: &Tab, state: &State, open: Option<TabId>, window: &Window, cx: &App) -> Drawn {
+fn draw(id: u64, mut title: String, is_open: bool, window: &Window, cx: &App) -> Drawn {
     // Measured as the open one is written, so that none changes its size when it opens.
     let width = |words: &str| f32::from(width_of(words.to_owned().into(), FontWeight::MEDIUM, window, cx));
-    let mut title = title(tab, state);
     let mut name = width(&title);
     while name > LONGEST_NAME {
         // About as many letters as there are too many.
@@ -433,7 +423,7 @@ fn draw(tab: &Tab, state: &State, open: Option<TabId>, window: &Window, cx: &App
         name = width(&title);
     }
     let title = SharedString::from(title);
-    Drawn { id: tab.id, title, width: name.ceil() + BEFORE_NAME + AFTER_NAME, is_open: Some(tab.id) == open }
+    Drawn { id, title, width: name.ceil() + BEFORE_NAME + AFTER_NAME, is_open }
 }
 
 /// Words that fade towards the ends of the strip, before and behind where they are `clear`.

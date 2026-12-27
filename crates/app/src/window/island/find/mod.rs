@@ -9,7 +9,7 @@ use std::sync::Arc;
 use std::time::Duration;
 
 use casterm_proto::request::Debugging;
-use casterm_proto::{PaneId, Request, paths};
+use casterm_proto::{PaneId, Request, Side, TabId, paths};
 use gpui_kit::assets::IconName;
 use gpui_kit::component::input::{Input, InputEvent, InputState};
 use gpui_kit::component::{Icon, h_flex, v_flex};
@@ -49,6 +49,10 @@ pub enum Mode {
         debug: bool,
     },
     Themes,
+    /// The tabs one can be moved into.
+    Tabs {
+        moved: TabId,
+    },
 }
 
 pub struct Find {
@@ -183,6 +187,7 @@ impl Find {
                 self.load_with(cx, move || std::iter::once(items::home()).chain(projects()).collect());
             }
             Mode::Themes => self.set_items(items::themes(cx.global::<Config>()), cx),
+            Mode::Tabs { moved } => self.set_items(items::tabs(&state, *moved), cx),
             Mode::Places { places, title } => self.set_items(items::places(places, title, &root), cx),
             Mode::Runs { .. } => {
                 let runs = ask(Request::Runs { cwd: self.folder(cx) }, cx);
@@ -396,6 +401,7 @@ impl Find {
             }
             Act::Theme(name) => choose_theme(&name, cx),
             Act::Pane(pane) => windows::go_to(pane, cx),
+            Act::Beside(tab, target) => request(Request::TabToPane { tab, target, side: Side::Right }, cx),
             Act::Session(session) => windows::go_to_session(session, cx),
             Act::OpenFile(path, line) => windows::open(Request::open(&path, line, pane), cx),
             Act::OpenSession(path) => {
@@ -530,6 +536,7 @@ impl Mode {
             Self::Runs { debug: false } => "Run",
             Self::Runs { debug: true } => "Debug",
             Self::Themes => "Choose a theme",
+            Self::Tabs { .. } => "Move the tab into another one",
         };
         words.to_owned().into()
     }

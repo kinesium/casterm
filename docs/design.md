@@ -122,6 +122,21 @@ In a narrow window only the last two of the buttons stay.
 - Tabs that do not fit are scrolled to, and fade at the end where there are more.
   The open one is always in view, with a little of the one beside it.
 - The session's name opens the view from above.
+- Where nothing else is in the top, it moves the window.
+  A tab, a name or a button never does, although the system would take the window by the upper half of a tab.
+
+## Carrying
+
+A tab and a pane are the same thing in two places, so each becomes the other where it is put down.
+
+- Among the tabs, what is carried is a tab: it is at the pointer, and the others make room for it.
+  Where the pointer is in the top but beyond the tabs, it becomes the first or the last one, and is there already.
+- Beside a pane, the half it will take is lit.
+  A tab brings all its panes along, laid out as they are.
+- While the open tab is carried away from the others, the tab beneath it shows, which is the one the user was in before.
+  So two tabs someone goes back and forth between come together in one move.
+- Escape puts back whatever is dragged, and so does letting go of it where it cannot go.
+- The menus of a tab and of a pane's header do the same without a drag, and so does Find.
 
 ## The island
 

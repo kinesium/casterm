@@ -12,6 +12,7 @@ use casterm_proto::{Event, PaneId, Request, SessionId, State, Tab, TabId, paths}
 use gpui_kit::*;
 use serde::{Deserialize, Serialize};
 
+use super::carry;
 use super::hub::{self, Hub, HubEvent, ask, fail, request, state};
 use super::island::{Island, ask_which};
 use super::kept::{self, Frame, Kept};
@@ -180,6 +181,7 @@ pub fn start(folder: Option<PathBuf>, file: PathBuf, cx: &mut App) {
         async {}
     })
     .detach();
+    carry::put_back_with_escape(cx);
     let last = kept.pop().unwrap_or_default();
     cx.spawn(async move |cx| {
         for window in kept {
@@ -264,6 +266,8 @@ fn show(kept: Kept, first: Option<PaneId>, focus: bool, cx: &mut App) -> Task<()
             appears_transparent: true,
             traffic_light_position: Some(top::WINDOWS_BUTTONS),
         }),
+        // The system would take the window by whatever is at the top of it, also by a tab.
+        app_owns_titlebar_drag: true,
         ..WindowOptions::default()
     };
     let opened = open_window(options, cx, move |window, cx| {
@@ -618,8 +622,8 @@ mod tests {
     };
     use gpui_kit::test::TestWindowExt;
     use gpui_kit::{
-        AnyWindowHandle, App, Context, Entity, Modifiers, Pixels, Point, TestAppContext, VisualTestContext, Window,
-        point, px, size,
+        AnyWindowHandle, App, Bounds, Context, ElementId, Entity, Modifiers, MouseButton, Pixels, Point,
+        TestAppContext, VisualTestContext, Window, point, px, size,
     };
     use serde_json::{Value, json};
 
@@ -767,7 +771,10 @@ mod tests {
                     add_pane(state, id, PaneContent::Debug);
                     state.put_beside(pane.unwrap(), side, id).unwrap().active_pane = id;
                 }
-                Request::PaneToTab { pane } => state.pane_to_tab(pane).unwrap(),
+                Request::PaneToTab { pane, index } => state.pane_to_tab(pane, index).unwrap(),
+                Request::TabToPane { tab, target, side } => state.tab_to_pane(tab, target, side).unwrap(),
+                Request::MovePane { pane, target, side } => state.move_pane(pane, target, side).unwrap(),
+                Request::MoveTab { tab, index, session } => state.move_tab(tab, index, session).unwrap(),
                 Request::Running { panes } => {
                     return json!(panes.iter().map(|pane| self.running.get(pane)).collect::<Vec<_>>());
                 }
@@ -828,6 +835,9 @@ mod tests {
             const FRAME: Duration = Duration::from_millis(16);
             for _ in 0..time.div_duration_f32(FRAME) as usize {
                 self.cx.executor().advance_clock(FRAME);
+                for window in self.windows() {
+                    let _ = self.cx.update(|cx| window.update(cx, |_, window, cx| window.simulate_next_frame(cx)));
+                }
                 self.settle();
             }
         }
@@ -859,6 +869,41 @@ mod tests {
         fn click(&mut self, at: Point<Pixels>) {
             VisualTestContext::from_window(self.windows()[0], &self.cx).simulate_click(at, Modifiers::default());
             self.settle();
+        }
+
+        /// Takes what is at a place in the first window along to others, and holds it there.
+        fn pull(&mut self, from: Point<Pixels>, to: &[Point<Pixels>]) {
+            let (window, none) = (self.windows()[0], Modifiers::default());
+            VisualTestContext::from_window(window, &self.cx).simulate_mouse_down(from, MouseButton::Left, none);
+            for at in to {
+                // As a hand does, which gets there in more than one step.
+                [0.02, 0.9, 1.0].into_iter().for_each(|by| self.pull_on(from + (*at - from) * by));
+            }
+        }
+
+        /// Moves what is held in the first window to another place.
+        fn pull_on(&mut self, at: Point<Pixels>) {
+            let mut cx = VisualTestContext::from_window(self.windows()[0], &self.cx);
+            cx.simulate_mouse_move(at, MouseButton::Left, Modifiers::default());
+            self.settle();
+        }
+
+        fn let_go(&mut self, at: Point<Pixels>) {
+            let mut cx = VisualTestContext::from_window(self.windows()[0], &self.cx);
+            cx.simulate_mouse_up(at, MouseButton::Left, Modifiers::default());
+            self.settle();
+        }
+
+        /// Where something with an id is in the first window, once nothing moves there.
+        fn bounds(&mut self, id: impl Into<ElementId>) -> Bounds<Pixels> {
+            self.pass(Duration::from_secs(1));
+            let id = id.into();
+            self.within(0, |_, window, _| window.find(id).bounds())
+        }
+
+        /// The panes of each tab of a session.
+        fn panes(&self, session: u64) -> Vec<Vec<PaneId>> {
+            self.state.session(session).unwrap().tabs.iter().map(|tab| tab.layout.panes()).collect()
         }
 
         /// Presses keys that close something, and says that this is meant.
@@ -1351,6 +1396,93 @@ mod tests {
         desk.activate(1);
         desk.press("cmd-t");
         assert_eq!((desk.tabs(), desk.users()), (vec![first, desk.state.last_id], 1));
+    }
+
+    #[test]
+    fn a_tab_put_down_beside_a_pane_is_panes_and_a_pane_among_the_tabs_a_tab() {
+        let mut desk = Desk::new();
+        let (first, left, right) = (desk.bounds(("tab", 11u64)), point(px(300.0), px(450.0)), px(800.0));
+        let tab = desk.bounds(("tab", 12u64)).center();
+        desk.pull(tab, &[left]);
+        desk.let_go(left);
+        assert_eq!((desk.panes(1), desk.state.focused()), (vec![vec![120, 110]], Some(120)));
+
+        // Up among the tabs again, to be the first of them, and then to be the last, from elsewhere in the top.
+        let header = desk.bounds(("header", 110u64)).center();
+        desk.pull(header, &[first.origin]);
+        assert!(desk.within(0, |it, _, _| it.held().is_some_and(|held| held.is_at_pointer)));
+        desk.let_go(first.origin);
+        assert_eq!((desk.panes(1), desk.state.focused()), (vec![vec![110], vec![120]], Some(110)));
+        desk.press("cmd-d");
+        let new = desk.state.focused().unwrap();
+        let (header, top) = (desk.bounds(("header", new)).center(), point(right, px(10.0)));
+        desk.pull(header, &[top]);
+        assert!(desk.within(0, |it, _, _| it.held().is_some_and(|held| !held.is_at_pointer)));
+        desk.let_go(top);
+        assert_eq!(desk.panes(1), [vec![110], vec![120], vec![new]]);
+
+        // From above nobody sees where it would go.
+        desk.press("cmd-1");
+        let tab = desk.bounds(("tab", desk.own(0)[1])).center();
+        desk.pull(tab, &[left]);
+        desk.press("cmd-e");
+        desk.pull_on(left - point(px(9.0), px(9.0)));
+        desk.let_go(left);
+        assert_eq!(desk.panes(1).len(), 3);
+    }
+
+    #[test]
+    fn the_open_tab_goes_into_the_one_that_was_open_before_it() {
+        let mut desk = Desk::new();
+        desk.press("cmd-t");
+        desk.press("cmd-1 cmd-3 cmd-2");
+        let shown = |desk: &mut Desk| desk.within(0, |it, _, cx| it.shown(&super::state(cx), cx).unwrap().1.id);
+        let (open, third) = (desk.own(0)[1], desk.own(0)[2]);
+        let (tab, before) = (desk.bounds(("tab", open)).center(), desk.panes(1));
+        let (left, aside) = (point(px(300.0), px(450.0)), point(px(5.0), px(200.0)));
+        assert_eq!((shown(&mut desk), third), (open, 12));
+
+        // Put back, or put down where it cannot go, it is where it was.
+        desk.pull(tab, &[left]);
+        assert_eq!(shown(&mut desk), third);
+        desk.press("escape");
+        desk.let_go(left);
+        assert_eq!((shown(&mut desk), desk.panes(1)), (open, before.clone()));
+        desk.pull(tab, &[left, aside]);
+        desk.let_go(aside);
+        assert_eq!((shown(&mut desk), desk.panes(1)), (open, before.clone()));
+        // Among the others it is one of them.
+        desk.pull(tab, &[left, tab]);
+        assert_eq!(shown(&mut desk), open);
+        desk.let_go(tab);
+        assert_eq!(desk.panes(1), before);
+
+        desk.pull(tab, &[left]);
+        desk.let_go(left);
+        assert_eq!((desk.tabs(), desk.panes(1).len()), (vec![third], 2));
+        assert_eq!(desk.state.tab(third).unwrap().layout.panes().len(), 2);
+    }
+
+    #[test]
+    fn the_window_is_taken_by_its_top_and_by_nothing_that_is_in_it() {
+        let mut desk = Desk::new();
+        let takes = |desk: &mut Desk, at| {
+            VisualTestContext::from_window(desk.windows()[0], &desk.cx).simulate_mouse_down(
+                at,
+                MouseButton::Left,
+                Modifiers::default(),
+            );
+            let takes = desk.within(0, |it, _, _| it.has_window);
+            desk.let_go(at);
+            assert!(!desk.within(0, |it, _, _| it.has_window));
+            takes
+        };
+        let (tab, name) = (desk.bounds(("tab", 11u64)), desk.bounds("session"));
+        // The system has the upper half of a tab in its title bar.
+        for at in [tab.center(), tab.origin + point(px(8.0), px(2.0)), name.center()] {
+            assert!(!takes(&mut desk, at), "{at:?}");
+        }
+        assert!(takes(&mut desk, point(tab.left(), px(5.0))));
     }
 
     #[test]

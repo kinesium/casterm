@@ -3,7 +3,7 @@
 use std::path::{Path, PathBuf};
 
 use casterm_proto::request::Kind;
-use casterm_proto::{AgentState, PaneId, SessionId, State, paths};
+use casterm_proto::{AgentState, PaneId, Session, SessionId, State, TabId, paths};
 use gpui_kit::assets::IconName;
 use gpui_kit::*;
 use serde_json::Value;
@@ -15,12 +15,15 @@ use crate::window::agents;
 use crate::window::commands::{self, COMMANDS};
 use crate::window::config::Config;
 use crate::window::theme;
+use crate::window::top;
 
 /// What choosing an item does.
 #[derive(Clone, Debug, PartialEq)]
 pub enum Act {
     Command(usize),
     Pane(PaneId),
+    /// Moves what is in a tab beside a pane of another one.
+    Beside(TabId, PaneId),
     Session(SessionId),
     OpenFile(PathBuf, Option<u32>),
     OpenSession(PathBuf),
@@ -128,6 +131,24 @@ pub fn places_to_go(state: &State, here: Option<PaneId>) -> (Vec<Item>, Vec<Item
     });
     panes.extend(sessions);
     (agents.into_iter().map(|(_, item)| item).collect(), panes)
+}
+
+/// The tabs another one can be moved into, those of its session first.
+pub fn tabs(state: &State, moved: TabId) -> Vec<Item> {
+    let (own, others): (Vec<&Session>, Vec<&Session>) =
+        state.sessions.iter().partition(|session| session.tab(moved).is_some());
+    let of = |session: &Session, group| {
+        let tabs = session.tabs.iter().filter(|tab| tab.id != moved).map(|tab| {
+            let icon = panes::icon(&state.panes[&tab.active_pane].content);
+            Item::new(group, icon, top::title(tab, state), Act::Beside(moved, tab.active_pane))
+        });
+        tabs.collect::<Vec<_>>()
+    };
+    let own = own.into_iter().flat_map(|session| of(session, "In this session"));
+    let others = others
+        .into_iter()
+        .flat_map(|session| of(session, "In other sessions").into_iter().map(|item| item.detail(session.name.clone())));
+    own.chain(others).collect()
 }
 
 pub fn files(root: &Path) -> Vec<Item> {

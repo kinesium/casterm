@@ -6,11 +6,13 @@ use std::rc::Rc;
 use casterm_proto::request::{Kind, Open};
 use casterm_proto::{AgentState, Axis, Layout, PaneId, Request, Side, Tab, TabId};
 use gpui_kit::assets::IconName;
+use gpui_kit::component::menu::{ContextMenuExt, PopupMenuItem};
 use gpui_kit::component::{ActiveTheme, Icon, Sizable, h_flex, v_flex};
 use gpui_kit::prelude::FluentBuilder;
 use gpui_kit::*;
 
 use super::agents::{self, Offer};
+use super::carry::{self, Carried, DraggedPane, DraggedTab, GRIP};
 use super::hub::{Hub, request, state};
 use super::light::{self, placed};
 use super::motion::{self, fade, glide};
@@ -20,7 +22,7 @@ use super::windows;
 use super::workspace::Workspace;
 use crate::panes;
 use crate::panes::browser::BrowserPane;
-use crate::ui::{DragLabel, icon_button};
+use crate::ui::icon_button;
 
 /// The space between panes, and around them.
 pub const GAP: Pixels = px(10.0);
@@ -35,22 +37,30 @@ pub fn space_in(stage: Bounds<Pixels>) -> Bounds<Pixels> {
 /// The panes of the tab that shows, as they were last drawn.
 #[derive(Default)]
 pub struct Drawn {
-    tab: Option<TabId>,
+    pub tab: Option<TabId>,
     places: Places,
+    /// Where the pane is that fills the tab, if one does.
+    zoomed: Option<Places>,
     /// The window's size, with which panes change theirs at once.
     window: Size<Pixels>,
+}
+
+impl Drawn {
+    /// The panes the user sees.
+    fn seen(&self) -> &Places {
+        self.zoomed.as_ref().unwrap_or(&self.places)
+    }
+
+    /// The pane at a point, and the side of it that is nearest.
+    pub fn at(&self, point: Point<Pixels>) -> Option<(PaneId, Side)> {
+        self.seen().at(point)
+    }
 }
 
 /// A gap being dragged.
 pub struct Resizing {
     tab: TabId,
     gap: Gap,
-}
-
-#[derive(Clone)]
-pub struct DraggedPane {
-    pub id: PaneId,
-    title: SharedString,
 }
 
 /// A pane's frame, as far in the light as it is `lit`, with what is around it.
@@ -132,9 +142,10 @@ impl Workspace {
             tiles.into_iter().filter_map(|tile| self.render_tile(tile, tab, follows, seen, window, cx)).collect();
         let gaps = places.gaps.iter().filter(|_| tab.zoomed.is_none()).map(|gap| render_gap(tab.id, gap, cx));
         let gaps: Vec<_> = gaps.collect();
-        let drop = self.drop_side.and_then(|(pane, side)| Some(half(places.place(pane)?, side)));
-        let drop = drop.map(|half| glide("drop", half, None, motion::SHEET, window, cx));
-        self.drawn = Drawn { tab: Some(tab.id), places, window: size };
+        let zoomed = tab.zoomed.map(|pane| Places::of(&Layout::Pane(pane), space, GAP));
+        self.drawn = Drawn { tab: Some(tab.id), places, zoomed, window: size };
+        let lands = self.lands().and_then(|(pane, side)| Some(half(self.drawn.seen().place(pane)?, side)));
+        let lands = lands.map(|half| glide("lands", half, None, motion::SHEET, window, cx));
         div()
             .id("tiles")
             .absolute()
@@ -142,17 +153,10 @@ impl Workspace {
             .opacity(seen)
             .on_mouse_move(cx.listener(Self::drag_gap))
             .on_mouse_up(MouseButton::Left, cx.listener(|this, _, _, cx| this.end_resizing(cx)))
-            .on_drag_move(cx.listener(Self::drag_pane))
-            .on_drop(cx.listener(|this, dragged: &DraggedPane, _, cx| {
-                if let Some((target, side)) = this.drop_side.take() {
-                    request(Request::MovePane { pane: dragged.id, target, side }, cx);
-                }
-                cx.notify();
-            }))
             .child(light::pool(pool, light, cx))
             .children(tiles)
             .children(gaps)
-            .children(drop.map(|half| light::landing(half, CORNER, cx)))
+            .children(lands.map(|half| light::landing(half, CORNER, cx)))
     }
 
     fn drag_gap(&mut self, event: &MouseMoveEvent, _: &mut Window, cx: &mut Context<Self>) {
@@ -173,16 +177,6 @@ impl Workspace {
 
     fn end_resizing(&mut self, cx: &mut Context<Self>) {
         if self.resizing.take().is_some() {
-            cx.notify();
-        }
-    }
-
-    /// Finds the side of another pane a dragged one is over.
-    fn drag_pane(&mut self, event: &DragMoveEvent<DraggedPane>, _: &mut Window, cx: &mut Context<Self>) {
-        let dragged = event.drag(cx).id;
-        let over = self.drawn.places.at(event.event.position).filter(|(pane, _)| *pane != dragged);
-        if self.drop_side != over {
-            self.drop_side = over;
             cx.notify();
         }
     }
@@ -227,7 +221,8 @@ impl Workspace {
         let aside = (frame.center().x - window.viewport_size().width / 2.0) / window.viewport_size().width;
         let mut around = light::shadow_of_lit(aside, lit, cx);
         around.extend(asks.then(|| light::behind_asking(cx)));
-        let held = if self.held_pane(cx) == Some(pane) { 0.5 } else { 1.0 };
+        let is_carried = self.carrying.is_some_and(|it| it.what == Carried::Pane(pane));
+        let held = if is_carried { 0.5 } else { 1.0 };
         let edge = asks.then(|| light::edge(tones.asks.light.opacity(0.34)));
         let content = v_flex()
             .w(place.size.width)
@@ -241,11 +236,6 @@ impl Workspace {
         let sheet = Sheet { frame, corner: CORNER, lit, around, edge, is_bare };
         let tile = sheet.render(content, cx).id(id).opacity(shown * held);
         Some(tile.into_any_element())
-    }
-
-    /// The pane that is being dragged by its header.
-    fn held_pane(&self, cx: &App) -> Option<PaneId> {
-        self.held.filter(|_| cx.has_active_drag())
     }
 
     fn render_header(&self, tile: Tile, tab: &Tab, cx: &mut Context<Self>) -> impl IntoElement + use<> {
@@ -312,21 +302,42 @@ impl Workspace {
                         cx.listener(move |this, _, _, cx| this.close(Request::Close { pane: Some(id) }, cx)),
                     )),
             )
-            .on_mouse_down(MouseButton::Left, move |_, _, cx| windows::go_to(id, cx));
-        if is_alone {
-            return header;
-        }
-        let this = cx.weak_entity();
-        header
-            .on_click(move |event, _, cx| {
-                if event.click_count() == 2 {
-                    request(Request::Zoom { pane: Some(id) }, cx);
-                }
+            .on_mouse_down(MouseButton::Left, move |_, _, cx| windows::go_to(id, cx))
+            .test_support();
+        let (this, of) = (cx.entity(), cx.entity());
+        // One that is alone in its tab takes that along.
+        let header = if is_alone {
+            header.on_drag(DraggedTab { id: tab.id, title }, move |dragged, _, _, cx| {
+                carry::label(&this, &dragged.title, GRIP, cx)
             })
-            .on_drag(DraggedPane { id, title }, move |dragged, _, _, cx| {
-                let _ = this.update(cx, |this, _| this.held = Some(dragged.id));
-                cx.new(|_| DragLabel::new(dragged.title.clone()))
-            })
+        } else {
+            header
+                .on_click(move |event, _, cx| {
+                    if event.click_count() == 2 {
+                        request(Request::Zoom { pane: Some(id) }, cx);
+                    }
+                })
+                .on_drag(DraggedPane { id, title }, move |dragged, _, _, cx| {
+                    carry::label(&this, &dragged.title, GRIP, cx)
+                })
+        };
+        header.context_menu(move |menu, _, _| {
+            let of = of.clone();
+            let item = |words: &'static str, wanted: Request| {
+                PopupMenuItem::new(words).on_click(move |_, _, cx| request(wanted.clone(), cx))
+            };
+            let split = |side| Request::Split { pane: Some(id), side, whole: false, open: Open::default() };
+            menu.item(item("Split right", split(Side::Right)))
+                .item(item("Split down", split(Side::Down)))
+                .when(!is_alone, |menu| {
+                    menu.item(item(zoom_tip, Request::Zoom { pane: Some(id) }))
+                        .item(item("Move to a tab of its own", Request::PaneToTab { pane: id, index: None }))
+                })
+                .separator()
+                .item(PopupMenuItem::new("Close").on_click(move |_, _, cx| {
+                    of.update(cx, |this, cx| this.close(Request::Close { pane: Some(id) }, cx));
+                }))
+        })
     }
 }
 

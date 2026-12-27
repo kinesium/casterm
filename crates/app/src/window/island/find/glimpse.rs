@@ -38,7 +38,9 @@ impl Glimpse {
     /// Looks at what an item leads to, beside the window where that takes time.
     pub fn at(act: &Act, window: &mut Window, cx: &mut Context<Find>) -> Task<Option<Self>> {
         match act {
-            Act::Pane(pane) if state(cx).panes.get(pane).is_some_and(|pane| pane.content.kind() == Kind::Terminal) => {
+            Act::Pane(pane) | Act::Beside(_, pane)
+                if state(cx).panes.get(pane).is_some_and(|pane| pane.content.kind() == Kind::Terminal) =>
+            {
                 let terminal = cx.new(|cx| TerminalView::new(*pane, window, cx));
                 let small = cx.new(|cx| SmallTerminal::new(terminal, SCALE, true, cx));
                 Task::ready(Some(Self::Terminal(*pane, small)))

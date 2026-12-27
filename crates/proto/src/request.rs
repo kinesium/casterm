@@ -462,7 +462,21 @@ pub enum Request {
         side: Side,
     },
     /// Moves a pane to a tab of its own.
-    PaneToTab { pane: PaneId },
+    PaneToTab {
+        pane: PaneId,
+        /// Its tab's place among those of the session, from 0; after the tab it was in without one.
+        #[arg(long)]
+        #[serde(default)]
+        index: Option<usize>,
+    },
+    /// Moves the panes of a tab beside a pane of another one.
+    TabToPane {
+        tab: TabId,
+        target: PaneId,
+        #[arg(long, value_enum, default_value = "right")]
+        #[serde(default)]
+        side: Side,
+    },
     /// Lets two panes trade places.
     SwapPanes { a: PaneId, b: PaneId },
     /// What runs in each of some panes and would end with it: its program's name, or nothing for one at rest.

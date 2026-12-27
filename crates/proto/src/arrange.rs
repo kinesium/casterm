@@ -29,10 +29,10 @@ impl State {
         Ok(())
     }
 
-    /// Puts a pane that is in no tab yet beside another one.
-    pub fn put_beside(&mut self, target: PaneId, side: Side, pane: PaneId) -> Result<&mut Tab> {
+    /// Puts a pane that is in no tab yet, or several as they are laid out, beside another one.
+    pub fn put_beside(&mut self, target: PaneId, side: Side, added: impl Into<Layout>) -> Result<&mut Tab> {
         let tab = self.tab_of(target)?;
-        tab.layout.insert(target, side, pane);
+        tab.layout.insert(target, side, added);
         tab.zoomed = None;
         Ok(tab)
     }
@@ -61,16 +61,28 @@ impl State {
         Ok(())
     }
 
-    /// Moves a pane to a tab of its own, after the one it was in.
-    pub fn pane_to_tab(&mut self, pane: PaneId) -> Result<()> {
+    /// Moves a pane to a tab of its own, after the one it was in, or at a place among the others of the session.
+    pub fn pane_to_tab(&mut self, pane: PaneId, index: Option<usize>) -> Result<()> {
         let (session, tab) = self.place(pane).context("no such pane")?;
-        if matches!(self.tab_of(pane)?.layout, Layout::Pane(_)) {
-            return Ok(());
-        }
-        self.take_out(pane);
-        let own = self.add_tab(session, Some(tab), None, pane)?;
-        self.session_mut(session).context("no such session")?.active_tab = own;
-        Ok(())
+        let own = if matches!(self.tab_of(pane)?.layout, Layout::Pane(_)) {
+            tab
+        } else {
+            self.take_out(pane);
+            let own = self.add_tab(session, Some(tab), None, pane)?;
+            self.session_mut(session).context("no such session")?.active_tab = own;
+            own
+        };
+        index.map_or(Ok(()), |index| self.move_tab(own, index, None))
+    }
+
+    /// Moves the panes of a tab beside a pane of another one, laid out as they are, and goes along with them.
+    pub fn tab_to_pane(&mut self, id: TabId, target: PaneId, side: Side) -> Result<()> {
+        let (_, into) = self.place(target).context("no such pane")?;
+        ensure!(into != id, "a tab cannot move into itself");
+        let (from, tab) = self.take_tab(id).context("no such tab")?;
+        self.put_beside(target, side, tab.layout)?;
+        self.close_if_empty(from);
+        self.focus(tab.active_pane)
     }
 
     /// Takes a pane out of its tab, and closes the tab and its session when it was their last.
@@ -214,14 +226,34 @@ mod tests {
         let mut state = state();
         state.focus(102).unwrap();
         state.zoom(102).unwrap();
-        state.pane_to_tab(102).unwrap();
+        state.pane_to_tab(102, None).unwrap();
         assert_eq!((tabs(&state, 1), state.focused()), (vec![11, 1001, 12], Some(102)));
         assert_eq!((state.tab(11).unwrap().active_pane, state.tab(11).unwrap().zoomed), (101, None));
+        // One that is alone in its tab takes that along.
+        state.pane_to_tab(102, Some(0)).unwrap();
+        assert_eq!((tabs(&state, 1), state.focused()), (vec![1001, 11, 12], Some(102)));
 
         state.move_pane(210, 101, Side::Down).unwrap();
         assert_eq!(state.tab(11).unwrap().layout.panes(), [101, 210]);
         assert!(state.session(2).is_none());
         assert!(state.move_pane(101, 7, Side::Left).is_err());
         assert_eq!(state.tab(11).unwrap().layout.panes(), [101, 210]);
+    }
+
+    #[test]
+    fn a_tab_becomes_panes_of_another_one() {
+        let mut state = state();
+        state.focus(102).unwrap();
+        state.zoom(120).unwrap();
+        state.tab_to_pane(11, 120, Side::Left).unwrap();
+        assert_eq!((tabs(&state, 1), state.focused()), (vec![12], Some(102)));
+        let tab = state.tab(12).unwrap();
+        assert_eq!((tab.layout.panes(), tab.zoomed), (vec![101, 102, 120], None));
+
+        // A session goes with its last tab, and nothing is lost where a tab cannot go.
+        state.tab_to_pane(21, 101, Side::Up).unwrap();
+        assert!(state.session(2).is_none());
+        assert!(state.tab_to_pane(12, 210, Side::Left).is_err() && state.tab_to_pane(12, 7, Side::Left).is_err());
+        assert_eq!(state.tab(12).unwrap().layout.panes(), [210, 101, 102, 120]);
     }
 }

@@ -62,7 +62,8 @@ impl Core {
 
             Request::Split { pane, side, whole, open } => opened(self.split(pane, side, whole, open)),
             Request::MovePane { pane, target, side } => now(self.arrange(|state| state.move_pane(pane, target, side))),
-            Request::PaneToTab { pane } => now(self.arrange(|state| state.pane_to_tab(pane))),
+            Request::PaneToTab { pane, index } => now(self.arrange(|state| state.pane_to_tab(pane, index))),
+            Request::TabToPane { tab, target, side } => now(self.arrange(|state| state.tab_to_pane(tab, target, side))),
             Request::SwapPanes { a, b } => now(self.arrange(|state| state.swap_panes(a, b))),
             Request::Running { panes } => now(Ok(panes.into_iter().map(|pane| self.runs_in(pane)).collect::<Vec<_>>())),
             // The user's pane is no stand-in for one that is gone.

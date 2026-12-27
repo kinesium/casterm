@@ -57,6 +57,7 @@ You need Rust and Xcode's command line tools.
 Find anything lists every command with its keys, and `[keys]` in the settings (⌘,) changes them.
 In a terminal, every key without ⌘ is the program's, but for Ctrl+Tab.
 Panes, tabs, sessions and the sidebars move by dragging, and what is between them makes them larger and smaller.
+A tab that is put down beside a pane becomes one, and a pane that is put down among the tabs becomes a tab.
 Nothing that runs is closed without a question.
 
 ## Your phone

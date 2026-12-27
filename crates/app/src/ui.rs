@@ -94,13 +94,15 @@ impl RenderOnce for IconButton {
         }
         button
             .hover(|button| button.bg(hover))
-            // Neither what is behind it nor the keyboard notices.
-            .on_mouse_down(MouseButton::Left, |_, window, cx| {
-                window.prevent_default();
-                cx.stop_propagation();
-            })
+            .on_mouse_down(MouseButton::Left, keep_press)
             .when_some(act, |button, act| button.on_click(act))
     }
+}
+
+/// Has something keep a press to itself: neither what is behind it nor the keyboard notices.
+pub fn keep_press(_: &MouseDownEvent, window: &mut Window, cx: &mut App) {
+    window.prevent_default();
+    cx.stop_propagation();
 }
 
 /// What a button with words is for: to let an agent go on, to do the main thing, or for anything else.
@@ -169,10 +171,7 @@ impl RenderOnce for PillButton {
             .font_weight(FontWeight::MEDIUM)
             .whitespace_nowrap()
             .hover(|button| button.bg(over))
-            .on_mouse_down(MouseButton::Left, |_, window, cx| {
-                window.prevent_default();
-                cx.stop_propagation();
-            })
+            .on_mouse_down(MouseButton::Left, keep_press)
             .child(div().min_w_0().max_w(px(430.0)).truncate().child(self.words))
             .children(self.chord.map(|chord| div().opacity(0.7).child(caps(&chord).concat())))
             .when_some(self.act, |button, act| {

@@ -50,6 +50,12 @@ pub enum Layout {
     },
 }
 
+impl From<PaneId> for Layout {
+    fn from(pane: PaneId) -> Self {
+        Self::Pane(pane)
+    }
+}
+
 /// A pane never shrinks below this share of its split.
 const MIN_SHARE: f32 = 0.08;
 
@@ -68,27 +74,20 @@ impl Layout {
         }
     }
 
-    /// Puts `added` beside `target`, joining the split `target` is in when it runs along the same axis.
-    pub fn insert(&mut self, target: PaneId, side: Side, added: PaneId) -> bool {
+    /// Puts a pane, or several as they are laid out, beside `target`, joining the split `target` is in when it runs along
+    /// the same axis.
+    pub fn insert(&mut self, target: PaneId, side: Side, added: impl Into<Self>) -> bool {
         match self {
             Self::Pane(id) if *id == target => {
-                let (old, new) = (Self::Pane(target), Self::Pane(added));
-                let children = if side.is_before() { vec![new, old] } else { vec![old, new] };
-                *self = Self::Split { axis: side.axis(), children, shares: vec![0.5, 0.5] };
+                *self = Self::beside((Self::Pane(target), 0.5), side, (added.into(), 0.5));
                 true
             }
             Self::Pane(_) => false,
             Self::Split { axis, children, shares } => {
-                let beside = children.iter().position(|child| matches!(child, Self::Pane(id) if *id == target));
-                if let Some(index) = beside.filter(|_| *axis == side.axis()) {
-                    let share = shares[index] / 2.0;
-                    shares[index] = share;
-                    let at = if side.is_before() { index } else { index + 1 };
-                    children.insert(at, Self::Pane(added));
-                    shares.insert(at, share);
-                    return true;
-                }
-                children.iter_mut().any(|child| child.insert(target, side, added))
+                let Some(child) = children.iter_mut().find(|child| child.contains(target)) else { return false };
+                child.insert(target, side, added);
+                *self = Self::split(*axis, std::mem::take(children).into_iter().zip(std::mem::take(shares)));
+                true
             }
         }
     }
@@ -97,15 +96,30 @@ impl Layout {
     pub fn insert_at_edge(&mut self, side: Side, added: PaneId) {
         const SHARE: f32 = 0.44;
         let whole = std::mem::replace(self, Self::Pane(added));
-        let (mut children, mut shares) = match whole {
-            Self::Split { axis, children, shares } if axis == side.axis() => (children, shares),
-            whole => (vec![whole], vec![1.0]),
-        };
-        shares.iter_mut().for_each(|share| *share *= 1.0 - SHARE);
-        let at = if side.is_before() { 0 } else { children.len() };
-        children.insert(at, Self::Pane(added));
-        shares.insert(at, SHARE);
-        *self = Self::Split { axis: side.axis(), children, shares };
+        *self = Self::beside((whole, 1.0 - SHARE), side, (Self::Pane(added), SHARE));
+    }
+
+    /// Two parts with their shares, the second at a side of the first.
+    fn beside(first: (Self, f32), side: Side, second: (Self, f32)) -> Self {
+        Self::split(side.axis(), if side.is_before() { [second, first] } else { [first, second] })
+    }
+
+    /// Some parts with their shares, along an axis. What is in a part that runs along the same axis lies among them.
+    fn split(axis: Axis, parts: impl IntoIterator<Item = (Self, f32)>) -> Self {
+        let (mut children, mut shares) = (Vec::new(), Vec::new());
+        for (part, share) in parts {
+            match part {
+                Self::Split { axis: own, children: inner, shares: of_part } if own == axis => {
+                    children.extend(inner);
+                    shares.extend(of_part.into_iter().map(|inner| inner * share));
+                }
+                part => {
+                    children.push(part);
+                    shares.push(share);
+                }
+            }
+        }
+        Self::Split { axis, children, shares }
     }
 
     /// Takes a pane out, giving its space to its neighbours; `None` when nothing is left.
@@ -250,6 +264,28 @@ mod tests {
         let Layout::Split { children, shares, .. } = &layout else { panic!("a split") };
         assert_eq!(children.len(), 3);
         assert!((shares.iter().sum::<f32>() - 1.0).abs() < 1e-6);
+    }
+
+    #[test]
+    fn panes_that_come_together_stay_as_they_are_to_each_other() {
+        // 1 | 2 over 3, at the left of 5 in 4 over 5.
+        let mut layout = Layout::Pane(4);
+        layout.insert(4, Side::Down, 5);
+        assert!(layout.insert(5, Side::Left, three()));
+        let places: Vec<_> = layout.rects();
+        let expected = [
+            (4, [0.0, 0.0, 1.0, 0.5]),
+            (1, [0.0, 0.5, 0.25, 0.5]),
+            (2, [0.25, 0.5, 0.25, 0.25]),
+            (3, [0.25, 0.75, 0.25, 0.25]),
+            (5, [0.5, 0.5, 0.5, 0.5]),
+        ];
+        assert_eq!(places, expected);
+        // What runs along the same axis is one split, whose gaps can all be dragged.
+        let Layout::Split { children, .. } = &layout else { panic!("a split") };
+        assert!(matches!(&children[1], Layout::Split { children, .. } if children.len() == 3));
+        assert!(!layout.insert(9, Side::Left, 6));
+        assert!(!layout.contains(6));
     }
 
     #[test]
