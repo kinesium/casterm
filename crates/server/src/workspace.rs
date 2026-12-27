@@ -312,6 +312,8 @@ impl Core {
     pub(crate) fn new_agent(&self, agent: NewAgent) -> impl Future<Output = Result<PaneId>> + Send + use<> {
         let NewAgent { agent, prompt, cwd, worktree, background } = agent;
         let agent = agent.unwrap_or_else(|| self.config.agent.clone());
+        // Whoever names a project wants it among that one's tabs, wherever the user is meanwhile.
+        let own = self.state.sessions.iter().find(|session| Some(&session.root) == cwd.as_ref()).map(|own| own.id);
         let (core, folder) = (self.messages.clone(), self.folder(cwd, None));
         async move {
             let mut command: Vec<String> = agent.split_whitespace().map(Into::into).collect();
@@ -319,7 +321,7 @@ impl Core {
             command.extend(prompt);
             let Some(branch) = worktree else {
                 let open = Open { cwd: Some(folder), command, background, ..Open::default() };
-                return Self::then(&core, |core| core.new_tab(None, None, None, open)).await?;
+                return Self::then(&core, move |core| core.new_tab(own, None, None, open)).await?;
             };
             // A checkout of a large project takes a while, which no terminal should wait for.
             let checkout = move || anyhow::Ok((casterm_git::add_worktree(&folder, &branch)?, branch));
