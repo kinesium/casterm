@@ -1,7 +1,7 @@
 #!/bin/sh
-# Builds dist/Casterm.app from a release build. `script/bundle --install` puts it in /Applications, with `casterm` in
-# ~/.local/bin and what agents should know of it in ~/.agents/skills, and moves a running daemon to it without ending a
-# program.
+# Builds Casterm.app from a release build, in target. `script/bundle --install` moves it to /Applications, with `casterm`
+# in ~/.local/bin and what agents should know of it in ~/.agents/skills, and moves a running daemon to it without ending
+# a program.
 set -eu
 cd "$(dirname "$0")/.."
 
@@ -15,7 +15,8 @@ esac
 
 cargo build --release -p casterm
 VERSION=$(./target/release/casterm --version | cut -d' ' -f2)
-APP=dist/Casterm.app
+# Spotlight leaves a folder of such a name out, or it would offer this build beside the installed one.
+APP=target/bundle.noindex/Casterm.app
 ID=dev.casterm.Casterm
 rm -rf "$APP"
 mkdir -p "$APP/Contents/MacOS" "$APP/Contents/Resources"
@@ -59,7 +60,7 @@ echo "Built $APP $VERSION"
 
 if [ "${1:-}" = --install ]; then
   rm -rf /Applications/Casterm.app
-  cp -R "$APP" /Applications/Casterm.app
+  mv "$APP" /Applications/Casterm.app
   mkdir -p "$HOME/.local/bin"
   ln -sf /Applications/Casterm.app/Contents/MacOS/casterm "$HOME/.local/bin/casterm"
   "$HOME/.local/bin/casterm" skill --install
