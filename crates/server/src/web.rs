@@ -80,6 +80,7 @@ pub(crate) fn serve(listener: TcpListener, over: Over, key: &str, core: Sender<M
         .route("/", asset(&PAGE))
         .route("/xterm.js", asset(&XTERM))
         .route("/xterm.css", asset(&XTERM_STYLE))
+        .route("/icon.png", asset(&ICON))
         .nest(PATH, own)
         .with_state(shared.clone());
     tokio::spawn(async move {
@@ -130,6 +131,7 @@ static PAGE: LazyLock<Asset> =
     LazyLock::new(|| Asset::new("text/html; charset=utf-8", include_bytes!("../web/index.html")));
 static XTERM: LazyLock<Asset> = LazyLock::new(|| Asset::new("text/javascript", include_bytes!("../web/xterm.js")));
 static XTERM_STYLE: LazyLock<Asset> = LazyLock::new(|| Asset::new("text/css", include_bytes!("../web/xterm.css")));
+static ICON: LazyLock<Asset> = LazyLock::new(|| Asset::new("image/png", include_bytes!("../web/icon.png")));
 
 impl Asset {
     fn new(kind: &'static str, file: &[u8]) -> Self {
