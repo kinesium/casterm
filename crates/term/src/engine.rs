@@ -158,10 +158,15 @@ impl Engine {
         Ok(snapshot)
     }
 
-    /// The terminal as escape codes that draw it in any other terminal.
-    pub fn escape_codes(&self) -> Result<Vec<u8>> {
+    /// The terminal as escape codes that draw it in any other terminal, with so many rows of its scrollback.
+    pub fn escape_codes(&self, scrollback: usize) -> Result<Vec<u8>> {
         let mut formatter = Formatter::new(&self.terminal)?;
-        formatter.set_format(Format::Vt)?.set_extras(Extras::ALL)?;
+        // Untrimmed, since without the empty rows at its end everything would be too far down, and the cursor not.
+        formatter.set_format(Format::Vt)?.set_extras(Extras::ALL)?.set_trim(false)?;
+        let first = self.terminal.total_rows()?.saturating_sub(scrollback + usize::from(self.size.rows));
+        if first > 0 {
+            formatter.set_selection(Some(self.rows_from(first)?))?;
+        }
         Ok(formatter.format_alloc(None)?.to_vec())
     }
 
@@ -354,6 +359,31 @@ pub(crate) mod tests {
         copy.write(b"mred");
         assert_eq!(copy.text(Some(3), false).unwrap(), "line 8\nline 9\nred");
         assert_eq!(copy.text(Some(100), false).unwrap().lines().count(), 11);
+    }
+
+    #[test]
+    fn escape_codes_draw_the_same_screen_with_only_the_end_of_its_scrollback() {
+        // Text to the last row, some rows of a screen that was cleared, and a program that has the whole screen.
+        for then in ["", "\x1b[2J\x1b[Hone\r\n\r\ntwo\r\n", "\x1b[?1049h\x1b[2;3Hmenu\x1b[1;5H"] {
+            let mut engine = engine();
+            for line in 0..200 {
+                engine.write(format!("\x1b[31mline\x1b[0m {line}\r\n").as_bytes());
+            }
+            engine.write(then.as_bytes());
+            for scrollback in [1000, 50] {
+                let mut copy = Engine::new(engine.size(), 1000, &Colors::default()).unwrap();
+                copy.write(&engine.escape_codes(scrollback).unwrap());
+                let mut original = Engine::restore(&engine.snapshot().unwrap(), (10, 20), &Colors::default()).unwrap();
+                // Where the cursor is shows in what is written next.
+                for engine in [&mut original, &mut copy] {
+                    engine.write(b"here");
+                }
+                assert_eq!(copy.text(None, true).unwrap(), original.text(None, true).unwrap(), "{then:?} {scrollback}");
+                let past = |engine: &Engine| engine.text(Some(1000), false).unwrap().matches("line").count();
+                let (all, kept) = (past(&original), past(&copy));
+                assert!(kept == all || scrollback == 50 && kept <= 53, "{then:?} {scrollback}: {kept} of {all}");
+            }
+        }
     }
 
     #[test]

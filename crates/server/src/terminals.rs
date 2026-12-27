@@ -81,6 +81,9 @@ const UNSAVED_AT_MOST: Duration = Duration::from_secs(60);
 /// A command that ran this long says when it ends, if the user is elsewhere.
 const LONG_COMMAND: Duration = Duration::from_secs(20);
 
+/// How much of the past a phone gets, whose network may be slow.
+const PHONE_SCROLLBACK: usize = 1000;
+
 pub(crate) const DEFAULT_SIZE: Size = Size { cols: 120, rows: 36, cell: (16, 34) };
 
 impl Terminal {
@@ -213,7 +216,7 @@ impl Viewer {
     fn send_screen(&mut self, engine: &mut Engine) -> bool {
         let screen = match self.format {
             SnapshotFormat::Native => engine.snapshot(),
-            SnapshotFormat::Vt => engine.escape_codes(),
+            SnapshotFormat::Vt => engine.escape_codes(PHONE_SCROLLBACK),
         };
         let Ok(screen) = screen else { return !self.frames.is_closed() };
         let sent = self.send(Frame::Size(engine.size()).encode()) && self.send(Frame::Snapshot(screen).encode());
