@@ -415,12 +415,12 @@ impl Render for ReviewPane {
             .on_action(cx.listener(|this, _: &NextChange, _, cx| this.go(true, cx)))
             .on_action(cx.listener(|this, _: &PreviousChange, _, cx| this.go(false, cx)))
             .on_action(cx.listener(|this, _: &SendToAgent, _, cx| this.patch.tell_agent(this.pane, cx)))
-            .on_prepaint(move |bounds, _, cx| {
+            .on_prepaint(move |bounds, window, cx| {
                 let _ = this.update(cx, |this, cx| {
                     if this.width != bounds.size.width {
                         this.width = bounds.size.width;
                         this.follow_mode(cx);
-                        cx.notify();
+                        window.request_animation_frame();
                     }
                 });
             })

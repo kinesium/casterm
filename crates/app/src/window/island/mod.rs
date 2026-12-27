@@ -367,11 +367,12 @@ impl Render for Island {
         let content = div()
             .flex_none()
             .child(content)
-            .on_prepaint(move |bounds, _, cx| {
-                let _ = this.update(cx, |this, cx| {
+            .on_prepaint(move |bounds, window, cx| {
+                let _ = this.update(cx, |this, _| {
                     if this.size != bounds.size {
                         this.size = bounds.size;
-                        cx.notify();
+                        // To notify has no effect while the window is drawn.
+                        window.request_animation_frame();
                     }
                 });
             })

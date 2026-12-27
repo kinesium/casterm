@@ -379,12 +379,12 @@ impl Render for GitPane {
             .track_focus(&self.focus)
             .text_sm()
             .on_action(cx.listener(|this, _: &SendToAgent, _, cx| this.patch.tell_agent(this.pane, cx)))
-            .on_prepaint(move |bounds, _, cx| {
+            .on_prepaint(move |bounds, window, cx| {
                 let narrow = bounds.size.width < NARROW;
-                let _ = this.update(cx, |this, cx| {
+                let _ = this.update(cx, |this, _| {
                     if this.narrow != narrow {
                         this.narrow = narrow;
-                        cx.notify();
+                        window.request_animation_frame();
                     }
                 });
             })
