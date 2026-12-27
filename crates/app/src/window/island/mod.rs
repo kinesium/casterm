@@ -17,7 +17,7 @@ use gpui_kit::prelude::FluentBuilder;
 use gpui_kit::*;
 
 pub use self::faces::agents_of;
-use self::faces::{render_above, render_lost};
+use self::faces::{LINE, render_above, render_lost};
 use self::find::Find;
 pub use self::find::Mode;
 pub use self::note::Note;
@@ -300,7 +300,12 @@ impl Island {
 
     fn shape(&self, face: Face, window: &Window) -> Shape {
         let width = f32::from(window.viewport_size().width);
-        let is_card = matches!(face, Face::Ask(_) | Face::List) || face == Face::Note && self.pointing.is_there;
+        let is_card = match face {
+            Face::Ask(_) | Face::List => true,
+            // It opens where it is, and only when it has more to say than fits in its line.
+            Face::Note => self.pointing.is_there && (self.is_tight() || self.size.height > LINE),
+            _ => false,
+        };
         let is_below = self.is_tight() && is_card;
         // Over the middle of the panes, if the tabs leave room for it there. What the user opened lies over the tabs.
         let half = f32::from(self.size.width) / 2.0;

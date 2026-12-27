@@ -150,6 +150,9 @@ The first of these that applies is what it shows:
   In a tight one it says only what is asked, or how many ask, and its card opens below the bar, over the whole width.
 - A pointer that moves over it opens it, and one that rests where it grows does not.
   Where the card opens below the bar, its room still counts as the island, or it would leave the pointer and close again.
+- What happened is whole in its line where there is room, and otherwise opens downwards when it is pointed at.
+  Its first line and its button stay where they were, since a button that moves as the pointer comes cannot be clicked.
+  In a tight room the card opens elsewhere, so the line leaves the button to it.
 - While something is dragged, the pointer goes through it.
 - With the sessions in their sidebar it leaves out what agents say, but shows a question while it is pointed at.
 - While the user looks for something, it does not burn for those who wait.

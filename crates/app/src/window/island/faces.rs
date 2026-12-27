@@ -16,7 +16,7 @@ use crate::window::windows;
 
 /// More lights than this say no more than their number.
 const LIGHTS: usize = 12;
-const LINE: Pixels = px(34.0);
+pub const LINE: Pixels = px(34.0);
 const LONGEST_QUESTION: Pixels = px(340.0);
 
 /// One line, as the island is most of the time.
