@@ -616,7 +616,11 @@ mod tests {
     use casterm_proto::{
         Agent, AgentState, Ask, Event, Pane, PaneContent, PaneId, Reply, Request, Session, Side, State, TabId, paths,
     };
-    use gpui_kit::{AnyWindowHandle, App, Context, Entity, TestAppContext, Window, px, size};
+    use gpui_kit::test::TestWindowExt;
+    use gpui_kit::{
+        AnyWindowHandle, App, Context, Entity, Modifiers, Pixels, Point, TestAppContext, VisualTestContext, Window,
+        point, px, size,
+    };
     use serde_json::{Value, json};
 
     use super::{Windows, close, go_to, start, tab_of, tabs_of, users};
@@ -845,6 +849,18 @@ mod tests {
             self.settle();
         }
 
+        /// Moves the pointer to a place in the first window, and rests there.
+        fn point(&mut self, at: Point<Pixels>) {
+            let mut cx = VisualTestContext::from_window(self.windows()[0], &self.cx);
+            cx.simulate_mouse_move(at, None, Modifiers::default());
+            self.pass(Duration::from_secs(1));
+        }
+
+        fn click(&mut self, at: Point<Pixels>) {
+            VisualTestContext::from_window(self.windows()[0], &self.cx).simulate_click(at, Modifiers::default());
+            self.settle();
+        }
+
         /// Presses keys that close something, and says that this is meant.
         fn close(&mut self, keys: &str) {
             self.press(keys);
@@ -910,6 +926,19 @@ mod tests {
     fn add_pane(state: &mut State, id: PaneId, content: PaneContent) {
         let pane = Pane { id, content, title: format!("pane {id}"), cwd: "/".into(), agent: None, exited: None };
         state.panes.insert(id, pane);
+    }
+
+    /// An agent that waits for a yes or a no.
+    fn asks(question: &str) -> Agent {
+        Agent {
+            name: "claude".into(),
+            state: AgentState::Blocked,
+            message: None,
+            ask: Some(Ask { question: question.into(), detail: None, answers: vec!["Yes".into(), "No".into()] }),
+            progress: None,
+            since: 0,
+            resume: None,
+        }
     }
 
     #[test]
@@ -1178,18 +1207,9 @@ mod tests {
     #[test]
     fn a_key_answers_only_what_the_user_can_have_read() {
         let mut desk = Desk::new();
-        let ask = |question: &str| Agent {
-            name: "claude".into(),
-            state: AgentState::Blocked,
-            message: None,
-            ask: Some(Ask { question: question.into(), detail: None, answers: vec!["Yes".into(), "No".into()] }),
-            progress: None,
-            since: 0,
-            resume: None,
-        };
         desk.change(|state| {
-            state.panes.get_mut(&120).unwrap().agent = Some(ask("Run it?"));
-            state.panes.get_mut(&210).unwrap().agent = Some(Agent { since: 1, ..ask("Delete it?") });
+            state.panes.get_mut(&120).unwrap().agent = Some(asks("Run it?"));
+            state.panes.get_mut(&210).unwrap().agent = Some(Agent { since: 1, ..asks("Delete it?") });
         });
         desk.press("cmd-enter");
         assert!(desk.replied.is_empty());
@@ -1202,6 +1222,24 @@ mod tests {
         desk.pass(Duration::from_secs(1));
         desk.press("cmd-enter");
         assert_eq!(desk.replied, [120, 210]);
+    }
+
+    #[test]
+    fn an_answer_stays_for_who_points_at_it_and_the_question_opens_for_who_points_at_that() {
+        let mut desk = Desk::new();
+        desk.change(|state| state.panes.get_mut(&210).unwrap().agent = Some(asks("Delete it?")));
+        desk.pass(Duration::from_secs(1));
+        let yes = |desk: &mut Desk| desk.within(0, |_, window, _| window.find(("answer", 0usize)).bounds());
+        let in_line = yes(&mut desk);
+        desk.point(in_line.center());
+        assert_eq!(yes(&mut desk), in_line);
+        desk.point(in_line.origin - point(px(20.0), px(0.0)));
+        assert!(yes(&mut desk).top() > in_line.bottom());
+        desk.point(point(px(300.0), px(500.0)));
+        assert_eq!(yes(&mut desk), in_line);
+        desk.point(in_line.center());
+        desk.click(in_line.center());
+        assert_eq!(desk.replied, [210]);
     }
 
     #[test]

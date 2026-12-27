@@ -181,6 +181,7 @@ impl RenderOnce for PillButton {
                     act(event, window, cx);
                 })
             })
+            .test_support()
     }
 }
 

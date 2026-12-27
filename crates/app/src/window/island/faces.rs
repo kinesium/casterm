@@ -2,6 +2,7 @@
 
 use casterm_proto::{AgentState, Pane, PaneId, State};
 use gpui_kit::assets::IconName;
+use gpui_kit::base::ElementExt as _;
 use gpui_kit::component::{Icon, h_flex, v_flex};
 use gpui_kit::prelude::FluentBuilder;
 use gpui_kit::*;
@@ -125,6 +126,13 @@ impl Island {
         let agent = state.panes[&pane].agent.as_ref();
         let (tones, is_narrow) = (*cx.tones(), self.around.room.1 < NARROW);
         let more = self.asking(state).len() - 1;
+        let this = cx.weak_entity();
+        let answers = agents::answers(pane, state, Offer::YesOrNo, self.around.pane, cx).filter(|_| !self.is_tight());
+        let answers = answers.map(|answers| {
+            answers.on_prepaint(move |bounds, _, cx| {
+                let _ = this.update(cx, |this, _| this.answers = Some(bounds.left()));
+            })
+        });
         line("asking")
             .max_w(self.line_width())
             .child(agents::light(AgentState::Blocked, cx))
@@ -139,11 +147,7 @@ impl Island {
                     .text_color(tones.asks.ink)
                     .child(agents::words(agent))
             }))
-            .children(if self.is_tight() {
-                None
-            } else {
-                agents::answers(pane, state, Offer::YesOrNo, self.around.pane, cx)
-            })
+            .children(answers)
             .children(
                 (more > 0 && !is_narrow).then(|| div().text_color(tones.ink.faint).child(format!("and {more} more"))),
             )

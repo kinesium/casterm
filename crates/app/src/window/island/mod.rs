@@ -43,6 +43,8 @@ pub struct Island {
     /// How large what it shows is, and where it is by now.
     size: Size<Pixels>,
     place: Bounds<Pixels>,
+    /// Where the answers begin in the line of a question.
+    answers: Option<Pixels>,
     pointing: Pointing,
 }
 
@@ -165,6 +167,7 @@ impl Island {
             news: None,
             size: size(px(250.0), px(34.0)),
             place: Bounds::default(),
+            answers: None,
             pointing: Pointing::default(),
         }
     }
@@ -240,7 +243,8 @@ impl Island {
     }
 
     /// Follows the pointer. While its card is open below the top, the island's room there still counts as the island, or
-    /// it would leave the pointer that opened it, and close again.
+    /// it would leave the pointer that opened it, and close again. Who comes to an answer opens nothing, or that would move
+    /// away from them.
     fn follow_pointer(&mut self, at: Point<Pixels>, cx: &mut Context<Self>) {
         let has_moved = self.pointing.last.replace(at) != Some(at);
         let (room, wide) = self.around.room;
@@ -249,6 +253,9 @@ impl Island {
         let is_over = (self.place.contains(&at) || is_below && in_room) && !cx.has_active_drag();
         match (is_over, self.pointing.is_there) {
             (true, true) => (self.pointing.wants, self.pointing._changing) = (true, None),
+            (true, false) if self.answers.is_some_and(|answers| at.x >= answers) => {
+                (self.pointing.wants, self.pointing._changing) = (false, None);
+            }
             // One that rests where the island grows has not come to it.
             (true, false) if has_moved && !self.pointing.wants => {
                 self.pointing.wants = true;
@@ -347,6 +354,7 @@ impl Focusable for Island {
 impl Render for Island {
     fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
         let state = state(cx);
+        self.answers = None;
         let face = self.face(&state, Hub::of(cx).read(cx).is_lost());
         let shape = self.shape(face, window);
         let burns = self.burns(face, &state);
