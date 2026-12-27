@@ -614,7 +614,7 @@ mod tests {
 
     use casterm_proto::event::Envelope;
     use casterm_proto::{
-        Agent, AgentState, Ask, Event, Pane, PaneContent, PaneId, Reply, Request, Session, Side, State, TabId,
+        Agent, AgentState, Ask, Event, Pane, PaneContent, PaneId, Reply, Request, Session, Side, State, TabId, paths,
     };
     use gpui_kit::{AnyWindowHandle, App, Context, Entity, TestAppContext, Window, px, size};
     use serde_json::{Value, json};
@@ -795,7 +795,10 @@ mod tests {
                     let pane = state.panes.get_mut(&pane).unwrap();
                     (pane.content, pane.title) = (content, title);
                 }
-                Request::OpenSession { path, .. } => {
+                Request::OpenSession { path, new, .. } => {
+                    if let Some(known) = state.sessions.iter().find(|session| !new && session.root == path) {
+                        return json!({ "session": known.id });
+                    }
                     let (id, pane) = (state.next_id(), state.next_id());
                     let session =
                         Session { id, name: "new".into(), root: path, tabs: Vec::new(), active_tab: 0, branch: None };
@@ -920,6 +923,27 @@ mod tests {
         let desk = Desk::open(State::default(), tempfile::tempdir().unwrap(), Some("/gone".into()));
         assert_eq!(desk.state.sessions.len(), 1);
         assert_ne!(desk.state.sessions[0].root, Path::new("/gone"));
+    }
+
+    #[test]
+    fn a_new_session_at_home_is_new_though_one_is_there() {
+        let mut desk = Desk::new();
+        desk.press("cmd-alt-o enter");
+        let first = desk.tabs();
+        desk.press("cmd-alt-1 cmd-alt-o enter");
+        let at_home = desk.state.sessions.iter().filter(|session| session.root == paths::user_home());
+        assert_eq!(at_home.count(), 2);
+        assert_ne!(desk.tabs(), first);
+        assert_eq!(desk.tabs(), [desk.state.last_id]);
+
+        // A project has one session, which choosing it goes to.
+        for _ in 0..2 {
+            desk.press("cmd-alt-o");
+            desk.cx.simulate_input(desk.windows()[0], "/usr");
+            desk.settle();
+            desk.press("enter");
+        }
+        assert_eq!(desk.state.sessions.iter().filter(|session| session.root == Path::new("/usr")).count(), 1);
     }
 
     #[test]

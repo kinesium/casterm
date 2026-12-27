@@ -389,6 +389,10 @@ pub enum Request {
         #[arg(long)]
         #[serde(default)]
         name: Option<String>,
+        /// Opens another session there, though one has the folder already.
+        #[arg(long)]
+        #[serde(default)]
+        new: bool,
         /// Runs this in a tab of the session, in place of the shell a new one opens with.
         #[arg(last = true)]
         #[serde(default)]
@@ -907,7 +911,7 @@ impl Request {
     }
 
     pub fn open_session(path: PathBuf) -> Self {
-        Self::OpenSession { path, name: None, command: Vec::new() }
+        Self::OpenSession { path, name: None, new: false, command: Vec::new() }
     }
 
     /// Opens a tab in the session of a pane, or in the one the user is in without it.

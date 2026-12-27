@@ -106,7 +106,9 @@ impl Core {
             self.restart(pane)?;
             return Ok(pane);
         }
-        let session = self.state.sessions.iter().find(|session| session.root == root).map(|session| session.id);
+        // The user's own first, since several may be in a folder that is no project.
+        let mut sessions = self.state.active().into_iter().chain(&self.state.sessions);
+        let session = sessions.find(|session| session.root == root).map(|session| session.id);
         let open = Open {
             command: vec!["sh".into(), "-c".into(), run.command],
             cwd: Some(run.cwd),

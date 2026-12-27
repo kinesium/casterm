@@ -4,7 +4,7 @@
 mod glimpse;
 mod items;
 
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 use std::sync::Arc;
 use std::time::Duration;
 
@@ -398,7 +398,10 @@ impl Find {
             Act::Pane(pane) => windows::go_to(pane, cx),
             Act::Session(session) => windows::go_to_session(session, cx),
             Act::OpenFile(path, line) => windows::open(Request::open(&path, line, pane), cx),
-            Act::OpenSession(path) => windows::open(Request::open_session(path), cx),
+            Act::OpenSession(path) => {
+                let new = !has_one_session(&path);
+                windows::open(Request::OpenSession { path, name: None, new, command: Vec::new() }, cx);
+            }
             Act::Run(name) => {
                 let cwd = self.folder(cx);
                 let run = match self.mode {
@@ -441,10 +444,9 @@ impl Find {
             }
         };
         let item = &self.items[self.shown[place]];
-        // Choosing a folder that is a session goes there.
-        let is_session =
-            matches!(&item.act, Act::OpenSession(folder) if state(cx).sessions.iter().any(|it| it.root == *folder));
-        let note = item.note.clone().or_else(|| is_session.then(|| "open".into()));
+        let goes_to_session = matches!(&item.act, Act::OpenSession(folder)
+            if has_one_session(folder) && state(cx).sessions.iter().any(|it| it.root == *folder));
+        let note = item.note.clone().or_else(|| goes_to_session.then(|| "open".into()));
         let mark = match item.state {
             Some(state) => div().px(px(3.5)).child(agents::light(state, cx)).into_any_element(),
             None => Icon::new(item.icon).size(px(15.0)).into_any_element(),
@@ -583,6 +585,12 @@ impl Render for Find {
 
 fn is_path(query: &str) -> bool {
     query.starts_with(['/', '~'])
+}
+
+/// Whether choosing a folder goes to the session it has. One that is no project, as the user's home, gets another each
+/// time: whoever chooses it wants a terminal there, and not what they do in the one before.
+fn has_one_session(folder: &Path) -> bool {
+    paths::is_project(folder)
 }
 
 /// Writes the chosen theme into `config.toml`, whose change puts it on.

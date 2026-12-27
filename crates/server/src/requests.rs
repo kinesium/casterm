@@ -41,9 +41,9 @@ impl Core {
             Request::State => now(Ok(&self.state)),
             Request::Panes { all, pane } => now(Ok(json!({ "text": self.overview(pane, all) }))),
 
-            Request::OpenSession { path, name, command } => {
+            Request::OpenSession { path, name, new, command } => {
                 let open = Open { command, ..Open::default() };
-                now(self.open_session(&path, name, open).map(|session| json!({ "session": session })))
+                now(self.open_session(&path, name, new, open).map(|session| json!({ "session": session })))
             }
             Request::CloseSession { session } => now(self.close_session(session)),
             Request::RenameSession { session, name } => now(self.arrange(|state| {

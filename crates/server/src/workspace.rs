@@ -14,11 +14,18 @@ use crate::targets;
 const WIDTH_FOR_TWO: f32 = 0.7;
 
 impl Core {
-    /// Opens a folder as a session, or goes to it, and runs a command in a tab of it when one is given.
-    pub(crate) fn open_session(&mut self, path: &Path, name: Option<String>, open: Open) -> Result<SessionId> {
+    /// Opens a folder as a session, or goes to the one that has it unless a new one is asked for, and runs a command in
+    /// a tab of it when one is given.
+    pub(crate) fn open_session(
+        &mut self,
+        path: &Path,
+        name: Option<String>,
+        new: bool,
+        open: Open,
+    ) -> Result<SessionId> {
         let root = path.canonicalize().with_context(|| format!("no folder {}", path.display()))?;
         ensure!(root.is_dir(), "{} is no folder", root.display());
-        let known = self.state.sessions.iter().find(|session| session.root == root).map(|session| session.id);
+        let known = self.state.sessions.iter().find(|session| !new && session.root == root).map(|session| session.id);
         let id = known.unwrap_or_else(|| self.add_session(root.clone(), name));
         self.state.active_session = id;
         self.changed();

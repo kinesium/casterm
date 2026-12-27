@@ -208,7 +208,8 @@ Arrows and the pointer choose, Enter and a click step in, and Escape goes back.
 
 - Below the last session is an empty slot with a plus, titled New session.
   Like every way to a new session, it asks where in the island: the first answer is the user's home, which Enter takes, and the others are projects.
-  A folder that is a session already says so, since choosing it goes there.
+  A project that is a session already says so, since choosing it goes there.
+  The home is no project, so choosing it opens another session each time.
 - Rows are as high as there is room for, down to a size below which they are scrolled.
   Tabs that do not fit are scrolled to within their row, which then says how many it has.
 - Terminals are drawn small, cell by cell, and editors line by line.
