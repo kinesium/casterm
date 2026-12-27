@@ -398,9 +398,10 @@ fn go_to_opened(wanted: Request, cx: &mut App) -> Task<bool> {
 }
 
 /// Installs something in a tab of its own, where the user sees what that does.
-pub fn install(installer: &str, beside: Option<PaneId>, cx: &mut App) {
+pub fn install(what: &str, installer: &str, beside: Option<PaneId>, cx: &mut App) {
     let command = vec!["sh".into(), "-c".into(), installer.to_owned()];
-    request(Request::new_tab(beside, Open { command, ..Open::default() }), cx);
+    let (name, open) = (Some(format!("Install {what}")), Open { command, ..Open::default() });
+    request(Request::NewTab { session: None, name, pane: beside, open }, cx);
     Hub::of(cx).update(cx, |hub, cx| {
         hub.servers.retain(|_, server| server.install.as_deref() != Some(installer));
         cx.notify();
@@ -641,6 +642,10 @@ mod tests {
         replied: Vec<PaneId>,
         /// What runs in panes.
         running: HashMap<PaneId, String>,
+        /// Whether the computer is connected to Tailscale.
+        has_tailscale: bool,
+        /// How remote control was turned on.
+        turned_on: Vec<Request>,
     }
 
     impl Desk {
@@ -695,6 +700,8 @@ mod tests {
                 state_first: false,
                 replied: Vec::new(),
                 running: HashMap::new(),
+                has_tailscale: false,
+                turned_on: Vec::new(),
             };
             desk.tell();
             desk.cx.run_until_parked();
@@ -770,6 +777,14 @@ mod tests {
                     state.remove_tab(tab);
                 }
                 Request::CloseSession { session } => state.remove_session(session),
+                Request::Remote | Request::RemoteOn { .. } => {
+                    if request != Request::Remote {
+                        self.turned_on.push(request);
+                    }
+                    let is_on = !self.turned_on.is_empty();
+                    let code: &[&str] = if is_on { &["1"] } else { &[] };
+                    return json!({ "on": is_on, "code": code, "tailscale": self.has_tailscale });
+                }
                 Request::Reply { pane, .. } => {
                     self.replied.push(pane);
                     if let Some(agent) = &mut state.panes.get_mut(&pane).unwrap().agent {
@@ -1182,6 +1197,24 @@ mod tests {
                 "{keys}"
             );
         }
+    }
+
+    #[test]
+    fn a_phone_comes_over_tailscale_or_else_only_when_the_user_says_so() {
+        let mut desk = Desk::new();
+        desk.within(0, |it, window, cx| it.island.update(cx, |island, cx| island.show_remote(window, cx)));
+        desk.pass(Duration::from_secs(3));
+        assert!(desk.asks() && desk.turned_on.is_empty());
+        // Tailscale is connected while the user looks at what there is to choose from.
+        desk.has_tailscale = true;
+        desk.pass(Duration::from_secs(2));
+        assert_eq!(desk.turned_on, [Request::RemoteOn { bind: None, tailscale: false, new_code: false }]);
+        // Somebody turns it off, as in another window. That stays so.
+        desk.turned_on.clear();
+        desk.pass(Duration::from_secs(3));
+        assert!(desk.asks() && desk.turned_on.is_empty());
+        desk.press("escape");
+        assert!(!desk.asks());
     }
 
     #[test]

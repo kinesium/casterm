@@ -16,7 +16,7 @@ use serde_json::Value;
 
 use crate::core::Core;
 use crate::pty::{self, Pty};
-use crate::remote::Remote;
+use crate::remote::Listening;
 use crate::terminals::{DEFAULT_SIZE, Terminal, Told};
 
 /// What a daemon hands over: the socket it listens on, each pane's descriptor and process, what its program told, and
@@ -113,11 +113,12 @@ impl Core {
     /// Brings back what the last daemon left: its running programs when it handed them over, or else its panes over
     /// their saved screens, with new shells and the conversations agents can resume.
     pub(crate) fn restore(&mut self, handover: Option<Handover>) {
-        if let Some(remote) = handover.as_ref().and_then(|handover| handover.remote)
-            && let Err(error) = self.take_over_remote(remote)
-        {
-            eprintln!("remote control does not go on: {error:#}");
-        }
+        let remote = handover.as_ref().and_then(|handover| handover.remote);
+        self.restore_panes(handover);
+        self.resume_remote(remote);
+    }
+
+    fn restore_panes(&mut self, handover: Option<Handover>) {
         let Ok(saved) = std::fs::read(paths::state()) else { return };
         match read_state(&saved) {
             Ok(state) => self.state = state,
@@ -201,7 +202,7 @@ impl Core {
         let program = program.map_or_else(std::env::current_exe, Ok)?;
         self.save_all();
         let listener = pty::hand_over(self.listener.as_raw_fd())?;
-        let remote = self.remote.as_ref().map(Remote::hand_over).transpose()?;
+        let remote = self.remote.as_mut().map(Listening::hand_over).transpose()?;
         let mut handover = Handover { listener, programs: BTreeMap::new(), told: BTreeMap::new(), remote };
         for (id, terminal) in &self.terminals {
             handover.programs.insert(*id, (pty::hand_over(terminal.pty.descriptor())?, terminal.pty.pid));

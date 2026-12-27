@@ -84,6 +84,8 @@ pub enum Event {
         install: Option<String>,
     },
     Debugger(DebuggerState),
+    /// Remote control moved to Tailscale's address by itself, so a phone needs the new code.
+    RemoteMoved,
     /// A request only a window can answer, with [`Request::Answer`].
     Ask {
         id: u64,

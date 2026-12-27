@@ -1,146 +1,213 @@
-//! Reaching Casterm from a phone or another computer's browser: a page and two kinds of WebSocket, which carry what
-//! the daemon's own socket does.
+//! Remote control: reaching Casterm from a phone or another computer's browser, which gets what is in [`crate::web`].
 //!
-//! It is off until the user turns it on. Whoever has the key can type into every terminal, so the key is long, comes
-//! in the link's fragment, which browsers do not send, and is asked for by every connection. The connection itself is
-//! not encrypted, so a Tailscale address is preferred over the local network's.
+//! It is off until the user turns it on, and then on until they turn it off, also when the daemon starts again. The
+//! connection itself is not encrypted, so it goes over Tailscale as soon as this computer is in that network. On its own
+//! it never opens anywhere else than there, or at the address where the user turned it on.
 
 use std::io;
-use std::net::{IpAddr, Ipv4Addr, SocketAddr, TcpListener, UdpSocket};
+use std::net::{IpAddr, SocketAddr, TcpListener};
 use std::os::fd::{AsRawFd, RawFd};
-use std::sync::Arc;
+use std::process::{Child, Command};
 
 use anyhow::{Context, Result};
-use axum::Router;
-use axum::extract::ws::{CloseFrame, Message as WsMessage, WebSocket, WebSocketUpgrade};
-use axum::extract::{Path, State};
-use axum::http::{HeaderMap, header};
-use axum::response::{Html, IntoResponse, Response};
-use axum::routing::get;
-use casterm_proto::event::Envelope;
-use casterm_proto::request::SnapshotFormat;
-use casterm_proto::stream::Frame;
-use casterm_proto::{PaneId, Reply, Request, paths};
-use flume::Sender;
+use casterm_proto::{Event, Over, Remote, paths};
 use qrcode::{Color, QrCode};
 use serde_json::{Value, json};
-use tokio::sync::mpsc::unbounded_channel;
-use tokio::sync::watch;
 
-use crate::core::{Core, Message};
+use crate::core::Core;
+use crate::network::{self, Address};
 use crate::pty;
-use crate::socket::{Client, View};
+use crate::web::{self, Serving};
 
 const PORT: u16 = 7717;
-/// Tells the page its key is wrong, so it does not try again.
-const WRONG_KEY: u16 = 4001;
 
-/// Remote control, which is on as long as this is there: without it, the page and every connection end.
-pub(crate) struct Remote {
-    /// The socket, for a daemon that takes over.
+/// Where remote control listens, for as long as this is there: without it, the page and every connection end.
+pub(crate) struct Listening {
+    /// It hears nobody while this computer does not have its address, and everyone again once that is back.
     listener: TcpListener,
-    /// Whether the user gave its address. One that was found is good until this computer is on another network.
-    given: bool,
-    url: String,
-    _on: watch::Sender<()>,
+    over: Over,
+    address: SocketAddr,
+    key: String,
+    serving: Serving,
+    awake: Option<Awake>,
 }
 
-impl Remote {
-    /// Keeps it open for the daemon that takes over: whoever uses it may be far from the window that turns it on.
-    pub fn hand_over(&self) -> io::Result<(RawFd, bool)> {
-        Ok((pty::hand_over(self.listener.as_raw_fd())?, self.given))
+impl Listening {
+    /// Keeps the socket open for the daemon that takes over, and says whether the user gave its address.
+    pub fn hand_over(&mut self) -> io::Result<(RawFd, bool)> {
+        // It would go on beside the one of the next daemon, which knows nothing of it.
+        self.awake = None;
+        Ok((pty::hand_over(self.listener.as_raw_fd())?, self.over == Over::Given))
     }
 
-    /// Whether it is where it should be: at the address that is asked for, or without one where the user wanted it, or
-    /// else where this computer is reached now, which is `own`.
-    fn stays(&self, bind: Option<&str>, own: Option<IpAddr>) -> bool {
-        let Ok(at) = self.listener.local_addr() else { return false };
-        match bind {
-            Some(bind) => read_address(bind).is_ok_and(|address| address == at),
-            None => self.given || own.is_none_or(|own| own == at.ip()),
-        }
-    }
-}
-
-#[derive(Clone)]
-struct Shared {
-    core: Sender<Message>,
-    key: Arc<str>,
-    on: watch::Receiver<()>,
-}
-
-impl Shared {
-    async fn turned_off(mut self) {
-        while self.on.changed().await.is_ok() {}
+    fn url(&self, addresses: &[Address]) -> String {
+        // Nobody can go to every address there is.
+        let own = || network::tailscale(addresses).or_else(|| network::local(addresses));
+        let ip = if self.address.ip().is_unspecified() { own() } else { None };
+        let address = SocketAddr::new(ip.unwrap_or(self.address.ip()), self.address.port());
+        format!("http://{address}/#{}", self.key)
     }
 }
 
 impl Core {
     /// Whether other devices can reach Casterm, and how.
     pub(crate) fn remote(&self) -> Value {
-        self.remote.as_ref().map_or_else(|| json!({ "on": false }), |remote| describe(&remote.url))
+        let addresses = network::addresses();
+        let tailscale = network::tailscale(&addresses).is_some();
+        let Some(remote) = self.state.remote else {
+            return json!({ "on": false, "tailscale": tailscale, "text": "Remote control is off." });
+        };
+        let works = match remote.over {
+            Over::Tailscale => "Works from anywhere, encrypted.",
+            Over::Network => "Works in this network only, and is not encrypted: others in it may listen.",
+            Over::Given => "Works wherever that address is reached, and is not encrypted itself.",
+        };
+        let mut answer = json!({ "on": true, "over": remote.over, "works": works, "tailscale": tailscale });
+        match self.remote.as_ref().filter(|listening| has(&addresses, listening.address.ip())) {
+            Some(listening) => {
+                let url = listening.url(&addresses);
+                answer["code"] = json!(code_of(&url));
+                answer["url"] = json!(url);
+                answer["devices"] = json!(listening.serving.devices());
+            }
+            None => {
+                answer["text"] = json!(match remote.over {
+                    Over::Tailscale => "Remote control waits until Tailscale is connected on this Mac.",
+                    _ => "Remote control is on, but this Mac is no longer in the network it was turned on in.",
+                });
+            }
+        }
+        answer
     }
 
-    /// Turns it on, or says how it is reached when it is on where it should be.
-    pub(crate) fn remote_on(&mut self, bind: Option<String>) -> Result<Value> {
-        let own = own_address();
-        if !self.remote.as_ref().is_some_and(|remote| remote.stays(bind.as_deref(), own)) {
-            let bind = bind.or_else(|| self.config.remote.bind.clone());
-            let address = match &bind {
-                Some(bind) => read_address(bind)?,
-                None => (own.unwrap_or(Ipv4Addr::LOCALHOST.into()), PORT).into(),
-            };
-            let listener = TcpListener::bind(address).with_context(|| format!("cannot listen on {address}"))?;
-            self.remote = Some(self.serve_remote(listener, bind.is_some())?);
+    /// Turns it on, or takes it elsewhere when it is on.
+    pub(crate) fn remote_on(&mut self, bind: Option<String>, tailscale: bool, new_code: bool) -> Result<Value> {
+        let addresses = network::addresses();
+        // Who only wants another code has said nothing against the way it goes, also where that is not there just now.
+        let stays = self.state.remote.filter(|_| new_code && bind.is_none() && !tailscale);
+        let waits = tailscale || stays.is_some();
+        let bind = bind.or_else(|| self.config.remote.bind.clone()).filter(|_| !tailscale);
+        let at = |ip| Some(SocketAddr::new(ip, PORT));
+        let mut remote = match (stays, bind, network::tailscale(&addresses)) {
+            (Some(stays), ..) => stays,
+            (_, Some(bind), _) => Remote { over: Over::Given, address: Some(read_address(&bind)?) },
+            (_, None, Some(ip)) => Remote { over: Over::Tailscale, address: at(ip) },
+            // Where it was in Tailscale's network it is again, and no phone needs a new code then.
+            (_, None, None) if tailscale => {
+                let before = self.state.remote.filter(|remote| remote.over == Over::Tailscale);
+                before.unwrap_or(Remote { over: Over::Tailscale, address: None })
+            }
+            (_, None, None) => {
+                let ip = network::local(&addresses).context("this Mac is in no network")?;
+                Remote { over: Over::Network, address: at(ip) }
+            }
+        };
+        if new_code {
+            let _ = std::fs::remove_file(key_file());
         }
+        // An address that is not there is an error, but for one that is waited for.
+        match remote.address.filter(|address| !waits || has(&addresses, address.ip())) {
+            Some(address) => remote.address = Some(self.listen_at(address, remote.over, new_code)?),
+            None => self.remote = None,
+        }
+        self.state.remote = Some(remote);
+        self.changed();
         Ok(self.remote())
     }
 
-    /// Goes on with what the daemon before this one kept open.
-    pub(crate) fn take_over_remote(&mut self, (descriptor, given): (RawFd, bool)) -> Result<()> {
-        self.remote = Some(self.serve_remote(pty::inherited(descriptor)?.into(), given)?);
+    pub(crate) fn remote_off(&mut self) {
+        (self.remote, self.state.remote) = (None, None);
+        self.changed();
+    }
+
+    /// Goes on with remote control as it was before this daemon: with the socket that was kept open for it, where there
+    /// is one.
+    pub(crate) fn resume_remote(&mut self, kept: Option<(RawFd, bool)>) {
+        if let Some((descriptor, given)) = kept
+            && let Err(error) = self.take_over_remote(descriptor, given)
+        {
+            eprintln!("remote control does not go on: {error:#}");
+        }
+        self.follow_network();
+    }
+
+    fn take_over_remote(&mut self, descriptor: RawFd, given: bool) -> Result<()> {
+        let listener = TcpListener::from(pty::inherited(descriptor)?);
+        let address = listener.local_addr()?;
+        // An older version says no more of it than this.
+        let remote = self.state.remote.get_or_insert_with(|| {
+            let over = match address.ip() {
+                _ if given => Over::Given,
+                ip if network::is_tailscales(ip) => Over::Tailscale,
+                _ => Over::Network,
+            };
+            Remote { over, address: Some(address) }
+        });
+        let over = remote.over;
+        self.remote = Some(self.listen(listener, over)?);
         Ok(())
     }
 
-    fn serve_remote(&self, listener: TcpListener, given: bool) -> Result<Remote> {
-        let key = key()?;
-        let url = format!("http://{}/#{key}", listener.local_addr()?);
-        listener.set_nonblocking(true)?;
-        let _in_runtime = self.runtime.enter();
-        let accepting = tokio::net::TcpListener::from_std(listener.try_clone()?)?;
-        let (on, still_on) = watch::channel(());
-        let shared = Shared { core: self.messages.clone(), key: key.into(), on: still_on };
-        let asset =
-            |kind: &'static str, text: &'static str| get(move || async move { ([(header::CONTENT_TYPE, kind)], text) });
-        let app = Router::new()
-            .route("/", get(|| async { Html(include_str!("../web/index.html")) }))
-            .route("/xterm.js", asset("text/javascript", include_str!("../web/xterm.js")))
-            .route("/xterm.css", asset("text/css", include_str!("../web/xterm.css")))
-            .route("/control", get(control))
-            .route("/pane/{id}", get(pane))
-            .with_state(shared.clone());
-        tokio::spawn(async move {
-            if let Err(error) = axum::serve(accepting, app).with_graceful_shutdown(shared.turned_off()).await {
-                eprintln!("remote control ended: {error}");
-            }
-        });
-        Ok(Remote { listener, given, url, _on: on })
+    /// Goes where this computer went: over Tailscale from when it is connected on, and otherwise to where remote control
+    /// was as soon as that is there again.
+    pub(crate) fn follow_network(&mut self) {
+        let Some(remote) = self.state.remote else { return };
+        let addresses = network::addresses();
+        let moves = moves_to(remote, network::tailscale(&addresses));
+        let Some(address) = moves.or(remote.address).filter(|address| has(&addresses, address.ip())) else { return };
+        let over = if moves.is_some() { Over::Tailscale } else { remote.over };
+        if let Err(error) = self.listen_at(address, over, false) {
+            eprintln!("remote control does not go on: {error:#}");
+        } else if moves.is_some() {
+            self.state.remote = Some(Remote { over, address: Some(address) });
+            self.changed();
+            self.tell(&Event::RemoteMoved);
+        }
     }
 
-    pub(crate) fn remote_off(&mut self) {
-        self.remote = None;
+    /// Listens at an address, unless it does already and need not begin anew, and says which it is: the system chooses the
+    /// port where there is none.
+    fn listen_at(&mut self, address: SocketAddr, over: Over, anew: bool) -> Result<SocketAddr> {
+        let listener = match self.remote.take_if(|listening| listening.address == address) {
+            Some(same) if same.over == over && !anew => {
+                self.remote = Some(same);
+                return Ok(address);
+            }
+            // Nobody else can listen there beside it.
+            Some(same) => same.listener,
+            None => TcpListener::bind(address).with_context(|| format!("cannot listen on {address}"))?,
+        };
+        let listening = self.listen(listener, over)?;
+        let address = listening.address;
+        self.remote = Some(listening);
+        Ok(address)
+    }
+
+    fn listen(&self, listener: TcpListener, over: Over) -> Result<Listening> {
+        let (address, key) = (listener.local_addr()?, key()?);
+        listener.set_nonblocking(true)?;
+        let _in_runtime = self.runtime.enter();
+        let door = tokio::net::TcpListener::from_std(listener.try_clone()?)?;
+        let serving = web::serve(door, over, &key, self.messages.clone())?;
+        Ok(Listening { listener, over, address, key, serving, awake: Awake::start() })
     }
 }
 
-/// The link, and a code of it to point a phone at, as rows of dark and light.
-fn describe(url: &str) -> Value {
-    let code = QrCode::new(url).map(|code| {
-        let width = code.width();
-        let row =
-            |row: &[Color]| row.iter().map(|color| if *color == Color::Dark { '1' } else { '0' }).collect::<String>();
-        code.to_colors().chunks(width).map(row).collect::<Vec<_>>()
-    });
-    json!({ "on": true, "url": url, "code": code.unwrap_or_default() })
+/// Where remote control goes on its own: to Tailscale's address, unless it is there or the user gave another one.
+fn moves_to(remote: Remote, tailscale: Option<IpAddr>) -> Option<SocketAddr> {
+    let address = SocketAddr::new(tailscale?, PORT);
+    (remote.over != Over::Given && remote.address != Some(address)).then_some(address)
+}
+
+fn has(addresses: &[Address], ip: IpAddr) -> bool {
+    ip.is_unspecified() || addresses.iter().any(|address| address.ip == ip)
+}
+
+/// A code of the link to point a phone at, as rows of dark and light.
+fn code_of(url: &str) -> Vec<String> {
+    let Ok(code) = QrCode::new(url) else { return Vec::new() };
+    let row = |row: &[Color]| row.iter().map(|color| if *color == Color::Dark { '1' } else { '0' }).collect();
+    code.to_colors().chunks(code.width()).map(row).collect()
 }
 
 /// An address as the user gives it, with its port or without.
@@ -149,26 +216,15 @@ fn read_address(bind: &str) -> Result<SocketAddr> {
     address.with_context(|| format!("{bind} is no address"))
 }
 
-/// The address other devices reach this computer by: Tailscale's where there is one, or else the local network's. There
-/// is none without a network.
-fn own_address() -> Option<IpAddr> {
-    let toward = |target: &str| {
-        // Nothing is sent; the system only says which of its addresses it would send from.
-        let socket = UdpSocket::bind("0.0.0.0:0").ok()?;
-        socket.connect(target).ok()?;
-        socket.local_addr().ok().map(|address| address.ip())
-    };
-    let tailscale =
-        |ip: &IpAddr| matches!(ip, IpAddr::V4(ip) if ip.octets()[0] == 100 && (64..128).contains(&ip.octets()[1]));
-    toward("100.100.100.100:53").filter(tailscale).or_else(|| toward("1.1.1.1:53"))
+fn key_file() -> std::path::PathBuf {
+    paths::home().join("remote-key")
 }
 
 /// The key every link holds, made the first time and kept, so a phone stays paired.
 fn key() -> Result<String> {
     use std::io::Read;
     use std::os::unix::fs::OpenOptionsExt;
-    let file = paths::home().join("remote-key");
-    if let Ok(key) = std::fs::read_to_string(&file)
+    if let Ok(key) = std::fs::read_to_string(key_file())
         && key.len() == 64
     {
         return Ok(key);
@@ -178,118 +234,28 @@ fn key() -> Result<String> {
     let key: String = bytes.iter().map(|byte| format!("{byte:02x}")).collect();
     let mut options = std::fs::OpenOptions::new();
     std::io::Write::write_all(
-        &mut options.write(true).create(true).truncate(true).mode(0o600).open(&file)?,
+        &mut options.write(true).create(true).truncate(true).mode(0o600).open(key_file())?,
         key.as_bytes(),
     )?;
     Ok(key)
 }
 
-/// Whether a connection brings the key, as the second of the protocols it asks for: a browser lets a page set no
-/// other header.
-fn has_key(headers: &HeaderMap, key: &str) -> bool {
-    let given = headers.get(header::SEC_WEBSOCKET_PROTOCOL).and_then(|value| value.to_str().ok()).unwrap_or_default();
-    let given = given.split(',').nth(1).unwrap_or_default().trim().as_bytes();
-    // Every byte is looked at, so the time it takes says nothing about how much was right.
-    given.len() == key.len() && given.iter().zip(key.as_bytes()).fold(0, |wrong, (a, b)| wrong | (a ^ b)) == 0
-}
+/// Keeps this computer awake for as long as it is there, but only on its charger: nobody reaches one that sleeps, and
+/// nobody expects an empty battery.
+struct Awake(Child);
 
-fn accept<F: Future<Output = ()> + Send + 'static>(
-    upgrade: WebSocketUpgrade,
-    headers: &HeaderMap,
-    shared: &Shared,
-    serve: impl FnOnce(WebSocket) -> F + Send + 'static,
-) -> Response {
-    let upgrade = upgrade.protocols(["casterm"]);
-    if has_key(headers, &shared.key) {
-        let off = shared.clone().turned_off();
-        let serve = |socket| async move {
-            tokio::select! {
-                () = serve(socket) => {}
-                () = off => {}
-            }
-        };
-        return upgrade.on_upgrade(serve).into_response();
-    }
-    upgrade
-        .on_upgrade(|mut socket| async move {
-            let _ =
-                socket.send(WsMessage::Close(Some(CloseFrame { code: WRONG_KEY, reason: "wrong key".into() }))).await;
-        })
-        .into_response()
-}
-
-async fn control(upgrade: WebSocketUpgrade, headers: HeaderMap, State(shared): State<Shared>) -> Response {
-    let core = shared.core.clone();
-    accept(upgrade, &headers, &shared, move |socket| serve_control(socket, core))
-}
-
-async fn serve_control(mut socket: WebSocket, core: Sender<Message>) {
-    let (replies, mut to_write) = unbounded_channel::<Reply>();
-    let client = Client::new(core, replies);
-    loop {
-        tokio::select! {
-            reply = to_write.recv() => {
-                let Some(text) = reply.and_then(|reply| serde_json::to_string(&reply).ok()) else { break };
-                if socket.send(WsMessage::Text(text.into())).await.is_err() {
-                    break;
-                }
-            }
-            message = socket.recv() => match message {
-                Some(Ok(WsMessage::Text(text))) => {
-                    // A terminal's stream has a socket of its own, and the daemon is ended or replaced only from its own
-                    // computer.
-                    let allowed = |request: &Request| {
-                        !matches!(request, Request::Attach { .. } | Request::Shutdown | Request::Upgrade { .. })
-                    };
-                    if let Ok(envelope) = Envelope::read(&text)
-                        && allowed(&envelope.request)
-                        && client.take(envelope).await.is_err()
-                    {
-                        break;
-                    }
-                }
-                Some(Ok(WsMessage::Ping(_) | WsMessage::Pong(_) | WsMessage::Binary(_))) => {}
-                _ => break,
-            },
-        }
+impl Awake {
+    fn start() -> Option<Self> {
+        // It also ends with this process, should that not get to end it.
+        let own = std::process::id().to_string();
+        Command::new("/usr/bin/caffeinate").args(["-s", "-w", &own]).spawn().ok().map(Self)
     }
 }
 
-async fn pane(
-    upgrade: WebSocketUpgrade,
-    headers: HeaderMap,
-    Path(id): Path<PaneId>,
-    State(shared): State<Shared>,
-) -> Response {
-    let core = shared.core.clone();
-    accept(upgrade, &headers, &shared, move |socket| serve_pane(socket, id, core))
-}
-
-async fn serve_pane(mut socket: WebSocket, id: PaneId, core: Sender<Message>) {
-    let Ok(mut view) = View::open(id, SnapshotFormat::Vt, core).await else { return };
-    loop {
-        tokio::select! {
-            frame = view.frames.recv() => {
-                let Some(frame) = frame else { break };
-                let length = frame.len();
-                if socket.send(WsMessage::Binary(frame.into())).await.is_err() {
-                    break;
-                }
-                view.taken(length);
-            }
-            message = socket.recv() => match message {
-                Some(Ok(WsMessage::Binary(bytes))) => {
-                    let frame = bytes.split_first_chunk::<5>().map(|(header, body)| Frame::decode(header[0], body.to_vec()));
-                    if let Some(Ok(frame)) = frame
-                        && view.receive(frame).await.is_err()
-                    {
-                        break;
-                    }
-                }
-                Some(Ok(WsMessage::Ping(_) | WsMessage::Pong(_) | WsMessage::Text(_))) => {}
-                _ => break,
-            },
-        }
+impl Drop for Awake {
+    fn drop(&mut self) {
+        let _ = self.0.kill();
+        let _ = self.0.wait();
     }
 }
 
@@ -298,34 +264,25 @@ mod tests {
     use super::*;
 
     #[test]
-    fn only_the_whole_key_opens() {
-        let with = |protocols: &str| {
-            let mut headers = HeaderMap::new();
-            headers.insert(header::SEC_WEBSOCKET_PROTOCOL, protocols.parse().unwrap());
-            has_key(&headers, "abcd")
-        };
-        assert!(with("casterm, abcd"));
-        assert!(!with("casterm, abc"));
-        assert!(!with("casterm, abcx"));
-        assert!(!with("casterm"));
-        assert!(!has_key(&HeaderMap::new(), "abcd"));
+    fn it_goes_to_tailscale_on_its_own_and_nowhere_else() {
+        let ip = |ip: &str| Some(ip.parse::<IpAddr>().unwrap());
+        let on = |over, address: &str| Remote { over, address: Some(read_address(address).unwrap()) };
+        let tailscale = "100.101.102.103";
+        let there = Some(read_address(tailscale).unwrap());
+
+        assert_eq!(moves_to(on(Over::Network, "192.168.1.5"), ip(tailscale)), there);
+        assert_eq!(moves_to(on(Over::Network, "192.168.1.5"), None), None);
+        assert_eq!(moves_to(Remote { over: Over::Tailscale, address: None }, ip(tailscale)), there, "it waited for it");
+        assert_eq!(moves_to(on(Over::Tailscale, tailscale), ip(tailscale)), None);
+        assert_eq!(moves_to(on(Over::Tailscale, "100.64.0.1"), ip(tailscale)), there, "another account's network");
+        assert_eq!(moves_to(on(Over::Given, "192.168.1.5"), ip(tailscale)), None);
     }
 
     #[test]
-    fn it_follows_this_computer_to_another_network_unless_the_user_gave_its_address() {
-        let remote = |given| {
-            let listener = TcpListener::bind("127.0.0.1:0").unwrap();
-            Remote { listener, given, url: String::new(), _on: watch::channel(()).0 }
-        };
-        let (here, elsewhere) = (Some(Ipv4Addr::LOCALHOST.into()), Some(Ipv4Addr::new(192, 0, 2, 7).into()));
-        let found = remote(false);
-        assert!(found.stays(None, here));
-        assert!(!found.stays(None, elsewhere));
-        assert!(found.stays(None, None), "without a network there is no better address");
-        assert!(remote(true).stays(None, elsewhere));
-
-        let its_own = found.listener.local_addr().unwrap().to_string();
-        assert!(found.stays(Some(&its_own), elsewhere));
-        assert!(!found.stays(Some("127.0.0.1"), here), "another port was asked for");
+    fn an_address_may_come_without_its_port() {
+        assert_eq!(read_address("127.0.0.1").unwrap(), SocketAddr::from(([127, 0, 0, 1], PORT)));
+        assert_eq!(read_address("127.0.0.1:80").unwrap().port(), 80);
+        assert_eq!(read_address("::1").unwrap().port(), PORT);
+        assert!(read_address("my-mac").is_err());
     }
 }

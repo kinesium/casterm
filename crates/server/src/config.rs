@@ -25,9 +25,7 @@ pub struct Config {
 #[derive(Clone, Debug, Default, Deserialize)]
 #[serde(default, rename_all = "kebab-case")]
 pub struct Remote {
-    /// Whether phones and browsers can reach Casterm from its start on.
-    pub on: bool,
-    /// The address and port to listen on.
+    /// The address, and the port, where remote control listens.
     pub bind: Option<String>,
 }
 

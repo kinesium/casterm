@@ -23,7 +23,7 @@ It runs any agent CLI, shows which of them work and which wait for you, and work
 - **A browser** agents use as you do, **a board** whose cards you can hand to an agent, **notes**, and **a canvas** you and agents both draw on.
 - **Run and debug** what the project says it can run: npm, Cargo, .NET, Go, Python, Make, just and Compose.
 - **Every tool is your agents' too.** They click through your app in the browser pane, stop a failing test in the debugger and look at its values, start servers and answer other terminals, with nothing to set up. You see all of it beside them, and it never takes your keyboard.
-- **Your phone** as a remote: read, answer and start agents. *Remote control from your phone* in ⌘K shows the code that pairs it, on your network or over Tailscale.
+- **Your phone** as a remote: read, answer and start agents from anywhere, over [Tailscale](https://tailscale.com), an encrypted network of your own devices. See [Your phone](#your-phone).
 
 ## Install
 
@@ -58,6 +58,24 @@ Find anything lists every command with its keys, and `[keys]` in the settings (�
 In a terminal, every key without ⌘ is the program's, but for Ctrl+Tab.
 Panes, tabs, sessions and the sidebars move by dragging, and what is between them makes them larger and smaller.
 Nothing that runs is closed without a question.
+
+## Your phone
+
+*Remote control from your phone* in ⌘K shows a code for your phone's camera, and helps you to get there:
+
+1. It offers to install Tailscale on the Mac. Sign in there.
+2. Get Tailscale on your phone too, and sign in to the same account.
+3. Scan the code. Added to the home screen, the page opens like an app.
+
+From then on the phone reaches Casterm wherever it is, for as long as the Mac is awake.
+On its charger Casterm keeps it awake, with the lid open.
+Remote control stays on until you turn it off, also when the Mac starts again and you open Casterm.
+
+Without Tailscale it works in your own network, and only when you choose that: it is not encrypted there.
+
+Whoever has the code can type into your terminals.
+*New code* locks out every device that has the old one, and a phone you lost can be removed in [Tailscale's console](https://console.tailscale.com/admin/machines) from anywhere.
+There you can also turn off key expiry for the Mac, or it has to sign in again every half year.
 
 ## For agents
 

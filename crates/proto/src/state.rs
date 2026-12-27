@@ -1,6 +1,7 @@
 //! The sessions, tabs and panes the daemon holds and every window shows. How they change is in [`crate::arrange`].
 
 use std::collections::BTreeMap;
+use std::net::SocketAddr;
 use std::path::PathBuf;
 
 use schemars::JsonSchema;
@@ -26,6 +27,28 @@ pub struct State {
     /// What the user reverted in reviews that their agents have not been told of.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub reverted: Vec<Revert>,
+    /// Remote control, from when the user turns it on until they turn it off.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub remote: Option<Remote>,
+}
+
+/// How other devices reach Casterm.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+pub struct Remote {
+    pub over: Over,
+    /// Where it listens whenever this computer has that address; none until it was in Tailscale's network once.
+    pub address: Option<SocketAddr>,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+#[serde(rename_all = "kebab-case")]
+pub enum Over {
+    /// Tailscale's network, which is encrypted, reaches everywhere and has only the user's own devices in it.
+    Tailscale,
+    /// The local network, in which others may listen.
+    Network,
+    /// An address the user gave.
+    Given,
 }
 
 mod pane_list {

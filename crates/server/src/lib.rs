@@ -9,6 +9,7 @@ mod debugging;
 mod disk;
 mod environment;
 mod locations;
+mod network;
 mod overview;
 mod papers;
 mod persist;
@@ -23,6 +24,7 @@ mod targets;
 mod teaching;
 mod terminals;
 mod waits;
+mod web;
 mod workspace;
 
 use std::os::unix::net::UnixListener;
@@ -64,10 +66,10 @@ pub fn serve(handover: Option<PathBuf>) -> Result<()> {
     }
     let mut core = Core::new(messages.clone(), runtime.handle().clone(), Config::load(), listener.try_clone()?)?;
     core.restore(handover);
-    if core.config.remote.on
-        && let Err(error) = core.remote_on(None)
-    {
-        eprintln!("remote control does not start: {error:#}");
+    let changed = messages.clone();
+    let watching = network::watch(move || changed.send(Message::Then(Box::new(Core::follow_network))).is_ok());
+    if let Err(error) = watching {
+        eprintln!("remote control does not hear when this computer changes its network: {error}");
     }
     let listener = {
         let _in_runtime = runtime.enter();

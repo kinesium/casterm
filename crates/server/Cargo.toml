@@ -19,6 +19,7 @@ casterm-lang.workspace = true
 casterm-paper.workspace = true
 casterm-proto.workspace = true
 casterm-term.workspace = true
+flate2.workspace = true
 flume.workspace = true
 libc.workspace = true
 lz4_flex.workspace = true

@@ -80,6 +80,12 @@ impl Island {
         cx.notify();
     }
 
+    /// Lets go of a note that is no news any more.
+    pub fn unsay(&mut self, words: &str, cx: &mut Context<Self>) {
+        self.notes.retain(|note| note.words != words);
+        cx.notify();
+    }
+
     /// Lets go of notes that were there long enough, but for one the user is reading.
     pub fn retire_notes(&mut self, cx: &mut Context<Self>) {
         if !self.pointing.is_there {

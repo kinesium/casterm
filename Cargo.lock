@@ -1174,6 +1174,7 @@ dependencies = [
  "casterm-paper",
  "casterm-proto",
  "casterm-term",
+ "flate2",
  "flume",
  "libc",
  "lz4_flex",

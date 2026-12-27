@@ -22,7 +22,7 @@ use crate::config::Config;
 use crate::disk::Disk;
 use crate::locations::Locations;
 use crate::pty::FromProgram;
-use crate::remote::Remote;
+use crate::remote::Listening;
 use crate::reviews::Proposal;
 use crate::terminals::{DEFAULT_SIZE, Terminal, Viewer};
 use crate::waits::Wait;
@@ -84,7 +84,8 @@ pub(crate) struct Core {
     pub waits: Vec<Wait>,
     pub languages: Languages,
     pub debugger: Debugger,
-    pub remote: Option<Remote>,
+    /// Where other devices reach this daemon, while the state says that they may.
+    pub remote: Option<Listening>,
     pub locations: Locations,
     pub proposals: HashMap<PaneId, Proposal>,
     pub subscribers: Vec<Subscriber>,

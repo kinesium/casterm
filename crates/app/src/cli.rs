@@ -152,7 +152,8 @@ fn print(answer: &Value) -> Result<()> {
         }
         value if value["code"].is_array() => {
             let rows: Vec<&str> = value["code"].as_array().into_iter().flatten().filter_map(Value::as_str).collect();
-            writeln!(out, "{}\n{}", qr_code(&rows), value["url"].as_str().unwrap_or_default())?;
+            let words = |name: &str| value[name].as_str().unwrap_or_default();
+            writeln!(out, "{}\n{}\n{}", qr_code(&rows), words("url"), words("works"))?;
         }
         value => writeln!(out, "{}", serde_json::to_string_pretty(value)?)?,
     }

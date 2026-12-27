@@ -518,7 +518,7 @@ impl EditorPane {
         let (pane, faint) = (self.pane, cx.tones().ink.faint);
         let render = |(name, server): (String, ServerState)| match server.install {
             Some(install) => pill(SharedString::from(name.clone()), format!("Install {name}"), Pill::Soft)
-                .on_click(move |_, _, cx| windows::install(&install, Some(pane), cx))
+                .on_click(move |_, _, cx| windows::install(&name, &install, Some(pane), cx))
                 .into_any_element(),
             None => div()
                 .max_w(px(300.0))

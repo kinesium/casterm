@@ -164,25 +164,32 @@ impl Workspace {
                 cx.write_to_clipboard(ClipboardItem::new_string(text.clone()));
             }
             HubEvent::Daemon(Event::Notification { pane, title, body, of_agent }) => {
-                // In another app, the user sees only what the system shows.
-                if !window.is_window_active() {
-                    let (note, pane) = (Notification::new().title(title.clone()).message(body.clone()), *pane);
-                    let go = move |_: &ClickEvent, _: &mut Window, cx: &mut App| {
-                        if let Some(pane) = pane {
-                            windows::go_to(pane, cx);
-                        }
-                    };
-                    window.push_notification(note.system().on_click(go), cx);
-                }
+                let go_to = *pane;
+                tell_elsewhere(title, body, window, cx, move |_, cx| {
+                    if let Some(pane) = go_to {
+                        windows::go_to(pane, cx);
+                    }
+                });
                 match pane.filter(|_| *of_agent) {
                     Some(pane) => self.island.update(cx, |island, cx| island.tell_of(pane, cx)),
                     None => self.say(told(*pane, title, body), cx),
                 }
             }
             HubEvent::Daemon(Event::LanguageServer { name, install: Some(install), .. }) => {
-                let (install, beside) = (install.clone(), self.pane(cx));
+                let (name, install, beside) = (name.clone(), install.clone(), self.pane(cx));
                 let note = Note::new(format!("{name} is missing, which knows this language"));
-                self.say(note.offering("Install it", move |_, cx| windows::install(&install, beside, cx)), cx);
+                self.say(note.offering("Install it", move |_, cx| windows::install(&name, &install, beside, cx)), cx);
+            }
+            HubEvent::Daemon(Event::RemoteMoved) => {
+                let show = |window: &mut Window, cx: &mut App| window.dispatch_action(Box::new(ToggleRemote), cx);
+                tell_elsewhere(
+                    "Your phone reaches Casterm from anywhere now",
+                    "Show it the new code.",
+                    window,
+                    cx,
+                    show,
+                );
+                self.island.update(cx, Island::remote_moved);
             }
             HubEvent::Daemon(Event::Folder { path }) => self.show_folder(path.clone(), cx),
             HubEvent::Debugging { program, starts } => self.debugging(program, *starts, cx),
@@ -630,6 +637,20 @@ impl Workspace {
                 this.step_in(window, cx);
             }
         }))
+    }
+}
+
+/// Has the system tell the user something while they are in another app, where they see nothing else of Casterm.
+fn tell_elsewhere(
+    title: &str,
+    body: &str,
+    window: &mut Window,
+    cx: &mut App,
+    on_click: impl Fn(&mut Window, &mut App) + 'static,
+) {
+    if !window.is_window_active() {
+        let note = Notification::new().title(title.to_owned()).message(body.to_owned()).system();
+        window.push_notification(note.on_click(move |_, window, cx| on_click(window, cx)), cx);
     }
 }
 

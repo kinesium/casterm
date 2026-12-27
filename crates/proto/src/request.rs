@@ -796,12 +796,23 @@ pub enum Request {
         action: Browse,
     },
 
-    /// Lets phones and browsers on your network reach Casterm, and answers with the address to open.
+    /// Lets your phone reach Casterm until `remote-off`, and answers with the link to open there, whose code lets it in.
+    ///
+    /// It goes over Tailscale, encrypted and from anywhere, or else over the local network, in which others may listen.
+    /// Once this computer is in Tailscale's network, it goes on over that by itself.
     RemoteOn {
-        /// The address to listen on; without one, Tailscale's, or else the local network's.
-        #[arg(long)]
+        /// The address to listen on instead.
+        #[arg(long, conflicts_with = "tailscale")]
         #[serde(default)]
         bind: Option<String>,
+        /// Goes over nothing but Tailscale, and waits for it where it is not connected.
+        #[arg(long)]
+        #[serde(default)]
+        tailscale: bool,
+        /// Makes a new code, which every device has to scan before it gets in again.
+        #[arg(long)]
+        #[serde(default)]
+        new_code: bool,
     },
     /// Closes Casterm to other devices again.
     RemoteOff,

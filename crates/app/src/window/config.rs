@@ -95,7 +95,7 @@ pub const TEMPLATE: &str = r##"# Casterm's settings. Everything here is optional
 # "cmd-shift-g" = "open-git"
 
 # [remote]
-# on = false                     # reach Casterm from your phone from the start
+# bind = "192.168.1.5:7717"      # where remote control listens, rather than at Tailscale's address
 "##;
 
 #[cfg(test)]

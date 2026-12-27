@@ -95,6 +95,25 @@ phone, browser ┘   (WebSocket for these)  └─ state and screens on disk
   So what agents ask waits until a server has loaded, and an answer that would take too long says what the server is doing instead.
   One server runs for a project, not for each package in it, and ends when nobody has needed it for a while; `rust-analyzer` takes 1.8 GB for this repository alone.
   It goes by the text that editors hold, and otherwise by the disk, which agents change without telling anyone.
+- **Remote control goes over Tailscale.**
+  A phone comes from anywhere then, encrypted, and nobody but the user's own devices finds anything to connect to.
+  A way of Casterm's own, such as a relay with [iroh](https://www.iroh.computer), would need a page on a public website, whose owner or thief could take the key of every terminal, and relays that somebody answers for.
+  So Casterm helps to set Tailscale up instead: `pairing.rs` offers to install it, and shows the code as soon as it is connected.
+- **On its own, remote control opens at Tailscale's address and nowhere else.**
+  It moves there from the local network once this computer is connected to Tailscale, and while that is off it waits, rather than go back to where others may listen.
+  Only the user takes it to a network, and it is at the same address there after a restart.
+  Tailscale is known by its interface, a tunnel with an address out of the range that is Tailscale's alone, since mobile networks and other VPNs share the other one.
+  Asking its command line instead would mean finding, starting and reading another program for each of its variants.
+  The system tells of changed addresses on a routing socket, and a socket at an address that went away is heard again once that is back, so nothing polls and nothing is opened anew.
+  The link has the address and not the computer's name: a phone with iCloud Private Relay often does not find names in `ts.net`.
+- **A phone is known by a cookie.**
+  The key comes once, in the link's fragment, and the daemon gives a cookie for it that no script can read.
+  What a page keeps itself, Safari deletes after a week without a visit, and only cookies go along to an icon on the home screen.
+  Browsers show a cookie to every port of a computer, also to a server an agent has just started, so it has a path of Casterm's own, and a page of another origin gets nothing with it.
+- **A phone says nothing as it goes.**
+  It sleeps, or is out of the network, and the connection looks open for minutes on both sides.
+  So the daemon asks every ten seconds whether it is still there, and the page asks the daemon when it has not heard from it, says that the Mac does not answer, and keeps what could not be sent.
+  Otherwise an agent's news would count as seen by a phone in a pocket.
 - **An answer's `text` is how people and agents read it**, and its other fields are for programs, so the command line and the MCP server print one and Castro takes the others.
 - **macOS knows Casterm by its name, not by its code.**
   Casterm is signed without a certificate, so that anyone can build it.
@@ -182,7 +201,9 @@ Each file starts with what it is, so `head -1` of a folder's files is its table 
 | Edits agents propose, with the lines they take away | `app/src/panes/proposal.rs` on `inline.rs` |
 | What a terminal understands | `term`; what it looks like and how it takes keys and the mouse, `app/src/panes/terminal` |
 | What outlives a restart | `server/src/persist.rs` |
-| The page on phones | `server/web`, served by `server/src/remote.rs`; try it in an iPhone simulator's Safari, which has other names and fonts than Chrome |
+| Where remote control listens, and where it goes as the computer changes its network | `server/src/remote.rs`, and `network.rs` beside it for the addresses |
+| How a phone is paired, and the ways it can come by | `app/src/window/island/pairing.rs` |
+| The page on phones | `server/web`, served by `server/src/web.rs`, which says who gets in; try it in an iPhone simulator's Safari, which has other names and fonts than Chrome |
 
 ## How agents are read
 

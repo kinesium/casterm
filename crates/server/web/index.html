@@ -30,8 +30,10 @@
   header h1 { flex: 1; margin: 0 4px; font-size: 17px; font-weight: 600; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
   button { font: inherit; color: inherit; background: var(--over); border: 0; border-radius: 18px; padding: 8px 14px; }
   button:active { opacity: .7; }
+  #away { margin: 4px 18px 8px; color: var(--cool-soft); }
   main { flex: 1; min-height: 0; overflow-y: auto; padding: 0 10px 14px; }
-  main > p { margin: 8px; }
+  /* What is there may be from before, and cannot be used until there is a connection again. */
+  .away :is(main, #screen, #keys) { opacity: .5; }
   h2 { margin: 20px 8px 8px; font-size: 13px; font-weight: 500; color: var(--cool-soft); }
   .row { display: block; width: 100%; margin: 8px 0; padding: 12px 14px; text-align: left; background: var(--shade); border-radius: 14px; }
   .row > div:first-child { display: flex; align-items: center; gap: 10px; }
@@ -65,7 +67,8 @@
 </head>
 <body>
 <header><button id="back" hidden>‹</button><h1 id="title">Casterm</h1><button id="fit" hidden>Fit</button></header>
-<main id="list"><p>Connecting…</p></main>
+<p id="away" role="status">Connecting…</p>
+<main id="list"></main>
 <div id="screen" hidden></div>
 <div id="keys" hidden></div>
 <form id="form" hidden><textarea id="input" rows="1" placeholder="Type to the program" autocapitalize="sentences"></textarea><button>Send</button></form>
@@ -73,35 +76,111 @@
 <script>
 "use strict";
 const $ = (id) => document.getElementById(id);
-const say = (words) => $("list").replaceChildren(Object.assign(document.createElement("p"), { textContent: words }));
-let state = null, control = null, view = null, last = 0;
+let state = null, control = null, view = null;
+
+/** Says why there is nothing to use, or that there is again without words. */
+function say(words = "") {
+  $("away").textContent = words;
+  $("away").hidden = !words;
+  document.body.classList.toggle("away", !!words);
+  $("list").inert = $("keys").inert = !!words;
+}
 // A script that stops before there is a list says why, rather than leave an empty page.
 addEventListener("error", ({ message }) => state || say(`This page does not work in this browser: ${message}`));
 
-// The key comes in the address once, and stays with this browser; it never reaches the server's log from after the #.
-// Not as `localStorage.key`: that is a function of the storage's own, which Safari gives rather than what was kept.
-if (location.hash.length > 1) {
-  localStorage.setItem("key", location.hash.slice(1));
-  history.replaceState(null, "", location.pathname);
+const HOW = "In Casterm, press ⌘K, choose Remote control from your phone, and scan its code.";
+// Tailscale's addresses begin with 100.64 to 100.127.
+const SILENT = /^100\.(6[4-9]|[7-9]\d|1[01]\d|12[0-7])\./.test(location.hostname)
+  ? "Your Mac does not answer. It may be asleep, or Tailscale is off, there or on this phone."
+  : "Your Mac does not answer. It may be asleep, or this phone is in another network.";
+
+/**
+ * Gives the key that came with the link for a cookie, which no script can read and which goes along to the home screen.
+ * Without one it only has the cookie last from today on.
+ */
+async function pair(key = "") {
+  const { ok } = await fetch("casterm/pair", { method: "POST", body: key });
+  return ok;
 }
-const socket = (path) =>
-  new WebSocket(`${location.protocol === "https:" ? "wss" : "ws"}://${location.host}/${path}`, ["casterm", localStorage.getItem("key") || "none"]);
+
+const socketTo = (path) => new WebSocket(`${location.protocol === "https:" ? "wss" : "ws"}://${location.host}/casterm/${path}`);
+
+/** When something was last heard from Casterm, a terminal's output too, or a connection last begun; and since when there is none. */
+let heard = 0, lostAt = Date.now();
+/** What waits for an answer, by the number it was asked under. */
+const asked = new Map();
+let last = 0;
 
 function connect() {
-  control = socket("control");
-  control.onopen = () => control.send(JSON.stringify({ id: ++last, method: "subscribe", params: { window: false } }));
-  control.onmessage = ({ data }) => {
-    const reply = JSON.parse(data);
-    if (reply.event?.type === "state") { state = reply.event.data; show(); }
+  const before = control, socket = socketTo("control");
+  control = socket;
+  before?.close();
+  asked.forEach((done) => done(false));
+  asked.clear();
+  heard = Date.now();
+  socket.onopen = () => {
+    ask("subscribe", { window: false });
+    pair().catch(() => {});
   };
-  control.onclose = (event) => {
-    if (event.code === 4001) {
-      return say("This phone is not paired. In Casterm, press ⌘K, choose Remote control from your phone, and scan its code.");
+  socket.onmessage = ({ data }) => {
+    heard = Date.now();
+    const reply = JSON.parse(data);
+    asked.get(reply.id)?.(!reply.error);
+    asked.delete(reply.id);
+    if (reply.event?.type !== "state") return;
+    state = reply.event.data;
+    if (lostAt) {
+      lostAt = 0;
+      isNew = false;
+      say();
+      if (view) attach();
     }
-    setTimeout(connect, 1500);
+    show();
+  };
+  socket.onclose = ({ code }) => {
+    if (control !== socket) return;
+    if (code === 4001) return refuse();
+    lose();
+    setTimeout(() => control === socket && connect(), 1500);
   };
 }
-const ask = (method, params) => control.send(JSON.stringify({ id: ++last, method, params }));
+
+function lose() {
+  lostAt ||= Date.now();
+  say(Date.now() - lostAt > 6000 ? SILENT : "Connecting…");
+}
+
+/** Casterm does not let this device in: it has another code by now, is somewhere else, or remote control is off. */
+function refuse() {
+  if (view) close();
+  control = state = null;
+  $("list").replaceChildren();
+  if (isNew) return say("This browser keeps no cookie for Casterm, by which it would know this phone. Allow cookies, and scan the code again.");
+  say(`Casterm does not let this phone in. ${HOW}${navigator.standalone ? " Then add its page to your home screen again." : ""}`);
+}
+
+// A connection to a Mac that fell asleep, or from a phone that changed its network, looks open for minutes.
+setInterval(() => {
+  if (!control || document.hidden) return;
+  const quiet = Date.now() - heard;
+  if (quiet > 4000) ask("protocol");
+  if (quiet > 10000) connect();
+  if (lostAt || quiet > 10000) lose();
+}, 1000);
+document.addEventListener("visibilitychange", () => {
+  look();
+  if (document.hidden || !control) return;
+  // The daemon gives up a phone that was put away for half a minute. Any other connection has 3 seconds to answer.
+  if (Date.now() - heard < 25000) heard = Date.now() - 7000;
+  ask("protocol");
+});
+
+/** Asks Casterm for something, and says whether it did that. */
+function ask(method, params) {
+  if (control?.readyState !== WebSocket.OPEN) return Promise.resolve(false);
+  control.send(JSON.stringify({ id: ++last, method, params }));
+  return new Promise((done) => asked.set(last, done));
+}
 
 const element = (tag, options = {}, ...children) => {
   const made = Object.assign(document.createElement(tag), options);
@@ -120,6 +199,7 @@ function row(pane, detail) {
   const light = agent ? [element("i", { className: `light ${agent.state}` })] : [];
   const title = element("div", {}, ...light, element("b", { textContent: agent ? nameOf(agent) : pane.title }), element("span", { textContent: detail }));
   const made = element("div", { className: `row ${asks ? "asks" : ""}`, onclick: () => open(pane.id) }, title);
+  made.dataset.pane = pane.id;
   if (agent) made.append(element("p", { textContent: agent.message || !agent.ask ? says(agent) : agent.ask.question }));
   if (!agent?.ask) return made;
   const { detail: about, answers } = agent.ask;
@@ -138,6 +218,9 @@ function row(pane, detail) {
   return made;
 }
 
+/** What an agent was to do that could not be started. */
+let unsent = "";
+
 function show() {
   if (view) {
     const pane = state.panes.find((pane) => pane.id === view.pane);
@@ -145,7 +228,7 @@ function show() {
     $("title").textContent = pane.title;
     return;
   }
-  const list = $("list");
+  const list = element("main");
   const panes = new Map(state.panes.map((pane) => [pane.id, pane]));
   const ids = (layout) => (typeof layout === "number" ? [layout] : layout.children.flatMap(ids));
   const terminals = (session) => session.tabs.flatMap((tab) => ids(tab.layout)).map((id) => panes.get(id)).filter((pane) => pane?.content.kind === "terminal");
@@ -153,7 +236,6 @@ function show() {
   const waiting = state.sessions.flatMap((session) => terminals(session).map((pane) => ({ pane, session })))
     .filter(({ pane }) => urgency.includes(pane.agent?.state))
     .sort((a, b) => urgency.indexOf(a.pane.agent.state) - urgency.indexOf(b.pane.agent.state) || a.pane.agent.since - b.pane.agent.since);
-  list.replaceChildren();
   if (waiting.length) list.append(element("h2", { textContent: "Waiting for you" }));
   for (const { pane, session } of waiting) list.append(row(pane, `in ${session.name}`));
   for (const session of state.sessions) {
@@ -165,11 +247,13 @@ function show() {
   }
   list.append(element("h2", { textContent: "New" }), element("button", {
     className: "row", textContent: "Start an agent",
-    onclick: () => {
-      const prompt = window.prompt("What should it do?");
-      if (prompt) ask("new-agent", { prompt, background: true });
+    onclick: async () => {
+      const prompt = window.prompt("What should it do?", unsent);
+      if (prompt) unsent = (await ask("new-agent", { prompt, background: true })) ? "" : prompt;
     },
   }));
+  // Only what is another list replaces it, or a tap would end on something else than it began on.
+  if (list.innerHTML !== $("list").innerHTML) $("list").replaceChildren(...list.childNodes);
 }
 
 const frame = (tag, body) => {
@@ -179,7 +263,11 @@ const frame = (tag, body) => {
   bytes.set(body, 5);
   return bytes;
 };
-const type = (text) => view?.socket.send(frame(4, new TextEncoder().encode(text)));
+/** Sends something to the open terminal, if it can hear that. */
+const tell = (tag, body) => view?.socket?.readyState === WebSocket.OPEN && view.socket.send(frame(tag, body));
+const type = (text) => tell(4, new TextEncoder().encode(text));
+/** Whether the user looks at it, for whom its agent's news is seen then. */
+const look = () => tell(5, new Uint8Array([document.hidden ? 0 : 1]));
 
 const DUSK = { background: "#312f42", foreground: "#e8e0da", cursor: "#ffd3b2", black: "#343344", red: "#ff9398", green: "#90e7b6",
   yellow: "#fcd08b", blue: "#9bbbf5", magenta: "#e9a7e3", cyan: "#a4dff2", white: "#e8e0da", brightBlack: "#bcaab2" };
@@ -198,15 +286,25 @@ function open(pane) {
     fontFamily: FONT, fontSize: 12, scrollback: 5000, disableStdin: true, allowProposedApi: true,
     theme: matchMedia("(prefers-color-scheme: light)").matches ? DAY : DUSK,
   });
-  const stream = socket(`pane/${pane}`);
-  stream.binaryType = "arraybuffer";
-  view = { pane, terminal, socket: stream, cols: 80 };
+  view = { pane, terminal, socket: null, cols: 80 };
   for (const id of ["back", "fit", "screen", "keys", "form"]) $(id).hidden = false;
   $("list").hidden = true;
   $("screen").replaceChildren();
   terminal.open($("screen"));
-  stream.onopen = () => stream.send(frame(5, new Uint8Array([1])));
+  attach();
+  show();
+}
+
+/** Has the open terminal's program show here, from its screen as it is now on. */
+function attach() {
+  const { terminal, pane, socket: before } = view;
+  const stream = socketTo(`pane/${pane}`);
+  view.socket = stream;
+  before?.close();
+  stream.binaryType = "arraybuffer";
+  stream.onopen = look;
   stream.onmessage = ({ data }) => {
+    heard = Date.now();
     const bytes = new Uint8Array(data);
     const body = bytes.subarray(5);
     if (bytes[0] === 0) { terminal.reset(); terminal.write(body); }
@@ -218,8 +316,8 @@ function open(pane) {
       scale();
     }
   };
-  stream.onclose = () => view?.socket === stream && close();
-  show();
+  // The state says when the terminal itself is gone, and closes this then.
+  stream.onclose = () => setTimeout(() => view?.socket === stream && !lostAt && attach(), 1500);
 }
 
 // Makes the desktop's columns as wide as this screen, down to what can still be read.
@@ -247,27 +345,48 @@ $("fit").onclick = () => {
   const size = new DataView(new ArrayBuffer(8));
   size.setUint16(0, cols, true);
   size.setUint16(2, rows, true);
-  view.socket.send(frame(2, new Uint8Array(size.buffer)));
+  tell(2, new Uint8Array(size.buffer));
 };
-$("form").onsubmit = (event) => {
+const fill = (text) => {
+  $("input").value = text;
+  $("input").oninput();
+};
+$("form").onsubmit = async (event) => {
   event.preventDefault();
   const text = $("input").value;
-  // As a paste, so lines in it are not entered one by one.
-  if (text) ask("send", { pane: view.pane, text, enter: true });
-  else type("\r");
-  $("input").value = "";
-  $("input").style.height = "";
+  if (!text) return type("\r");
+  fill("");
+  // As a paste, so lines in it are not entered one by one. What did not arrive is there again.
+  if (!(await ask("send", { pane: view.pane, text, enter: true }))) fill(text + $("input").value);
 };
 $("input").oninput = () => {
   $("input").style.height = "";
-  $("input").style.height = `${$("input").scrollHeight + 2}px`;
+  if ($("input").value) $("input").style.height = `${$("input").scrollHeight + 2}px`;
 };
 for (const [name, bytes] of [["esc", "\x1b"], ["enter", "\r"], ["↑", "\x1b[A"], ["↓", "\x1b[B"], ["1", "1"], ["2", "2"], ["3", "3"],
   ["y", "y"], ["n", "n"], ["tab", "\t"], ["⇧tab", "\x1b[Z"], ["^C", "\x03"], ["^D", "\x04"]]) {
   $("keys").append(element("button", { textContent: name, onclick: () => type(bytes) }));
 }
 addEventListener("resize", () => view && scale());
-connect();
+
+// The key is in the link once, after the #, which no browser sends. A new code may be opened in the page of an old one.
+addEventListener("hashchange", () => location.reload());
+let isNew = false;
+async function start() {
+  const key = location.hash.slice(1);
+  if (key) {
+    try {
+      isNew = await pair(key);
+    } catch {
+      lose();
+      return setTimeout(start, 1500);
+    }
+    history.replaceState(null, "", location.pathname);
+    if (!isNew) return say(`This code is no longer valid. ${HOW}`);
+  }
+  connect();
+}
+start();
 </script>
 </body>
 </html>

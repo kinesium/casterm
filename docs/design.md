@@ -133,6 +133,7 @@ The first of these that applies is what it shows:
 | ⌘K, ⌘P, ⇧⌘F, ⌘R and whatever else is searched or typed | Find: a box, what it finds in groups, and a look at what is behind the chosen row |
 | ⌘O | The tools, each with its letter |
 | Something has to be known first, such as whether an agent may end, or what becomes of text that cannot be saved | The question, whose first answer Enter takes |
+| Remote control is looked for | The code for a phone, or the ways it could come by, which follows along as Tailscale is connected and the phone arrives |
 | The daemon is away | A line for as long as it is |
 | From above | How many sessions there are, and how to move |
 | Something happened | One line for four seconds, with what can be done about it |

@@ -173,7 +173,7 @@ impl Core {
 
             Request::Browser { pane, dialog, action } => return self.browse(pane, dialog, action, answer),
 
-            Request::RemoteOn { bind } => now(self.remote_on(bind)),
+            Request::RemoteOn { bind, tailscale, new_code } => now(self.remote_on(bind, tailscale, new_code)),
             Request::RemoteOff => {
                 self.remote_off();
                 DONE
