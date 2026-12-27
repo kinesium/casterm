@@ -1,6 +1,6 @@
 [workspace]
 resolver = "2"
-members = ["crates/proto", "crates/term", "crates/git", "crates/paper", "crates/lang", "crates/server", "crates/app"]
+members = ["crates/proto", "crates/term", "crates/git", "crates/paper", "crates/lang", "crates/data", "crates/server", "crates/app"]
 
 [workspace.package]
 version = "0.1.0"
@@ -16,6 +16,7 @@ casterm-term = { path = "crates/term" }
 casterm-lang = { path = "crates/lang" }
 casterm-paper = { path = "crates/paper" }
 casterm-git = { path = "crates/git" }
+casterm-data = { path = "crates/data" }
 casterm-server = { path = "crates/server" }
 
 anyhow = "1"
@@ -38,6 +39,7 @@ libghostty-vt = { git = "https://github.com/uzaaft/libghostty-rs", rev = "2ebb50
 lsp-types = "0.97"
 markdown = "1"
 image = { version = "0.25", default-features = false, features = ["png", "jpeg", "gif", "webp", "tiff"] }
+native-tls = "0.2"
 notify = "9"
 nucleo-matcher = "0.3"
 objc2 = "0.6.5"
@@ -46,17 +48,21 @@ objc2-foundation = { version = "0.3.2", default-features = false, features = ["s
 objc2-quartz-core = { version = "0.3.2", default-features = false, features = ["std", "CALayer"] }
 objc2-web-kit = { version = "0.3.2", default-features = false, features = ["std", "WKContentWorld", "WKFrameInfo", "WKScriptMessage", "WKScriptMessageHandler", "WKSnapshotConfiguration", "WKUIDelegate", "WKUserContentController", "WKUserScript", "WKWebView", "block2", "objc2-app-kit"] }
 percent-encoding = "2"
+postgres-native-tls = "0.5"
 qrcode = { version = "0.14", default-features = false }
 regex = "1"
 resvg = "0.49"
 ropey = { version = "2.0.0-beta.1" }
+rusqlite = { version = "0.44", features = ["bundled", "column_decltype", "column_metadata"] }
 schemars = "1"
 serde = { version = "1", features = ["derive"] }
 serde_json = "1"
+serde-saphyr = { version = "3", default-features = false, features = ["deserialize"] }
 similar = "2"
 tempfile = "3"
 thiserror = "2"
 tokio = { version = "1", features = ["rt-multi-thread", "macros", "net", "io-util", "process", "sync", "time"] }
+tokio-postgres = "0.7"
 toml = "1"
 toml_edit = "0.25"
 url = "2"

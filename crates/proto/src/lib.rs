@@ -7,6 +7,7 @@
 pub mod agent;
 mod arrange;
 pub mod client;
+pub mod database;
 pub mod debugger;
 pub mod event;
 pub mod layout;
