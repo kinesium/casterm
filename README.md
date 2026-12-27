@@ -71,6 +71,8 @@ The page begins with whoever waits for you, and an answer is one tap.
 A Castro agent is a conversation there: what you said, a line for all it did, which unfolds down to each change and picture, and its answer.
 Any other agent, and every shell, is a terminal as wide as the phone.
 
+<img src="assets/phone.webp" alt="Three pages of remote control on a phone: who waits for an answer, a conversation with an agent, and a terminal">
+
 From then on the phone reaches Casterm wherever it is, for as long as the Mac is awake.
 On its charger Casterm keeps it awake, with the lid open.
 Remote control stays on until you turn it off, also when the Mac starts again and you open Casterm.

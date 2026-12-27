@@ -58,7 +58,7 @@ b { font-weight: 600; } p, h3, h4 { margin: 0; } em { font-style: normal; } time
 #ground, #lamp { position: absolute; inset: 0; pointer-events: none; }
 /* It begins in the color of the bar above it, out of which the light comes. */
 #ground { background: linear-gradient(var(--above), var(--sky) 150px, var(--foot)); } :root:has(.pane) #ground { background: var(--page-foot); }
-#lamp { --lamp: #ffd3b2; bottom: 40%; opacity: .55; transition: --lamp 700ms, opacity 500ms; -webkit-mask-image: linear-gradient(transparent, #000 46px); mask-image: linear-gradient(transparent, #000 46px);
+#lamp { --lamp: #ffd3b2; bottom: 40%; opacity: .55; transition: --lamp 700ms, opacity 500ms; -webkit-mask-image: linear-gradient(transparent, #000 130px); mask-image: linear-gradient(transparent, #000 130px);
   background: radial-gradient(105% 58% at 50% 0, color-mix(in oklab, var(--lamp) var(--lamp-strength), transparent), color-mix(in oklab, var(--lamp) 7%, transparent) 52%, transparent 78%); }
 [data-lamp=blocked] #lamp { --lamp: var(--blocked); opacity: 1; } [data-lamp=done] #lamp { --lamp: var(--done); opacity: .75; } [data-lamp=failed] #lamp { --lamp: var(--failed); opacity: .9; }
 #view { position: absolute; inset: 0 0 var(--keyboard, 0px); transition: inset var(--keys); }
