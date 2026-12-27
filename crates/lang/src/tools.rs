@@ -41,9 +41,6 @@ pub fn find(program: &str, path: &Path) -> Option<PathBuf> {
     let mut folders: Vec<PathBuf> = project.chain([own.join("node_modules/.bin"), own.join("bin")]).collect();
     folders.extend(std::env::split_paths(&std::env::var_os("PATH").unwrap_or_default()));
     folders.extend(["go/bin", ".cargo/bin", ".dotnet/tools", ".local/bin"].map(|folder| home.join(folder)));
-    for tool in std::fs::read_dir(home.join(".castro/tools")).into_iter().flatten().flatten() {
-        folders.extend([tool.path(), tool.path().join("node_modules/.bin"), tool.path().join("bin")]);
-    }
     folders.push(home.join(".local/share/nvim/mason/bin"));
     folders.into_iter().map(|folder| folder.join(program)).find(|path| path.is_file())
 }
