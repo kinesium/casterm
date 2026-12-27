@@ -78,8 +78,13 @@ impl Core {
 
     /// The user is in a pane, or left it: its agent's news is seen.
     pub(crate) fn pane_focused(&mut self, id: PaneId, viewer: u64, focused: bool) {
-        let viewers = self.terminals.get_mut(&id).into_iter().flat_map(|terminal| &mut terminal.viewers);
-        viewers.filter(|it| it.id == viewer).for_each(|it| it.focused = focused);
+        if let Some(terminal) = self.terminals.get_mut(&id) {
+            if focused {
+                terminal.looked_at.insert(viewer)
+            } else {
+                terminal.looked_at.remove(&viewer)
+            };
+        }
         let agent = self.state.panes.get(&id).and_then(|pane| pane.agent_state());
         if let Some(state @ (AgentState::Done | AgentState::Failed)) = agent.filter(|_| focused) {
             self.agent_is(id, state);

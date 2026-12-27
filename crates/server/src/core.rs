@@ -33,10 +33,12 @@ pub(crate) enum Message {
     Request(Request, Answer),
     Subscribe(Subscriber),
     Unsubscribe(u64),
-    View(PaneId, Viewer, oneshot::Sender<Result<Sender<Vec<u8>>, String>>),
+    /// Someone wants to see a pane's terminal, and may say in which size.
+    View(PaneId, Viewer, Option<Size>, oneshot::Sender<Result<Sender<Vec<u8>>, String>>),
+    /// Whoever saw a pane, or read its agent's conversation, is gone.
     Unview(PaneId, u64),
-    Resize(PaneId, Size),
-    /// The user looks at a pane in one of its viewers, or no longer does.
+    Resize(PaneId, u64, Size),
+    /// The user looks at a pane there, or no longer does.
     Focus(PaneId, u64, bool),
     /// What a pane's program wrote or how it ended, with the run it was, since a pane's program can start again.
     Program(PaneId, u64, FromProgram),
@@ -178,9 +180,9 @@ impl Core {
                     self.tell_locations();
                 }
             }
-            Message::View(pane, viewer, answer) => {
+            Message::View(pane, viewer, size, answer) => {
                 let input = self.terminals.get_mut(&pane).map(|terminal| {
-                    terminal.add_viewer(viewer);
+                    terminal.add_viewer(viewer, size);
                     terminal.pty.input()
                 });
                 let _ = answer.send(input.ok_or_else(|| format!("pane {pane} has no terminal")));
@@ -190,12 +192,12 @@ impl Core {
                     terminal.remove_viewer(viewer);
                 }
             }
-            Message::Resize(pane, size) => {
+            Message::Resize(pane, viewer, size) => {
                 if size.cell.0 > 0 {
                     self.cell = size.cell;
                 }
                 if let Some(terminal) = self.terminals.get_mut(&pane) {
-                    terminal.resize(size);
+                    terminal.resize(viewer, size);
                 }
             }
             Message::Focus(pane, viewer, focused) => self.pane_focused(pane, viewer, focused),

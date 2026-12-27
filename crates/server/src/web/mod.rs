@@ -1,36 +1,42 @@
-//! What a phone gets of Casterm: a page, and two kinds of WebSocket, which carry what the daemon's own socket does.
+//! What a phone gets of Casterm: a page, and WebSockets that carry what the daemon's own socket does, and each agent's
+//! conversation besides.
 //!
 //! Whoever has the key can type into every terminal, so the key is long and every connection has to bring it. It comes in
 //! the link's fragment, which browsers do not send, and the page gives it once, for a cookie: what a page keeps itself
 //! Safari deletes when nobody opens it for a week, and does not take along to the home screen.
 
-use std::hash::{DefaultHasher, Hash, Hasher};
-use std::io::{self, Write};
+mod assets;
+mod glances;
+mod talk;
+
+use std::io;
 use std::net::SocketAddr;
+use std::sync::Arc;
 use std::sync::atomic::{AtomicUsize, Ordering};
-use std::sync::{Arc, LazyLock};
 use std::time::{Duration, Instant};
 
 use anyhow::Result;
 use axum::Router;
 use axum::extract::ws::{CloseFrame, Message as WsMessage, WebSocket, WebSocketUpgrade};
-use axum::extract::{Path, State};
+use axum::extract::{Path, Query, State};
 use axum::http::{HeaderMap, StatusCode, header};
 use axum::response::{IntoResponse, Response};
-use axum::routing::{MethodRouter, get, post};
+use axum::routing::{get, post};
 use casterm_proto::event::Envelope;
 use casterm_proto::request::SnapshotFormat;
 use casterm_proto::stream::Frame;
+use casterm_proto::terminal::Size;
 use casterm_proto::{Event, Over, PaneId, Reply, Request};
-use flate2::Compression;
-use flate2::write::GzEncoder;
 use flume::Sender;
+use serde::{Deserialize, Serialize};
+use serde_json::json;
 use tokio::net::{TcpListener, TcpStream};
 use tokio::sync::mpsc::unbounded_channel;
 use tokio::sync::watch;
 use tokio::time::{Interval, MissedTickBehavior, interval, timeout};
 
-use crate::core::Message;
+use self::glances::Glances;
+use crate::core::{Core, Message};
 use crate::network;
 use crate::socket::{Client, View};
 
@@ -75,14 +81,12 @@ pub(crate) fn serve(listener: TcpListener, over: Over, key: &str, core: Sender<M
     let cookie = format!("casterm-{}", listener.local_addr()?.port()).into();
     let devices = Arc::new(AtomicUsize::new(0));
     let shared = Shared { core, key: key.into(), cookie, devices: devices.clone(), on: still_on };
-    let own = Router::new().route("/pair", post(pair)).route("/control", get(control)).route("/pane/{id}", get(pane));
-    let app = Router::new()
-        .route("/", asset(&PAGE))
-        .route("/xterm.js", asset(&XTERM))
-        .route("/xterm.css", asset(&XTERM_STYLE))
-        .route("/icon.png", asset(&ICON))
-        .nest(PATH, own)
-        .with_state(shared.clone());
+    let own = Router::new()
+        .route("/pair", post(pair))
+        .route("/control", get(control))
+        .route("/pane/{id}", get(pane))
+        .route("/talk/{id}", get(talk));
+    let app = assets::routes().nest(PATH, own).with_state(shared.clone());
     tokio::spawn(async move {
         let door = Door { listener, over };
         if let Err(error) = axum::serve(door, app).with_graceful_shutdown(shared.turned_off()).await {
@@ -117,47 +121,6 @@ impl axum::serve::Listener for Door {
     fn local_addr(&self) -> io::Result<SocketAddr> {
         self.listener.local_addr()
     }
-}
-
-/// A file of the page, squeezed for mobile networks.
-struct Asset {
-    kind: &'static str,
-    squeezed: Vec<u8>,
-    /// By which a phone that has the file already is told so.
-    tag: String,
-}
-
-static PAGE: LazyLock<Asset> =
-    LazyLock::new(|| Asset::new("text/html; charset=utf-8", include_bytes!("../web/index.html")));
-static XTERM: LazyLock<Asset> = LazyLock::new(|| Asset::new("text/javascript", include_bytes!("../web/xterm.js")));
-static XTERM_STYLE: LazyLock<Asset> = LazyLock::new(|| Asset::new("text/css", include_bytes!("../web/xterm.css")));
-static ICON: LazyLock<Asset> = LazyLock::new(|| Asset::new("image/png", include_bytes!("../web/icon.png")));
-
-impl Asset {
-    fn new(kind: &'static str, file: &[u8]) -> Self {
-        let mut squeezing = GzEncoder::new(Vec::new(), Compression::best());
-        let squeezed = squeezing.write_all(file).and_then(|()| squeezing.finish());
-        let mut hash = DefaultHasher::new();
-        file.hash(&mut hash);
-        Self { kind, squeezed: squeezed.unwrap_or_default(), tag: format!("\"{:016x}\"", hash.finish()) }
-    }
-}
-
-fn asset(asset: &'static LazyLock<Asset>) -> MethodRouter<Shared> {
-    get(move |headers: HeaderMap| async move {
-        let known = headers.get(header::IF_NONE_MATCH).is_some_and(|known| known == asset.tag.as_str());
-        // It is asked for each time, since the next version of Casterm may have another one, and shows in no other page.
-        let keep = [
-            (header::ETAG, asset.tag.as_str()),
-            (header::CACHE_CONTROL, "no-cache"),
-            (header::X_FRAME_OPTIONS, "DENY"),
-        ];
-        if known {
-            return (StatusCode::NOT_MODIFIED, keep).into_response();
-        }
-        let kind = [(header::CONTENT_TYPE, asset.kind), (header::CONTENT_ENCODING, "gzip")];
-        (keep, kind, asset.squeezed.as_slice()).into_response()
-    })
 }
 
 impl Shared {
@@ -260,6 +223,12 @@ impl Line {
         }
     }
 
+    /// Tells the page something, and says whether the device took it.
+    async fn tell(&mut self, what: &impl Serialize) -> bool {
+        let Ok(text) = serde_json::to_string(what) else { return false };
+        self.send(WsMessage::Text(text.into())).await
+    }
+
     /// Sends something, and says whether the device took it.
     async fn send(&mut self, message: WsMessage) -> bool {
         // A device that is gone takes a while of what is sent to it, and then nothing more.
@@ -308,16 +277,22 @@ fn is_allowed(request: &Request) -> bool {
 async fn serve_control(mut line: Line, core: Sender<Message>) {
     let (replies, mut to_write) = unbounded_channel::<Reply>();
     let client = Client::new(core, replies);
+    let mut glances = Glances::new();
     loop {
         tokio::select! {
             reply = to_write.recv() => {
                 let Some(reply) = reply else { break };
-                // The page knows nothing of the rest, which is much where language servers speak.
-                if matches!(&reply, Reply::Event { event } if !matches!(**event, Event::State(_))) {
-                    continue;
+                if let Reply::Event { event } = &reply {
+                    // The page knows nothing of the rest, which is much where language servers speak.
+                    let Event::State(state) = &**event else { continue };
+                    glances.follow(state);
                 }
-                let Ok(text) = serde_json::to_string(&reply) else { break };
-                if !line.send(WsMessage::Text(text.into())).await {
+                if !line.tell(&reply).await {
+                    break;
+                }
+            }
+            (pane, glance) = glances.next() => {
+                if !line.tell(&json!({ "pane": pane, "glance": glance })).await {
                     break;
                 }
             }
@@ -335,18 +310,32 @@ async fn serve_control(mut line: Line, core: Sender<Message>) {
     }
 }
 
+/// The columns and rows a phone has room for.
+#[derive(Deserialize)]
+struct Room {
+    cols: u16,
+    rows: u16,
+}
+
 async fn pane(
     upgrade: WebSocketUpgrade,
     headers: HeaderMap,
     Path(id): Path<PaneId>,
+    Query(room): Query<Room>,
     State(shared): State<Shared>,
 ) -> Response {
     let core = shared.core.clone();
-    accept(upgrade, &headers, shared, move |line| serve_pane(line, id, core))
+    accept(upgrade, &headers, shared, move |line| serve_pane(line, id, room, core))
 }
 
-async fn serve_pane(mut line: Line, id: PaneId, core: Sender<Message>) {
-    let Ok(mut view) = View::open(id, SnapshotFormat::Vt, core).await else { return };
+async fn serve_pane(mut line: Line, id: PaneId, room: Room, core: Sender<Message>) {
+    // What a program draws goes with the colors of the window, which it asked for as it started.
+    let Ok(colors) = Core::then(&core, |core| core.colors.clone()).await else { return };
+    if !line.tell(&json!({ "colors": colors })).await {
+        return;
+    }
+    let size = Size { cols: room.cols, rows: room.rows, cell: (0, 0) };
+    let Ok(mut view) = View::open(id, SnapshotFormat::Vt, Some(size), core).await else { return };
     loop {
         tokio::select! {
             frame = view.frames.recv() => {
@@ -369,6 +358,16 @@ async fn serve_pane(mut line: Line, id: PaneId, core: Sender<Message>) {
             }
         }
     }
+}
+
+async fn talk(
+    upgrade: WebSocketUpgrade,
+    headers: HeaderMap,
+    Path(id): Path<PaneId>,
+    State(shared): State<Shared>,
+) -> Response {
+    let core = shared.core.clone();
+    accept(upgrade, &headers, shared, move |line| talk::serve(line, id, core))
 }
 
 #[cfg(test)]

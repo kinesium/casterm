@@ -4,10 +4,12 @@
 mod agents;
 mod code;
 mod config;
+mod conversation;
 mod core;
 mod debugging;
 mod disk;
 mod environment;
+mod growing;
 mod locations;
 mod network;
 mod overview;

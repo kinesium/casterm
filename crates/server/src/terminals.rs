@@ -1,5 +1,6 @@
 //! The daemon's terminals: their output, who watches them, and what their programs ask for.
 
+use std::collections::HashSet;
 use std::sync::Arc;
 use std::sync::atomic::{AtomicUsize, Ordering};
 use std::time::{Duration, Instant};
@@ -26,6 +27,10 @@ pub(crate) struct Terminal {
     /// Tells this run of the pane's program from the one before.
     pub run: u64,
     pub viewers: Vec<Viewer>,
+    /// Where the user looks at it: in some of its viewers, or on a phone that shows its agent's conversation.
+    pub looked_at: HashSet<u64>,
+    /// The size it goes back to once no phone shows it.
+    pub lent: Option<Size>,
     pub last_output: Instant,
     /// When to look at its processes and screen next; nothing looks while it is quiet.
     pub check_at: Option<Instant>,
@@ -66,8 +71,6 @@ pub(crate) struct Viewer {
     format: SnapshotFormat,
     /// Whether it waits for a screen, and gets no output until then.
     behind: bool,
-    /// Whether the user looks at the terminal there.
-    pub focused: bool,
 }
 
 /// A viewer with this much output still to read gets the screen as it is, once it has caught up, instead of everything
@@ -94,6 +97,8 @@ impl Terminal {
             pty,
             run,
             viewers: Vec::new(),
+            looked_at: HashSet::new(),
+            lent: None,
             last_output: now,
             check_at: Some(now + CHECK_AFTER_OUTPUT),
             catch_up_at: None,
@@ -140,8 +145,13 @@ impl Terminal {
         self.catch_up_at = self.viewers.iter().any(|viewer| viewer.behind).then_some(now + VIEWER_RETRY);
     }
 
-    pub fn add_viewer(&mut self, viewer: Viewer) {
+    /// Shows it to a viewer, in the size that one wants if it says so.
+    pub fn add_viewer(&mut self, viewer: Viewer, size: Option<Size>) {
+        let id = viewer.id;
         self.viewers.push(viewer);
+        if let Some(size) = size {
+            self.resize(id, size);
+        }
         let now = Instant::now();
         self.catch_up(now);
         // Reading the whole screen opened its scrollback.
@@ -150,21 +160,41 @@ impl Terminal {
 
     pub fn remove_viewer(&mut self, id: u64) {
         self.viewers.retain(|viewer| viewer.id != id);
+        self.looked_at.remove(&id);
+        if !self.viewers.iter().any(Viewer::is_phone)
+            && let Some(size) = self.lent.take()
+        {
+            self.set_size(size);
+        }
     }
 
     /// Whether the user looks at it anywhere.
     pub fn focused(&self) -> bool {
-        self.viewers.iter().any(|viewer| viewer.focused)
+        !self.looked_at.is_empty()
     }
 
-    pub fn resize(&mut self, wanted: Size) {
+    /// Gives it the size a viewer wants, which a phone has only for as long as it shows it.
+    pub fn resize(&mut self, viewer: u64, wanted: Size) {
+        let is_phone = self.viewers.iter().any(|it| it.id == viewer && it.is_phone());
+        self.lent = is_phone.then(|| self.lent.unwrap_or(self.engine.size()));
+        self.set_size(wanted);
+    }
+
+    fn set_size(&mut self, wanted: Size) {
         let old = self.engine.size();
         let cell = if wanted.cell.0 == 0 { old.cell } else { wanted.cell };
         let size = Size { cols: wanted.cols.max(2), rows: wanted.rows.max(1), cell };
-        if size != old && self.engine.resize(size).is_ok() {
-            self.pty.resize(size);
-            self.show(&Frame::Size(size));
+        if size == old || self.engine.resize(size).is_err() {
+            return;
         }
+        self.pty.resize(size);
+        // A phone has another engine, which would wrap the lines of the past in its own way, so it gets them as they are
+        // here, once the program had a moment to draw itself anew.
+        for phone in self.viewers.iter_mut().filter(|viewer| viewer.is_phone()) {
+            phone.behind = true;
+            self.catch_up_at = Some(Instant::now() + VIEWER_RETRY);
+        }
+        self.show(&Frame::Size(size));
     }
 
     /// Clears it here and for its viewers, and has the shell draw its prompt again.
@@ -196,7 +226,12 @@ impl Terminal {
 
 impl Viewer {
     pub fn new(id: u64, frames: UnboundedSender<Vec<u8>>, queued: Arc<AtomicUsize>, format: SnapshotFormat) -> Self {
-        Self { id, frames, queued, since_screen: 0, format, behind: true, focused: false }
+        Self { id, frames, queued, since_screen: 0, format, behind: true }
+    }
+
+    /// Whether it is on another device, which gets escape codes.
+    fn is_phone(&self) -> bool {
+        self.format == SnapshotFormat::Vt
     }
 
     /// Bytes it has not read yet but for its screen, which with images is large by itself. A viewer that another screen
@@ -384,10 +419,18 @@ mod tests {
     }
 
     fn view(terminal: &mut Terminal) -> Reader {
+        view_as(terminal, 1, SnapshotFormat::Native, None)
+    }
+
+    fn view_as(terminal: &mut Terminal, id: u64, format: SnapshotFormat, size: Option<Size>) -> Reader {
         let (sender, frames) = unbounded_channel();
         let queued = Arc::new(AtomicUsize::new(0));
-        terminal.add_viewer(Viewer::new(1, sender, queued.clone(), SnapshotFormat::Native));
+        terminal.add_viewer(Viewer::new(id, sender, queued.clone(), format), size);
         Reader { frames, queued }
+    }
+
+    fn size(cols: u16, rows: u16) -> Size {
+        Size { cols, rows, cell: (0, 0) }
     }
 
     #[test]
@@ -429,5 +472,51 @@ mod tests {
         terminal.read(b"AAAA\x07".to_vec());
         terminal.catch_up(terminal.catch_up_at.expect("another try"));
         assert_eq!(reader.read(), ["screen"]);
+    }
+    #[test]
+    fn a_phone_has_a_size_of_its_own_only_while_it_shows_the_terminal() {
+        let mut terminal = terminal();
+        let mut window = view(&mut terminal);
+        terminal.resize(1, size(160, 50));
+        let cols = |terminal: &Terminal| terminal.engine.size().cols;
+
+        let phone = |terminal: &mut Terminal, id| view_as(terminal, id, SnapshotFormat::Vt, Some(size(48, 40)));
+        let _first = phone(&mut terminal, 2);
+        assert_eq!(cols(&terminal), 48);
+        // Turned to its side, and beside another one.
+        terminal.resize(2, size(90, 20));
+        let _second = phone(&mut terminal, 3);
+        terminal.remove_viewer(2);
+        assert_eq!(cols(&terminal), 48);
+        terminal.remove_viewer(3);
+        assert_eq!(cols(&terminal), 160);
+
+        // The user is at the window meanwhile, and what they want there holds.
+        let _third = phone(&mut terminal, 4);
+        terminal.resize(1, size(120, 50));
+        terminal.remove_viewer(4);
+        assert_eq!(cols(&terminal), 120);
+        assert_eq!(window.read(), ["screen"], "the window follows sizes with its own engine");
+    }
+
+    #[test]
+    fn a_phone_gets_the_screen_anew_as_its_size_changes() {
+        let mut terminal = terminal();
+        terminal.read(b"a line of the past".to_vec());
+        let mut phone = {
+            let (sender, frames) = unbounded_channel();
+            let queued = Arc::new(AtomicUsize::new(0));
+            terminal.add_viewer(Viewer::new(2, sender, queued.clone(), SnapshotFormat::Vt), Some(size(48, 40)));
+            (frames, queued)
+        };
+        let mut tags = || {
+            std::iter::from_fn(|| phone.0.try_recv().ok())
+                .map(|frame| (phone.1.fetch_sub(frame.len(), Ordering::Relaxed), frame[0]).1)
+                .collect::<Vec<_>>()
+        };
+        assert_eq!(tags(), [2, 0], "its size, and the screen in it");
+        terminal.resize(2, size(90, 20));
+        terminal.catch_up(terminal.catch_up_at.expect("soon"));
+        assert_eq!(tags(), [2, 0]);
     }
 }

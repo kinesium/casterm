@@ -1,0 +1,206 @@
+/* The window's look on a phone, Dusk and Day: whoever asks, and the pane the user is in, lie in the light, and the rest is
+   in the shade. docs/design.md says why. */
+@font-face { font-family: "Commit Mono"; src: url(commit-mono.otf); font-display: swap; }
+@font-face { font-family: "Commit Mono"; src: url(commit-mono-bold.otf); font-weight: 700; font-display: swap; }
+@property --lamp { syntax: "<color>"; inherits: true; initial-value: transparent; }
+
+:root {
+  color-scheme: dark light;
+  --sky: #121626; --foot: #1e182a; --shade: linear-gradient(#1f2335, #1d1f30);
+  --lit: linear-gradient(#4c3d41, #312f42); --page: linear-gradient(#463a41, #312f42 46%, #2c2b3d); --page-top: #463a41; --page-foot: #2c2b3d; --island: linear-gradient(#38323f, #282838);
+  --ink: #f6efe8; --soft: #d2c4bd; --label: #b7a6a8; --cool: #c9ccdb; --cool-soft: #a0a4b9; --cool-label: #8c91a8;
+  --blocked: #ffb160; --working: #b4d5f8; --done: #92eac4; --failed: #ff9492;
+  --over: #feeadb14; --over-more: #feeadb26; --well: #0b0c1659; --line: #feeadb1a; --shadow: 0 1px 1px #05060f33, 0 10px 26px -10px #05060f80;
+  --plus: #90e7b6; --minus: #ff9398; --change: #9bbbf5; --glow: 42%; --lamp-strength: 26%; --dims: #07081180;
+}
+@media (prefers-color-scheme: light) {
+  :root {
+    --sky: #c4cde5; --foot: #dfcfe2; --shade: linear-gradient(#dbe1f1, #dfdfef);
+    --lit: linear-gradient(#fffefa, #fef8f2); --page: linear-gradient(#fffefa, #fef8f2); --page-top: #fffefa; --page-foot: #fef8f2; --island: linear-gradient(#fff, #fcf8f3);
+    --ink: #282638; --soft: #4f4d62; --label: #6e6c7f; --cool: #33384f; --cool-soft: #474d67; --cool-label: #50556d;
+    --blocked: #f18426; --working: #5188cd; --done: #199e6e; --failed: #d73240;
+    --over: #50527114; --over-more: #50527124; --well: #7780991f; --line: #50527126; --shadow: 0 1px 1px #2826380f, 0 10px 26px -10px #28263833;
+    --plus: #007041; --minus: #c82d40; --change: #3a5ec0; --glow: 46%; --lamp-strength: 34%; --dims: #28263840;
+  }
+}
+:root {
+  --yes: linear-gradient(#ffd19b, #ffb365); --yes-ink: #371f17;
+  --top: max(env(safe-area-inset-top), 12px); --bottom: max(env(safe-area-inset-bottom), 12px);
+  --mono: "Commit Mono", ui-monospace, Menlo, monospace;
+  --less: .882rem; --small: .765rem;
+  /* The window's springs, as in motion.rs. */
+  --sheet: 432ms linear(0, .038, .128, .241, .36, .474, .577, .666, .741, .803, .853, .892, .922, .945, .962, .975, .984, .99, .995, .998, 1, 1.001, 1.001, 1);
+  --keys: 260ms cubic-bezier(.2, .8, .3, 1);
+  font: 17px/1.42 system-ui, sans-serif;
+}
+/* An iPhone has the size its user likes to read at. */
+@supports (-webkit-touch-callout: none) { :root { font: -apple-system-body; line-height: 1.42; } }
+
+* { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
+/* Safari paints its bars in the color of what is fixed at the page's edges, also where that is behind everything, but not
+   of anything lower than this. */
+:root { --above: var(--sky); --beneath: var(--foot); }
+:root[data-lamp=blocked] { --above: color-mix(in oklab, var(--blocked) 11%, var(--sky)); } :root[data-lamp=done] { --above: color-mix(in oklab, var(--done) 9%, var(--sky)); } :root[data-lamp=failed] { --above: color-mix(in oklab, var(--failed) 11%, var(--sky)); }
+:root:has(.pane) { --above: var(--page-top); --beneath: var(--page-foot); }
+.edge { position: fixed; inset: 0 0 auto; height: 12px; background-color: var(--above); } .edge.below { inset: auto 0 0; background-color: var(--beneath); }
+html, body { height: 100%; margin: 0; overflow: hidden; background: var(--above); overscroll-behavior: none; }
+body { position: relative; color: var(--cool); -webkit-text-size-adjust: 100%; -webkit-font-smoothing: antialiased; }
+body.typing { --bottom: 6px; }
+button { font: inherit; color: inherit; background: none; border: 0; padding: 0; text-align: inherit; touch-action: manipulation; user-select: none; -webkit-user-select: none; -webkit-touch-callout: none; }
+button:active { filter: brightness(1.14); }
+b { font-weight: 600; } p, h3, h4 { margin: 0; } em { font-style: normal; } time { font-variant-numeric: tabular-nums; }
+.icon { display: block; flex: none; fill: none; stroke: currentColor; stroke-width: 1.9; stroke-linecap: round; stroke-linejoin: round; } .is-stop { fill: currentColor; }
+[hidden] { display: none !important; }
+
+#ground, #lamp { position: absolute; inset: 0; pointer-events: none; }
+/* It begins in the color of the bar above it, out of which the light comes. */
+#ground { background: linear-gradient(var(--above), var(--sky) 150px, var(--foot)); } :root:has(.pane) #ground { background: var(--page-foot); }
+#lamp { --lamp: #ffd3b2; bottom: 40%; opacity: .55; transition: --lamp 700ms, opacity 500ms; -webkit-mask-image: linear-gradient(transparent, #000 46px); mask-image: linear-gradient(transparent, #000 46px);
+  background: radial-gradient(105% 58% at 50% 0, color-mix(in oklab, var(--lamp) var(--lamp-strength), transparent), color-mix(in oklab, var(--lamp) 7%, transparent) 52%, transparent 78%); }
+[data-lamp=blocked] #lamp { --lamp: var(--blocked); opacity: 1; } [data-lamp=done] #lamp { --lamp: var(--done); opacity: .75; } [data-lamp=failed] #lamp { --lamp: var(--failed); opacity: .9; }
+#view { position: absolute; inset: 0 0 var(--keyboard, 0px); transition: inset var(--keys); }
+#view > section { position: absolute; inset: 0; display: flex; flex-direction: column; min-height: 0; }
+/* What is there may be from before, and nothing can be asked until there is a connection again. */
+#view { transition: inset var(--keys), opacity 300ms; } .away #view { opacity: .5; }
+
+/* What there is to say of the connection: in the middle while there is nothing else, and else above it all. */
+#away { position: absolute; z-index: 12; inset: 0 34px; display: grid; place-content: center; text-align: center; color: var(--cool-soft); text-wrap: balance; }
+.there #away { inset: calc(var(--top) + 4px) 14px auto; padding: 11px 18px; border-radius: 22px; background: var(--island); color: var(--ink); font-size: var(--less); box-shadow: 0 0 0 .5px var(--line), var(--shadow); }
+#away:empty { display: none; }
+
+/* An agent's light says what it does. */
+.light { flex: none; width: 9px; height: 9px; border-radius: 50%; box-shadow: inset 0 0 0 1.5px var(--cool-label); }
+.light:is(.blocked, .working, .done, .failed) { background: var(--burns); box-shadow: 0 0 10px 1px color-mix(in srgb, var(--burns) 55%, transparent); }
+.blocked { --burns: var(--blocked); } .working { --burns: var(--working); } .done { --burns: var(--done); } .failed { --burns: var(--failed); }
+.light.working { animation: breathe 3.4s ease-in-out infinite; }
+@keyframes breathe { 50% { opacity: .42; } }
+
+.scroll { flex: 1; min-height: 0; overflow: hidden auto; overscroll-behavior: contain; scrollbar-width: none; }
+.scroll::-webkit-scrollbar { display: none; }
+
+/* ---- The list ---- */
+
+.home > header { display: flex; justify-content: center; padding: calc(var(--top) + 4px) 16px 10px; }
+.rest { display: flex; align-items: center; gap: 9px; max-width: 100%; min-height: 38px; padding: 6px 17px 6px 15px; border-radius: 19px; background: var(--island); color: var(--soft); font-size: .824rem; font-weight: 500; box-shadow: 0 0 0 .5px var(--line), var(--shadow); }
+.rest .lights { display: flex; flex-wrap: wrap; gap: 7px; } .rest .light { width: 8px; height: 8px; }
+.home .scroll { padding: 8px 14px calc(var(--bottom) + 84px); -webkit-mask-image: linear-gradient(transparent, #000 12px); mask-image: linear-gradient(transparent, #000 12px); }
+h2 { margin: 24px 6px 9px; font-size: var(--small); font-weight: 500; color: var(--cool-label); }
+
+.card { display: block; width: 100%; margin: 0 0 10px; padding: 14px 16px 15px; border-radius: 22px; background: var(--shade); box-shadow: 0 0 0 .5px var(--line); }
+.who, .now { display: flex; align-items: center; gap: 9px; font-size: .824rem; color: var(--cool-soft); white-space: nowrap; }
+.who b, .now b { flex: none; max-width: 60%; overflow: hidden; text-overflow: ellipsis; font-weight: 500; color: var(--cool); } .who span, .now span { overflow: hidden; text-overflow: ellipsis; } .who time, .now time { margin-left: auto; padding-left: 8px; color: var(--cool-label); }
+.card h3 { margin-top: 7px; font-size: 1rem; line-height: 1.32; font-weight: 500; color: var(--cool); overflow-wrap: anywhere; display: -webkit-box; -webkit-line-clamp: 3; -webkit-box-orient: vertical; overflow: hidden; }
+.card p { margin-top: 5px; font-size: var(--less); color: var(--cool-soft); overflow-wrap: anywhere; display: -webkit-box; -webkit-line-clamp: 3; -webkit-box-orient: vertical; overflow: hidden; }
+.card.blocked { background: var(--lit); box-shadow: 0 0 0 1px color-mix(in srgb, var(--blocked) 38%, transparent), 0 0 38px 2px color-mix(in srgb, var(--blocked) calc(var(--glow) * .55), transparent); }
+.card.blocked :is(.who, p) { color: var(--soft); } .card.blocked :is(.who b, h3) { color: var(--ink); } .card.blocked time { color: var(--label); }
+.card.slim { padding: 13px 16px; } .card.slim h3 { margin: 0 0 4px; font-size: .941rem; -webkit-line-clamp: 2; } .now { gap: 8px; }
+.chips { display: flex; flex-wrap: wrap; gap: 8px; padding: 0 2px; }
+.chip { display: flex; align-items: center; gap: 8px; min-height: 40px; padding: 4px 14px; border-radius: 13px; background: var(--over); font-size: var(--less); color: var(--cool); white-space: nowrap; }
+.chip.on { background: var(--lit); color: var(--ink); box-shadow: 0 0 0 1px color-mix(in srgb, var(--blocked) 34%, transparent); }
+
+.home .dock { position: absolute; inset: auto 0 0; padding-top: 34px; background: linear-gradient(transparent, color-mix(in srgb, var(--foot) 88%, transparent) 40%, var(--foot) 75%); pointer-events: none; } .home .dock > * { pointer-events: auto; }
+.dock { padding: 8px 14px calc(var(--bottom) + 2px); }
+.start { display: flex; align-items: center; justify-content: space-between; width: 100%; min-height: 52px; padding: 0 7px 0 19px; border-radius: 26px; background: var(--island); color: var(--label); box-shadow: 0 0 0 .5px var(--line), var(--shadow); }
+.start i, .send { display: grid; place-items: center; flex: none; width: 38px; height: 38px; border-radius: 50%; background: var(--yes); color: var(--yes-ink); }
+
+/* ---- A question, the only thing that is large ---- */
+
+.question h4 { margin-top: 9px; font-size: 1.18rem; line-height: 1.26; font-weight: 600; letter-spacing: -.01em; color: var(--ink); overflow-wrap: anywhere; }
+.question .about { display: block; margin-top: 11px; padding: 10px 12px; border-radius: 12px; background: var(--well); color: var(--soft); font: var(--small)/1.5 var(--mono); overflow-wrap: anywhere; white-space: pre-wrap; max-height: 11.5em; overflow-y: auto; }
+.answers { display: grid; gap: 8px; margin-top: 13px; } .answers.two { grid-template-columns: 1fr 1.6fr; } .answers.two .yes { order: 2; }
+.answers button, .go { display: block; width: 100%; min-height: 48px; padding: 11px 16px; border-radius: 16px; background: var(--over); color: var(--ink); font-size: .941rem; line-height: 1.3; text-align: center; text-wrap: balance; transition: opacity 200ms; }
+/* An answer is there in full, however long it is: nothing is approved unread. */
+.answers b { display: block; font-weight: 500; overflow-wrap: anywhere; } .answers small { display: block; margin-top: 3px; font-size: var(--small); line-height: 1.36; color: var(--soft); } .answers em { margin-left: 8px; font-size: var(--small); font-weight: 400; opacity: .72; }
+.answers:has(small) button { text-align: left; text-wrap: wrap; }
+.answers .yes, .go { background: var(--yes); color: var(--yes-ink); } .yes b, .go b { font-weight: 600; } .answers .yes small { color: color-mix(in srgb, var(--yes-ink) 82%, transparent); }
+.answers .ticked { box-shadow: inset 0 0 0 1.5px var(--done); } .go { margin-top: 8px; text-align: center; }
+.answers.fresh button { animation: lights-up 500ms backwards; } @keyframes lights-up { from { opacity: .35; } to { opacity: 1; } }
+.answers[inert] button:not(.given) { opacity: .4; }
+
+/* ---- What is written to an agent or a program lies in a hollow ---- */
+
+.say { position: relative; display: flex; align-items: flex-end; gap: 6px; padding: 5px; border-radius: 26px; background: var(--well); box-shadow: inset 0 0 0 .5px var(--line); }
+.say:focus-within { box-shadow: inset 0 0 0 1.5px color-mix(in srgb, var(--blocked) 55%, transparent); }
+textarea { flex: 1; min-width: 0; height: 38px; max-height: 150px; padding: 7px 4px 7px 14px; resize: none; border: 0; outline: none; border-radius: 0; background: none; color: var(--ink); caret-color: var(--blocked); font: inherit; font-size: max(1rem, 16px); line-height: 1.4; scrollbar-width: none; }
+textarea::placeholder { color: var(--label); opacity: .9; }
+.send { transition: background 160ms; } .send.stop { background: var(--over-more); color: var(--ink); } .send.off { background: var(--over); color: var(--label); }
+.say.direct textarea { color: transparent; } .say.direct span { position: absolute; inset: 0; display: grid; place-content: center start; padding: 0 19px; color: var(--label); pointer-events: none; }
+
+/* ---- The pane the user is in ---- */
+
+.pane { background: var(--page); color: var(--ink); }
+.pane > header { display: flex; align-items: center; gap: 8px; padding: calc(var(--top) + 2px) 10px 8px; }
+.title { flex: 1; min-width: 0; text-align: center; } .title b { font-size: var(--less); line-height: 1.25; text-wrap: balance; overflow-wrap: anywhere; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
+.title small { display: flex; justify-content: center; align-items: center; gap: 7px; margin-top: 2px; font-size: var(--small); line-height: 1.3; color: var(--label); white-space: nowrap; } .title span { overflow: hidden; text-overflow: ellipsis; } .title .light { width: 7px; height: 7px; }
+.round { position: relative; display: grid; place-items: center; flex: none; width: 44px; height: 44px; border-radius: 50%; color: var(--soft); background: var(--over); }
+.round.on { color: var(--yes-ink); background: var(--yes); } .round .news { position: absolute; top: 3px; right: 3px; width: 10px; height: 10px; } header .round[hidden] { display: grid !important; visibility: hidden; }
+.holds { position: relative; flex: 1 1 0; min-height: 0; display: flex; flex-direction: column; } .pane > footer { flex: 0 1 auto; min-height: 0; display: flex; flex-direction: column; } .pane > footer > * { flex: none; }
+.down { position: absolute; right: 14px; bottom: 10px; background: var(--island); color: var(--ink); box-shadow: 0 0 0 .5px var(--line), var(--shadow); }
+
+.pane .scroll:not(.screen) { -webkit-mask-image: linear-gradient(transparent, #000 14px); mask-image: linear-gradient(transparent, #000 14px); }
+.talk { display: flex; flex-direction: column; align-items: stretch; gap: 14px; min-height: 100%; padding: 12px 18px 22px; user-select: text; -webkit-user-select: text; }
+.you { align-self: flex-end; max-width: 88%; margin: 8px 0 6px; padding: 10px 15px 11px; border-radius: 20px 20px 7px 20px; background: var(--over-more); white-space: pre-wrap; overflow-wrap: anywhere; } .you small { display: block; margin-top: 4px; font-size: var(--small); color: var(--label); } .you.waits { opacity: .55; }
+.asked { display: flex; flex-direction: column; align-items: flex-end; } .asked small { max-width: 88%; font-size: var(--small); text-align: right; color: var(--label); } .asked .you { margin-top: 5px; }
+.wrong { padding: 11px 14px; border-radius: 14px; background: color-mix(in srgb, var(--failed) 13%, transparent); font-size: var(--less); overflow-wrap: anywhere; } .wrong.calm { padding: 0; background: none; color: var(--label); }
+.note, .earlier { align-self: center; max-width: 100%; padding: 7px 14px; border-radius: 15px; font-size: var(--small); color: var(--label); text-align: center; text-wrap: balance; overflow-wrap: anywhere; } .earlier { background: var(--over); color: var(--soft); }
+
+.said { overflow-wrap: anywhere; line-height: 1.46; } .said > * { margin: 0 0 .7em; } .said > :last-child { margin-bottom: 0; }
+.said :is(h1, h2, h3, h4, h5, h6) { margin: 1.15em 0 .45em; font-size: 1rem; line-height: 1.3; font-weight: 600; color: inherit; } .said :is(h1, h2) { font-size: 1.12rem; } .said > :first-child { margin-top: 0; }
+.said :is(ul, ol) { padding-left: 1.35em; } .said li { margin-bottom: .4em; } .said li::marker { color: var(--label); } .said li > :is(p, ul, ol) { margin: 0 0 .4em; } .said li:has(> input) { list-style: none; margin-left: -1.35em; } .said input { margin: 0 .5em 0 0; accent-color: var(--done); }
+.said code { padding: .09em .32em; border-radius: 6px; background: var(--over); font: .84em var(--mono); } .said a { color: inherit; text-decoration-color: color-mix(in srgb, currentColor 45%, transparent); text-underline-offset: 3px; }
+.said pre, .detail pre, .diff { margin: 0 0 .85em; padding: 12px 14px; border-radius: 14px; background: var(--well); font: var(--small)/1.55 var(--mono); overflow-x: auto; scrollbar-width: none; overscroll-behavior-x: contain; } .said pre code { padding: 0; background: none; font: inherit; overflow-wrap: normal; }
+.said blockquote { padding-left: 14px; border-left: 2px solid var(--over-more); color: var(--soft); } .said hr { border: 0; border-top: .5px solid var(--line); margin: 1.2em 0; }
+.wide { overflow-x: auto; margin-inline: -18px !important; padding: 0 18px; scrollbar-width: none; overscroll-behavior-x: contain; } .said table { border-collapse: collapse; font-size: var(--less); overflow-wrap: normal; } .said th { font-weight: 500; color: var(--label); } .said :is(th, td) { padding: 7px 18px 7px 0; border-bottom: .5px solid var(--line); text-align: left; vertical-align: top; font-variant-numeric: tabular-nums; max-width: 62vw; }
+
+/* What it did, folded behind a line that says how much that was. */
+.steps { font-size: var(--less); color: var(--soft); } .fold { display: flex; align-items: center; gap: 9px; width: 100%; min-height: 36px; color: var(--label); } .fold .icon { transition: rotate 200ms; } .open > .fold .icon { rotate: 90deg; }
+.fold span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; } .fold em { flex: none; margin-left: -3px; } .fold time { margin-left: auto; padding-left: 8px; font-size: var(--small); white-space: nowrap; } .steps b { font-weight: 500; } .plus { color: var(--plus); } .minus { color: var(--minus); }
+.within { display: grid; grid-template-rows: 0fr; transition: grid-template-rows var(--sheet); } .open > .within { grid-template-rows: 1fr; } .within > div { min-height: 0; overflow: hidden; } .within .said, .within .note { padding: 9px 0 11px; font-size: var(--less); color: var(--ink); text-align: left; } .within > div > * { border-top: .5px solid var(--line); border-radius: 0; }
+.step { display: flex; align-items: center; gap: 10px; width: 100%; min-height: 42px; padding: 5px 0 5px 3px; } .step i { flex: none; width: 6px; height: 6px; border-radius: 50%; background: var(--label); } .step.change i { background: var(--change); } .step.failed i { background: var(--failed); }
+.step span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; } .step code { font: var(--small) var(--mono); color: var(--ink); } .step em { flex: none; margin-left: auto; padding-left: 8px; font-size: var(--small); color: var(--label); }
+.live { display: flex; align-items: center; gap: 10px; min-height: 34px; font-size: var(--less); color: var(--soft); } .live span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; } .live time { flex: none; margin-left: auto; font-size: var(--small); color: var(--label); }
+
+.pane > footer > .asks { flex: 0 1 auto; min-height: 0; margin: 8px 8px calc(var(--bottom) - 4px); padding: 8px 16px 16px; border-radius: 28px; background: var(--island); overflow-y: auto; scrollbar-width: none; box-shadow: 0 0 0 1px color-mix(in srgb, var(--blocked) 40%, transparent), 0 -4px 46px 4px color-mix(in srgb, var(--blocked) calc(var(--glow) * .6), transparent); }
+/* Beside the keyboard there is only room for the question itself. */
+.typing .asks :is(.answers, .go) { display: none; } .typing .shows .asks { display: none; }
+.asks:not([hidden]) ~ .dock:not([hidden]) { padding-top: 0; } .asks:has(~ :is(.keys, .dock):not([hidden])) { margin-bottom: 8px; } .asks > .answers:first-child { margin-top: 8px; }
+
+/* ---- A terminal, whose colors are the Mac's ---- */
+
+.screen { margin: 0 8px; padding: 10px 8px; border-radius: 18px; background: var(--background, #2a2939); color: var(--foreground, #e8e0da); font: 12.5px/1.44 var(--mono); -webkit-text-size-adjust: none; text-size-adjust: none; user-select: text; -webkit-user-select: text; }
+.screen p { white-space: pre; height: 1.44em; } .screen i { display: inline-block; font-style: normal; overflow: visible; }
+.screen.whole { overscroll-behavior: none; } .keys { display: flex; gap: 6px; padding: 8px 8px 0; overflow-x: auto; scrollbar-width: none; overscroll-behavior-x: contain; } .keys::-webkit-scrollbar { display: none; }
+.keys button { flex: 1 0 auto; min-width: 44px; height: 42px; padding: 0 11px; border-radius: 12px; background: var(--over); font-size: var(--less); text-align: center; }
+
+/* ---- The island tells of an agent elsewhere, for a few seconds ---- */
+
+#island { position: absolute; z-index: 8; top: calc(var(--top) + 2px); left: 0; right: 0; display: flex; justify-content: center; pointer-events: none; }
+#island button { display: flex; align-items: center; gap: 10px; max-width: calc(100% - 28px); height: 46px; padding: 0 18px; border-radius: 23px; background: var(--island); color: var(--ink); font-size: var(--less); white-space: nowrap; pointer-events: auto; box-shadow: 0 0 0 1px color-mix(in srgb, var(--burns) 40%, transparent), 0 0 40px color-mix(in srgb, var(--burns) 38%, transparent), var(--shadow); animation: tells 4.8s both; }
+#island span { overflow: hidden; text-overflow: ellipsis; color: var(--soft); }
+@keyframes tells { 0% { transform: translateY(-26px) scale(.4); opacity: 0; } 7% { transform: translateY(2px) scale(1.02); opacity: 1; } 10%, 92% { transform: none; opacity: 1; } 100% { transform: translateY(-14px) scale(.5); opacity: 0; } }
+
+/* ---- A sheet from below ---- */
+
+#below { position: absolute; inset: 0; z-index: 9; pointer-events: none; } #below::before { content: ""; position: absolute; inset: 0; background: var(--dims); opacity: 0; transition: opacity 260ms; }
+#below > div { position: absolute; inset: auto 0 var(--keyboard, 0px); max-height: calc(100% - var(--top) - 24px - var(--keyboard, 0px)); display: flex; flex-direction: column; padding: 0 18px calc(var(--bottom) + 6px); border-radius: 30px 30px 0 0; background: var(--island); color: var(--ink); visibility: hidden; transform: translateY(105%); transition: transform var(--sheet), bottom var(--keys), visibility 0s 432ms; }
+#below.open { pointer-events: auto; } #below.open::before { opacity: 1; } #below.open > div { visibility: visible; transform: none; transition-delay: 0s; box-shadow: 0 -.5px 0 var(--line), 0 -20px 50px #05060f55; }
+#below header { flex: none; margin: 0 -18px; padding: 8px 18px 12px; touch-action: none; } .grip { display: block; width: 36px; height: 5px; margin: 0 auto 12px; border-radius: 3px; background: var(--over-more); }
+#below h3 { font-size: 1rem; font-weight: 600; overflow-wrap: anywhere; } #below header p { margin-top: 2px; font-size: .824rem; color: var(--label); overflow-wrap: anywhere; }
+.slide { display: flex; gap: 8px; margin: 0 -18px 12px; padding: 1px 18px; overflow-x: auto; scrollbar-width: none; } .slide .chip { flex: none; } #below .chip { color: var(--soft); } #below .chip.on { color: var(--ink); }
+.rows { overflow-y: auto; } .rows button { display: flex; align-items: center; gap: 12px; width: 100%; min-height: 52px; padding: 6px 0; border-top: .5px solid var(--line); } .rows span { overflow: hidden; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; } .rows em { flex: none; margin-left: auto; font-size: .824rem; color: var(--label); }
+.detail { flex: 1; min-height: 0; overflow-y: auto; overscroll-behavior: contain; display: flex; flex-direction: column; margin: 0 -4px; user-select: text; -webkit-user-select: text; } .detail > :last-child { margin-bottom: 0; }
+.detail pre { flex: none; white-space: pre-wrap; overflow-wrap: anywhere; } .detail pre:not(.call) { flex: 0 1 auto; min-height: 120px; overflow-y: auto; color: var(--soft); } .detail .call { max-height: 38vh; overflow-y: auto; } .detail .call:not(:only-child) { background: none; padding: 0 4px; }
+.detail img { width: 100%; border-radius: 12px; margin-bottom: 10px; } .waiting { padding: 20px; text-align: center; color: var(--label); }
+.diff { flex: none; padding: 10px 0; overflow-x: hidden; } .diff p { padding: 0 14px 0 46px; white-space: pre-wrap; overflow-wrap: anywhere; } .diff i { float: left; width: 30px; margin-left: -38px; text-align: right; font-style: normal; color: var(--label); opacity: .75; user-select: none; -webkit-user-select: none; }
+.diff .plus { background: color-mix(in srgb, var(--plus) 12%, transparent); } .diff .minus { background: color-mix(in srgb, var(--minus) 12%, transparent); }
+
+/* ---- What changes goes from its old place to its new one ---- */
+
+::view-transition { pointer-events: none; }
+::view-transition-group(*) { animation-duration: 432ms; animation-timing-function: linear(0, .038, .128, .241, .36, .474, .577, .666, .741, .803, .853, .892, .922, .945, .962, .975, .984, .99, .995, .998, 1, 1.001, 1.001, 1); }
+::view-transition-old(*), ::view-transition-new(*) { animation-duration: 240ms; } ::view-transition-group(root) { animation-duration: 260ms; }
+/* A card that grows into its page keeps the size of its words, and the page is uncovered. */
+::view-transition-group(open) { overflow: clip; border-radius: 26px; } ::view-transition-old(open), ::view-transition-new(open) { width: 100%; height: 100%; object-fit: none; object-position: 50% 0; mix-blend-mode: normal; }
+::view-transition-old(open) { animation: fades 110ms ease-out both reverse; } ::view-transition-new(open) { animation: fades 170ms 40ms ease-out both; } @keyframes fades { from { opacity: 0; } }
+
+@media (prefers-reduced-motion: reduce) { *, ::before { animation-duration: 1ms !important; transition-duration: 1ms !important; } #island button { animation-duration: 4.8s !important; } }

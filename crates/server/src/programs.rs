@@ -48,11 +48,12 @@ impl Core {
 
     /// Starts a terminal's program again in its pane, for whoever watches it.
     pub(crate) fn restart(&mut self, pane: PaneId) -> Result<()> {
-        let Terminal { engine, viewers, pty, .. } = self.terminals.remove(&pane).context("no such terminal")?;
+        let Terminal { engine, viewers, looked_at, lent, pty, .. } =
+            self.terminals.remove(&pane).context("no such terminal")?;
         pty.hang_up();
         self.start_terminal(pane, Some(engine))?;
         let terminal = self.terminal(pane)?;
-        terminal.viewers = viewers;
+        (terminal.viewers, terminal.looked_at, terminal.lent) = (viewers, looked_at, lent);
         terminal.clear();
         if let Some(pane) = self.state.panes.get_mut(&pane) {
             pane.exited = None;

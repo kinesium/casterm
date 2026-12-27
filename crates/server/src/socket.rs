@@ -10,6 +10,7 @@ use anyhow::{Context, Result, anyhow, bail};
 use casterm_proto::event::{Envelope, protocol};
 use casterm_proto::request::SnapshotFormat;
 use casterm_proto::stream::Frame;
+use casterm_proto::terminal::Size;
 use casterm_proto::{PaneId, Reply, Request};
 use flume::Sender;
 use serde_json::Value;
@@ -175,13 +176,19 @@ pub(crate) struct View {
 }
 
 impl View {
-    pub async fn open(pane: PaneId, format: SnapshotFormat, core: Sender<Message>) -> Result<Self, String> {
+    /// Shows a pane's terminal, in a size of the client's own if it says one.
+    pub async fn open(
+        pane: PaneId,
+        format: SnapshotFormat,
+        size: Option<Size>,
+        core: Sender<Message>,
+    ) -> Result<Self, String> {
         let id = CLIENTS.fetch_add(1, Ordering::Relaxed);
         let (frames, to_client): (UnboundedSender<Vec<u8>>, _) = unbounded_channel();
         let queued = Arc::new(AtomicUsize::new(0));
         let (answer, answered) = oneshot::channel();
         let viewer = Viewer::new(id, frames, queued.clone(), format);
-        to_core(&core, Message::View(pane, viewer, answer)).await.map_err(|error| error.to_string())?;
+        to_core(&core, Message::View(pane, viewer, size, answer)).await.map_err(|error| error.to_string())?;
         let input = answered.await.map_err(|_| "the daemon is ending")??;
         Ok(Self { pane, id, frames: to_client, queued, input, core })
     }
@@ -195,7 +202,7 @@ impl View {
         match frame {
             // Straight to the program, not through the core, so typing never waits behind output.
             Frame::Input(bytes) => self.input.send_async(bytes).await?,
-            Frame::Size(size) => to_core(&self.core, Message::Resize(self.pane, size)).await?,
+            Frame::Size(size) => to_core(&self.core, Message::Resize(self.pane, self.id, size)).await?,
             Frame::Focus(focused) => to_core(&self.core, Message::Focus(self.pane, self.id, focused)).await?,
             Frame::Snapshot(_) | Frame::Output(_) => {}
         }
@@ -209,6 +216,30 @@ impl Drop for View {
     }
 }
 
+/// Someone who reads a pane's agent without its terminal.
+pub(crate) struct Reader {
+    pane: PaneId,
+    id: u64,
+    core: Sender<Message>,
+}
+
+impl Reader {
+    pub fn new(pane: PaneId, core: Sender<Message>) -> Self {
+        Self { pane, id: CLIENTS.fetch_add(1, Ordering::Relaxed), core }
+    }
+
+    /// Says whether the user looks at it there, for whom the agent's news is seen then.
+    pub async fn looks(&self, looks: bool) {
+        let _ = to_core(&self.core, Message::Focus(self.pane, self.id, looks)).await;
+    }
+}
+
+impl Drop for Reader {
+    fn drop(&mut self) {
+        let _ = self.core.send(Message::Unview(self.pane, self.id));
+    }
+}
+
 async fn attach(
     pane: PaneId,
     format: SnapshotFormat,
@@ -217,7 +248,7 @@ async fn attach(
     mut write: OwnedWriteHalf,
     core: Sender<Message>,
 ) -> Result<()> {
-    let mut view = match View::open(pane, format, core).await {
+    let mut view = match View::open(pane, format, None, core).await {
         Ok(view) => view,
         Err(error) => return write_line(&mut write, &Reply::Error { id: request, error }).await,
     };
