@@ -5,7 +5,10 @@ import { make } from "./parts.js";
 
 const SIZE = 12.5;
 const FONT = `${SIZE}px "Commit Mono", ui-monospace, Menlo, monospace`;
-/** So many lines are kept. Once there are more, the screen is asked for anew, with the last of its past. */
+/**
+ * So many lines are kept. Once there are more, the screen is asked for anew, with the last of its past; but while the user
+ * reads further up, only at twice as many, from where on xterm.js would drop the first ones.
+ */
 const KEEPS = 4000;
 const NEAR = 60;
 /** What a finger has to move for a program that has the whole screen to scroll by a line. */
@@ -173,7 +176,7 @@ export class Screen {
     this.#lines.length = end;
     this.#settled = Math.min(now.baseY, end);
     if (isAtEnd) this.body.scrollTop = this.body.scrollHeight;
-    if (now.baseY > KEEPS && isAtEnd) this.connect();
+    if (now.baseY >= (isAtEnd ? KEEPS : KEEPS * 2)) this.connect();
   }
 
   #put(y, html) {

@@ -65,8 +65,8 @@ const counted = (count, one, more = `${one}s`) => `${count} ${count === 1 ? one 
 function summed(parts) {
   const steps = parts.filter(isStep).map((part) => part.step), changed = steps.filter((step) => step.kind === "change");
   const files = new Set(changed.map((step) => `${step.within}/${step.what}`));
-  const words = [];
-  if (parts.length > steps.length || steps.length > 12) words.push(counted(steps.length, "step"));
+  const words = [], isLong = parts.length > steps.length || steps.length > 12;
+  if (isLong) words.push(counted(steps.length, "step"));
   else {
     const read = steps.filter((step) => step.did === "Read").length, ran = steps.filter((step) => step.kind === "run").length;
     if (read) words.push(`read ${counted(read, "file")}`);
@@ -74,7 +74,7 @@ function summed(parts) {
   }
   if (files.size) words.push(files.size === 1 ? `changed ${changed[0].what}` : `changed ${files.size} files`);
   const others = steps.filter((step) => step.kind === "look" && step.did !== "Read");
-  if (others.length && !words[0]?.endsWith("steps")) words.push(others.length === 1 ? `${others[0].did.toLowerCase()} ${others[0].what}` : `looked ${others.length} times`);
+  if (others.length && !isLong) words.push(others.length === 1 ? `${others[0].did.toLowerCase()} ${others[0].what}` : `looked ${others.length} times`);
   return [make("span", { textContent: upper(words.join(", ")) }), changed.length > 0 && make("em", {}, changes(changed))];
 }
 /** Lines that are new and that are gone. */
@@ -173,20 +173,21 @@ export class Talk {
 
   // ---- What it shows ----
 
-  /** Shows what the user just said until the agent has taken it. A command for the agent itself never comes back. */
+  /**
+   * Shows what the user just said until the agent has taken it, and gives what takes it away again. A command for the
+   * agent itself never comes back, so it goes after a while.
+   */
   say(words) {
     const said = { words: words.trim(), at: Date.now() };
     this.#said.push(said);
     this.paint();
     this.#toEnd("smooth");
-    setTimeout(() => {
-      this.#said = this.#said.filter((it) => it !== said);
-      this.paint();
-    }, 60000);
-    return () => {
+    const drop = () => {
       this.#said = this.#said.filter((it) => it !== said);
       this.paint();
     };
+    setTimeout(drop, 60000);
+    return drop;
   }
 
   update(agent) {
@@ -205,7 +206,7 @@ export class Talk {
   paint() {
     const isWorking = !this.agent || this.agent.state === "working";
     const blocks = blocksOf(this.parts, this.#isFollowed, isWorking);
-    const names = new Set(["earlier", ...blocks.map(({ name }) => name), ...this.#said.map(({ at }) => at)]);
+    const names = new Set(["earlier", "empty", ...blocks.map(({ name }) => name), ...this.#said.map(({ at }) => at)]);
     this.#kept.keepOnly(names);
     const shown = blocks.map((block) => this.#kept.get(block.name, block, (before) => this.#draw(block, before)));
     if (this.#earlier) shown.unshift(this.#kept.get("earlier", 0, () => make("button", { className: "earlier", textContent: "Earlier", onclick: () => this.#ask("earlier") })));
@@ -222,7 +223,7 @@ export class Talk {
       }
       shown.push(this.live);
     }
-    if (!shown.length) shown.push(this.#kept.get("earlier", 1, () => make("p", { className: "note empty", textContent: "Nothing was said here yet" })));
+    if (!shown.length) shown.push(this.#kept.get("empty", 0, () => make("p", { className: "note empty", textContent: "Nothing was said here yet" })));
     arrange(this.words, shown);
   }
 

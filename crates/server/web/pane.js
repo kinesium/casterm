@@ -14,8 +14,8 @@ const HELD = 400, AGAIN = 90;
 /** An agent that was just started has this long to say where its conversation is. */
 const STARTS = 12000;
 
-/** Whether an agent's conversation can be read: it told its file with how it is resumed. */
-const talks = (pane) => pane.agent?.resume?.some((word) => word.endsWith(".jsonl"));
+/** Whether an agent's conversation can be read: it told its file with how it is resumed, as `file_of` in the daemon says. */
+const talks = ({ agent }) => !!agent?.resume?.[agent.resume.indexOf("--session") + 1]?.endsWith(".jsonl");
 
 export class Page {
   #view = null;
@@ -32,7 +32,7 @@ export class Page {
   constructor(id, { leave, said }) {
     this.id = id;
     this.said = said;
-    this.startedAt = said ? Date.now() : 0;
+    this.openedAt = Date.now();
     this.title = make("div", { className: "title" });
     this.news = make("i", { hidden: true });
     this.turn = make("button", { className: "round", hidden: true, onclick: () => this.#turn() });
@@ -50,9 +50,9 @@ export class Page {
   get pane() {
     return known.state?.panes.find((pane) => pane.id === this.id);
   }
-  /** Whether it was closed, or never came. */
+  /** Whether it was closed, or never came: one that was just opened may be in the next state only. */
   get isGone() {
-    return !this.pane && (this.#wasThere || Date.now() - this.startedAt > STARTS);
+    return !this.pane && (this.#wasThere || Date.now() - this.openedAt > STARTS);
   }
 
   update() {
@@ -60,7 +60,7 @@ export class Page {
     if (!pane || this.#isClosed) return;
     this.#wasThere = true;
     const { agent } = pane, session = sessionOf(this.id), can = talks(pane);
-    const isStarting = !can && this.startedAt && Date.now() - this.startedAt < STARTS;
+    const isStarting = !can && !!this.said && Date.now() - this.openedAt < STARTS;
     // An agent that goes on in another session has another file.
     const file = agent?.resume?.join(" ") ?? "", isOther = this.#file && file && file !== this.#file;
     if (file) this.#file = file;

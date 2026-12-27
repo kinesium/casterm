@@ -65,7 +65,7 @@ export function ago(since) {
 /** A time that goes on by itself. */
 export const since = (moment, words = ago) => Object.assign(make("time", { textContent: words(moment) }), { goesOn: () => words(moment) });
 export function lasting(seconds) {
-  if (seconds < 60) return `${Math.max(0, Math.round(seconds))} s`;
+  if (seconds < 60) return `${Math.max(0, Math.floor(seconds))} s`;
   const minutes = Math.floor(seconds / 60);
   return minutes < 60 ? `${minutes} min` : `${Math.floor(minutes / 60)} h ${minutes % 60} min`;
 }

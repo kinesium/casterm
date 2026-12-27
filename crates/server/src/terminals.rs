@@ -173,9 +173,14 @@ impl Terminal {
         !self.looked_at.is_empty()
     }
 
-    /// Gives it the size a viewer wants, which a phone has only for as long as it shows it.
+    /// Gives it the size a viewer wants, which a phone has only for as long as it shows it. A window takes it back when the
+    /// user is there, and not by arranging its panes anew while the phone has it.
     pub fn resize(&mut self, viewer: u64, wanted: Size) {
         let is_phone = self.viewers.iter().any(|it| it.id == viewer && it.is_phone());
+        if !is_phone && self.lent.is_some() && !self.looked_at.contains(&viewer) {
+            self.lent = Some(wanted);
+            return;
+        }
         self.lent = is_phone.then(|| self.lent.unwrap_or(self.engine.size()));
         self.set_size(wanted);
     }
@@ -491,11 +496,20 @@ mod tests {
         terminal.remove_viewer(3);
         assert_eq!(cols(&terminal), 160);
 
-        // The user is at the window meanwhile, and what they want there holds.
+        // The window has another arrangement meanwhile, for which nobody is there yet.
         let _third = phone(&mut terminal, 4);
         terminal.resize(1, size(120, 50));
+        assert_eq!(cols(&terminal), 48);
         terminal.remove_viewer(4);
         assert_eq!(cols(&terminal), 120);
+
+        // The user is at the window, and what they want there holds.
+        let _fourth = phone(&mut terminal, 5);
+        terminal.looked_at.insert(1);
+        terminal.resize(1, size(130, 50));
+        assert_eq!(cols(&terminal), 130);
+        terminal.remove_viewer(5);
+        assert_eq!(cols(&terminal), 130);
         assert_eq!(window.read(), ["screen"], "the window follows sizes with its own engine");
     }
 

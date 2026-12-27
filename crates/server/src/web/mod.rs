@@ -392,7 +392,9 @@ async fn picture(
     match block_in_place(|| conversation::picture(&file, at)) {
         Some(Picture { kind, bytes }) => {
             let keep = [(header::CONTENT_TYPE, kind), (header::CACHE_CONTROL, "private, max-age=86400, immutable")];
-            (keep, [(header::X_CONTENT_TYPE_OPTIONS, "nosniff")], bytes).into_response()
+            // A page of another server on this computer comes with the cookie too.
+            let own = [("cross-origin-resource-policy", "same-origin"), ("x-content-type-options", "nosniff")];
+            (keep, own, bytes).into_response()
         }
         None => StatusCode::NOT_FOUND.into_response(),
     }
