@@ -173,6 +173,9 @@ impl Core {
             let answered = answered.map_err(|error| format!("{error:#}"));
             let _ = Self::then(&core, move |core| core.agent_got(id, outcome, answer.ok())).await;
             tell.send_replace(Some(answered));
+            // After that whoever asks the same wants to know how it is then.
+            tokio::time::sleep(ASKS_AGAIN_WITHIN).await;
+            let _ = Self::then(&core, move |core| core.queries.unheard.remove(&id)).await;
         });
         (id, told)
     }

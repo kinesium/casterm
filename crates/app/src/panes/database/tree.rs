@@ -12,11 +12,10 @@ use super::{DatabasePane, View};
 use crate::search;
 use crate::ui::{Looks, icon_button, rows, section};
 use crate::window::agents;
-use crate::window::hub::Hub;
 use crate::window::theme::ActiveTones;
 
 #[derive(Clone)]
-enum Row {
+pub enum Row {
     Console,
     Title(SharedString),
     Asked(Asked),
@@ -73,14 +72,10 @@ impl DatabasePane {
         rows
     }
 
-    pub fn render_tree(&self, all: &[Asked], cx: &mut Context<Self>) -> impl IntoElement + use<> {
-        let count = self.rows(all, cx).len();
-        let list = rows("tables", count, cx, |this, index, cx| {
-            let all = Hub::of(cx).read(cx).queries.clone();
-            // The list may have changed since it was counted.
-            let row = this.rows(&all, cx).get(index).cloned();
-            row.map_or_else(|| div().into_any_element(), |row| this.render_row(index, row, cx))
-        });
+    pub fn render_tree(&mut self, all: &[Asked], cx: &mut Context<Self>) -> impl IntoElement + use<> {
+        self.list = self.rows(all, cx);
+        let list =
+            rows("tables", self.list.len(), cx, |this, index, cx| this.render_row(index, this.list[index].clone(), cx));
         v_flex()
             .when(self.is_narrow, |list| list.flex_1())
             .when(!self.is_narrow, |list| list.flex_none().w(WIDTH))

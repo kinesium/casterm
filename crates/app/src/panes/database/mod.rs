@@ -52,7 +52,8 @@ pub struct DatabasePane {
     condition: Entity<InputState>,
     order: Option<(String, bool)>,
     find: Entity<InputState>,
-    /// The tables whose columns show in the list.
+    /// The rows of the list, as it was last drawn, and the tables whose columns show in it.
+    list: Vec<tree::Row>,
     opened: HashSet<(String, String)>,
     console: Option<Console>,
     /// Since when a statement runs.
@@ -160,6 +161,7 @@ impl DatabasePane {
             condition,
             order: None,
             find,
+            list: Vec::new(),
             opened: HashSet::new(),
             console: None,
             runs: None,
