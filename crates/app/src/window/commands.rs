@@ -134,6 +134,7 @@ commands! {
     OpenTests "open-tests" "Open tests" None, ["cmd-shift-t"];
     OpenDatabases "open-databases" "Open databases" None, ["cmd-shift-s"];
     OpenRequests "open-requests" "Open HTTP requests" None, ["cmd-shift-j"];
+    OpenContainers "open-containers" "Open containers" None, ["cmd-shift-c"];
 
     Run "run" "Run…" None, ["cmd-r"];
     DebugRun "debug-run" "Debug…" None, ["cmd-shift-r"];

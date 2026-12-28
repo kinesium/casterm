@@ -629,6 +629,7 @@ fn end_daemon(cx: &mut App) {
 mod tests {
     use std::collections::HashMap;
     use std::path::{Path, PathBuf};
+    use std::rc::Rc;
     use std::time::Duration;
 
     use casterm_proto::database::{Cell, Column, Database, Engine, RowColumn, Rows, Source, Table};
@@ -650,6 +651,7 @@ mod tests {
     use crate::panes::editor::EditorPane;
     use crate::window::config::Config;
     use crate::window::hub::{FromDaemon, Hub};
+    use crate::window::island::ask_before_loss;
     use crate::window::sidebar::{Bar, Edge};
     use crate::window::text_scale::TextScale;
     use crate::window::workspace::Workspace;
@@ -1242,6 +1244,26 @@ mod tests {
             assert_eq!((desk.asks(), desk.own(0)), (true, vec![11, 21]), "{keys}");
             desk.press("escape");
         }
+    }
+
+    #[test]
+    fn enter_leaves_what_would_be_gone_for_good() {
+        let mut desk = Desk::new();
+        let mut answer = |keys: &str| {
+            let said = Rc::new(std::cell::Cell::new(None));
+            let heard = said.clone();
+            desk.within(0, |_, window, cx| {
+                let asked = ask_before_loss("Delete it?".into(), String::new(), &["Delete for good"], window, cx);
+                cx.spawn(async move |_, _| heard.set(Some(asked.await))).detach();
+            });
+            desk.pass(Duration::from_secs(1));
+            desk.press(keys);
+            said.get()
+        };
+        assert_eq!(
+            [answer("enter"), answer("tab enter"), answer("left enter")],
+            [Some(None), Some(Some(0)), Some(Some(0))]
+        );
     }
 
     #[test]

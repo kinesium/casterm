@@ -23,7 +23,7 @@ pub use self::find::Mode;
 pub use self::note::Note;
 pub use self::pairing::Pairing;
 use self::question::Question;
-pub use self::question::ask_which;
+pub use self::question::{ask_before_loss, ask_which};
 use super::hub::{Hub, state};
 use super::light::{self, Shines, placed};
 use super::motion::{self, fade, rise};

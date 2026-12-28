@@ -25,7 +25,7 @@ use gpui_kit::prelude::FluentBuilder;
 use gpui_kit::*;
 use lsp_types::TextEdit;
 
-pub use self::edits::save_all;
+pub use self::edits::{change, save_all};
 use self::file::{Content, OpenFile, TextFile, Trouble};
 pub use self::file::{editor_for, highlight_of, read, wraps};
 use super::code::Picture;

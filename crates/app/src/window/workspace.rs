@@ -716,6 +716,7 @@ impl Workspace {
             OpenPullRequests => |this, _window, cx| this.open_tool(Kind::PullRequests, cx);
             OpenDatabases => |this, _window, cx| this.open_tool(Kind::Database, cx);
             OpenRequests => |this, _window, cx| this.open_tool(Kind::Requests, cx);
+            OpenContainers => |this, _window, cx| this.open_tool(Kind::Containers, cx);
             DebugContinue => |this, _window, cx| this.debug(Debugging::Continue, cx);
             DebugOver => |this, _window, cx| this.debug(Debugging::Over, cx);
             DebugInto => |this, _window, cx| this.debug(Debugging::Into, cx);

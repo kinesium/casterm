@@ -156,6 +156,8 @@ pub enum PaneContent {
     },
     /// The HTTP requests of the project.
     Requests,
+    /// What Docker runs, that of the project first.
+    Containers,
     /// What changed since a commit, for the user to look through and revert.
     Review {
         base: String,
@@ -188,6 +190,7 @@ impl PaneContent {
             Self::Database { .. } => Kind::Database,
             Self::PullRequests { .. } => Kind::PullRequests,
             Self::Requests => Kind::Requests,
+            Self::Containers => Kind::Containers,
             Self::Review { .. } => Kind::Review,
             Self::Proposal { .. } => Kind::Proposal,
         }

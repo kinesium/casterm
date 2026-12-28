@@ -72,6 +72,7 @@ pub enum Kind {
     Database,
     PullRequests,
     Requests,
+    Containers,
     // Requests of their own open these two.
     #[value(hide = true)]
     #[schemars(skip)]

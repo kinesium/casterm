@@ -4,6 +4,7 @@ mod board;
 pub mod browser;
 mod canvas;
 mod code;
+mod containers;
 pub mod database;
 mod debugger;
 pub mod editor;
@@ -41,7 +42,7 @@ pub struct Tool {
     pub command: fn() -> Box<dyn Action>,
 }
 
-pub const TOOLS: [Tool; 13] = [
+pub const TOOLS: [Tool; 14] = [
     Tool {
         kind: Some(Kind::Terminal),
         name: "Terminal",
@@ -121,6 +122,13 @@ pub const TOOLS: [Tool; 13] = [
         letter: 'h',
         command: || Box::new(OpenRequests),
     },
+    Tool {
+        kind: Some(Kind::Containers),
+        name: "Containers",
+        icon: IconName::Container,
+        letter: 'o',
+        command: || Box::new(OpenContainers),
+    },
 ];
 
 pub fn icon(content: &PaneContent) -> IconName {
@@ -140,9 +148,13 @@ fn tool_of(kind: Kind) -> Option<&'static Tool> {
 /// What a pane without an agent is called: a tool by its name, and anything else by what it shows.
 pub fn name(pane: &Pane) -> SharedString {
     match pane.content.kind() {
-        kind @ (Kind::Git | Kind::Board | Kind::Notes | Kind::Debug | Kind::Tests | Kind::Requests) => {
-            tool_of(kind).map(|tool| tool.name.into())
-        }
+        kind @ (Kind::Git
+        | Kind::Board
+        | Kind::Notes
+        | Kind::Debug
+        | Kind::Tests
+        | Kind::Requests
+        | Kind::Containers) => tool_of(kind).map(|tool| tool.name.into()),
         _ => None,
     }
     .unwrap_or_else(|| pane.title.clone().into())
@@ -228,6 +240,9 @@ impl PaneView {
             }
             PaneContent::Requests => {
                 Self::of(cx.new(|cx| requests::RequestsPane::new(id, project(), window, cx)), content, cx)
+            }
+            PaneContent::Containers => {
+                Self::of(cx.new(|cx| containers::ContainersPane::new(id, project(), window, cx)), content, cx)
             }
             PaneContent::PullRequests { .. } => {
                 let light = InLight::default();

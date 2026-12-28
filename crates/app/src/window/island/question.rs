@@ -17,7 +17,8 @@ pub struct Question {
     question: SharedString,
     detail: SharedString,
     choices: Cow<'static, [&'static str]>,
-    /// The one Enter takes: the first, until the user goes to another.
+    /// The one Enter takes at first, and the one it takes now that the user may have gone to another.
+    usual: usize,
     chosen: usize,
     choose: flume::Sender<usize>,
     /// When it came, or the user last typed something that is no answer to it.
@@ -38,10 +39,32 @@ pub fn ask_which<D: Into<SharedString>, C: Into<Cow<'static, [&'static str]>>>(
     window: &mut Window,
     cx: &mut App,
 ) -> impl Future<Output = Option<usize>> + use<D, C> {
+    ask(question, detail.into(), choices.into(), 0, window, cx)
+}
+
+/// Asks before something is gone for good, such as data: Enter leaves it there.
+pub fn ask_before_loss(
+    question: String,
+    detail: String,
+    choices: &'static [&'static str],
+    window: &mut Window,
+    cx: &mut App,
+) -> impl Future<Output = Option<usize>> + use<> {
+    ask(question, detail.into(), choices.into(), choices.len(), window, cx)
+}
+
+fn ask(
+    question: String,
+    detail: SharedString,
+    choices: Cow<'static, [&'static str]>,
+    usual: usize,
+    window: &mut Window,
+    cx: &mut App,
+) -> impl Future<Output = Option<usize>> + use<> {
     let (choose, chosen) = flume::bounded(1);
     if let Some(island) = super::of(window, cx) {
-        let (question, detail, choices) = (question.into(), detail.into(), choices.into());
-        let question = Question { question, detail, choices, chosen: 0, choose, since: now(cx) };
+        let question =
+            Question { question: question.into(), detail, choices, usual, chosen: usual, choose, since: now(cx) };
         island.update(cx, |island, cx| island.open(Opened::Question(question), window, cx));
     }
     // A question that is closed otherwise lets go of `choose`.
@@ -52,12 +75,13 @@ impl Question {
     pub fn render(&self, focus: &FocusHandle, cx: &mut Context<Island>) -> impl IntoElement + use<> {
         let tones = *cx.tones();
         let buttons = self.choices.iter().copied().chain([LEAVE]).enumerate().map(|(index, words)| {
-            let kind = if index == 0 { Pill::Main } else { Pill::Soft };
+            let kind = if index == self.usual { Pill::Main } else { Pill::Soft };
             let button = pill(words, words, kind)
                 .large()
                 .on_click(cx.listener(move |this, _, window, cx| this.choose(index, window, cx)));
             let ring = vec![BoxShadow::new(px(0.0), px(0.0), tones.asks.light.opacity(0.6)).spread_radius(px(2.0))];
-            div().rounded_full().when(index == self.chosen && index > 0, |it| it.shadow(ring)).child(button)
+            let is_other = index == self.chosen && index != self.usual;
+            div().rounded_full().when(is_other, |it| it.shadow(ring)).child(button)
         });
         card(px(480.0))
             .key_context(ISLAND)
