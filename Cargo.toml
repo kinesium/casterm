@@ -1,6 +1,6 @@
 [workspace]
 resolver = "2"
-members = ["crates/proto", "crates/term", "crates/git", "crates/paper", "crates/lang", "crates/data", "crates/server", "crates/app"]
+members = ["crates/proto", "crates/term", "crates/git", "crates/paper", "crates/lang", "crates/data", "crates/http", "crates/server", "crates/app"]
 
 [workspace.package]
 version = "0.1.0"
@@ -17,6 +17,7 @@ casterm-lang = { path = "crates/lang" }
 casterm-paper = { path = "crates/paper" }
 casterm-git = { path = "crates/git" }
 casterm-data = { path = "crates/data" }
+casterm-http = { path = "crates/http" }
 casterm-server = { path = "crates/server" }
 
 anyhow = "1"
@@ -25,6 +26,7 @@ base64 = "0.22"
 block2 = "0.6.2"
 clap = { version = "4", features = ["derive", "env"] }
 encoding_rs = "0.8"
+fastrand = "2"
 flate2 = "1"
 flume = "0.12"
 futures = "0.3"
@@ -32,6 +34,7 @@ gpui-kit = { version = "1.1", default-features = false, features = ["gpui-fast",
 gpui-webview = { version = "1.1", default-features = false, features = ["gpui-fast"] }
 grep = "0.3"
 ignore = "0.4"
+jiff = "1"
 libc = "0.2"
 lz4_flex = "0.12"
 # Snapshots and agent status are not in a release yet, so this is a commit of main.
@@ -62,7 +65,7 @@ similar = "2"
 roxmltree = "0.21"
 tempfile = "3"
 thiserror = "2"
-tokio = { version = "1", features = ["rt-multi-thread", "macros", "net", "io-util", "process", "sync", "time"] }
+tokio = { version = "1", features = ["rt-multi-thread", "macros", "net", "io-util", "process", "sync", "time", "fs"] }
 tokio-postgres = "0.7"
 toml = "1"
 # The editor colors text with these already, so what is found with them costs nothing more to ship.
@@ -74,6 +77,7 @@ tree-sitter-rust = "0.24"
 tree-sitter-typescript = "0.23"
 toml_edit = "0.25"
 url = "2"
+uuid = { version = "1", features = ["v4"] }
 wry = { version = "0.57.3", features = ["devtools"] }
 
 [workspace.lints.clippy]

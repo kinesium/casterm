@@ -1076,6 +1076,7 @@ dependencies = [
  "block2 0.6.2",
  "casterm-data",
  "casterm-git",
+ "casterm-http",
  "casterm-lang",
  "casterm-paper",
  "casterm-proto",
@@ -1143,6 +1144,27 @@ dependencies = [
 ]
 
 [[package]]
+name = "casterm-http"
+version = "0.1.0"
+dependencies = [
+ "anyhow",
+ "base64 0.22.1",
+ "casterm-proto",
+ "encoding_rs",
+ "fastrand",
+ "ignore",
+ "jiff 1.1.1",
+ "percent-encoding",
+ "regex",
+ "serde",
+ "serde_json",
+ "tempfile",
+ "tokio",
+ "url",
+ "uuid",
+]
+
+[[package]]
 name = "casterm-lang"
 version = "0.1.0"
 dependencies = [
@@ -1206,6 +1228,7 @@ dependencies = [
  "base64 0.22.1",
  "casterm-data",
  "casterm-git",
+ "casterm-http",
  "casterm-lang",
  "casterm-paper",
  "casterm-proto",

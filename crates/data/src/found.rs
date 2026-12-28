@@ -1,10 +1,10 @@
 //! The databases a project names in its own files, with what lets one in.
 
-use std::collections::BTreeMap;
 use std::io::Read;
 use std::path::{Path, PathBuf};
 use std::sync::LazyLock;
 
+use casterm_proto::environment::{Variables, expand, variables_of};
 use casterm_proto::paths;
 use regex::Regex;
 use serde_json::Value;
@@ -19,8 +19,6 @@ pub struct Found {
     /// The files that name it, such as `.env (DATABASE_URL)`.
     pub from: Vec<String>,
 }
-
-type Variables = BTreeMap<String, String>;
 
 /// How deep below the root is looked, and what is not looked into.
 const DEPTH: usize = 4;
@@ -148,7 +146,7 @@ impl Looking<'_> {
         let rank = |path: &PathBuf| VARIABLES.iter().position(|name| *name == name_of(path)).unwrap_or(VARIABLES.len());
         files.sort_by_key(|path| (rank(path), path.clone()));
         for file in files {
-            for (name, value) in read_variables(&file) {
+            for (name, value) in variables_of(&file) {
                 // Prisma takes a path from the folder of its schema.
                 let places = [folder.to_owned(), folder.join("prisma")];
                 let address = places.iter().find_map(|place| address_of(&name, &value, place));
@@ -212,7 +210,7 @@ impl Looking<'_> {
         let mut files: Vec<PathBuf> = entries(folder).filter(|path| is_compose(path)).collect();
         // The one without a word between is the one that `docker compose` takes.
         files.sort_by_key(|path| (name_of(path).matches('.').count(), path.clone()));
-        let own = read_variables(&folder.join(".env"));
+        let own = variables_of(&folder.join(".env"));
         let mut found = Vec::new();
         for file in files {
             let text = std::fs::read_to_string(&file).unwrap_or_default();
@@ -293,7 +291,7 @@ fn address_of(name: &str, value: &str, folder: &Path) -> Option<Address> {
 
 /// The parts of an address in the object of a tool's settings, as far as they are written there.
 fn credentials(text: &str, folder: &Path) -> Option<Address> {
-    let variables: Variables = VARIABLES.iter().rev().flat_map(|name| read_variables(&folder.join(name))).collect();
+    let variables: Variables = VARIABLES.iter().rev().flat_map(|name| variables_of(&folder.join(name))).collect();
     let value = |name: &str| {
         let written =
             Regex::new(&format!(r#"\b{name}\s*:\s*(?:["'`]([^"'`]*)["'`]|process\.env\.(\w+)|(\d+))"#)).ok()?;
@@ -323,7 +321,7 @@ fn given(service: &Value, folder: &Path, own: &Variables) -> Variables {
     };
     for file in files {
         if let Some(file) = file.as_str().or_else(|| file["path"].as_str()) {
-            given.extend(read_variables(&folder.join(expand(file, own))));
+            given.extend(variables_of(&folder.join(expand(file, own))));
         }
     }
     let mut give = |name: &str, value: &Value| {
@@ -368,78 +366,6 @@ fn ports(ports: &Value, own: &Variables) -> Vec<(u16, u16)> {
         _ => None,
     };
     ports.as_array().into_iter().flatten().filter_map(one).collect()
-}
-
-fn read_variables(file: &Path) -> Variables {
-    let text = std::fs::read_to_string(file).unwrap_or_default();
-    let mut variables = Variables::new();
-    for line in text.lines() {
-        let line = line.trim().trim_start_matches("export ");
-        let Some((name, value)) = line.split_once('=').filter(|_| !line.starts_with('#')) else { continue };
-        let value = value.trim();
-        let value = match value.chars().next() {
-            Some(quote @ ('"' | '\'' | '`')) => {
-                let inside = &value[1..];
-                let inside = &inside[..inside.find(quote).unwrap_or(inside.len())];
-                if quote == '\'' { inside.to_owned() } else { expand(inside, &variables) }
-            }
-            // A comment comes after a space, or it is a part of a password.
-            _ => expand(value.split(" #").next().unwrap_or_default().trim(), &variables),
-        };
-        variables.insert(name.trim().to_owned(), value);
-    }
-    variables
-}
-
-/// A text with the variables it names, as `$NAME`, `${NAME}` or `${NAME:-otherwise}`.
-fn expand(text: &str, variables: &Variables) -> String {
-    let mut expanded = String::new();
-    let mut rest = text;
-    while let Some(at) = rest.find('$') {
-        expanded.push_str(&rest[..at]);
-        rest = &rest[at + 1..];
-        if let Some(after) = rest.strip_prefix('$') {
-            expanded.push('$');
-            rest = after;
-        } else if let Some(end) = rest.strip_prefix('{').and_then(closing) {
-            let inside = &rest[1..=end];
-            let name = inside.find(|c: char| !c.is_alphanumeric() && c != '_').unwrap_or(inside.len());
-            let (name, otherwise) = inside.split_at(name);
-            let value = variables.get(name).filter(|value| !(value.is_empty() && otherwise.starts_with(':')));
-            let otherwise = otherwise.trim_start_matches(':').strip_prefix('-');
-            expanded.push_str(&value.cloned().or_else(|| Some(expand(otherwise?, variables))).unwrap_or_default());
-            rest = &rest[end + 2..];
-        } else {
-            let end = rest.find(|c: char| !c.is_alphanumeric() && c != '_').unwrap_or(rest.len());
-            let name = &rest[..end];
-            match variables.get(name) {
-                Some(value) => expanded.push_str(value),
-                // Whoever has a dollar in a password rarely thinks of variables.
-                None => {
-                    expanded.push('$');
-                    expanded.push_str(name);
-                }
-            }
-            rest = &rest[end..];
-        }
-    }
-    expanded.push_str(rest);
-    expanded
-}
-
-/// Where the brace closes that was opened right before a text.
-fn closing(text: &str) -> Option<usize> {
-    let mut depth = 1;
-    text.char_indices()
-        .find(|(_, c)| {
-            depth += match c {
-                '{' => 1,
-                '}' => -1,
-                _ => 0,
-            };
-            depth == 0
-        })
-        .map(|(at, _)| at)
 }
 
 #[cfg(test)]
@@ -539,13 +465,5 @@ services:
             ("net", "postgres://n@localhost:5445/net"),
         ];
         assert_eq!(found, expected.map(|(name, address)| (name.to_owned(), address.to_owned())));
-    }
-
-    #[test]
-    fn variables_are_expanded_as_compose_does() {
-        let variables = Variables::from([("A".into(), "1".into()), ("EMPTY".into(), String::new())]);
-        let expand = |text: &str| super::expand(text, &variables);
-        assert_eq!(expand("$A-${A}-${B:-x${A}}-${B-y}-${EMPTY:-z}-${EMPTY-z}-$$A-${B:?no}"), "1-1-x1-y-z--$A-");
-        assert_eq!((expand("pa$$word$"), expand("a$b")), ("pa$word$".into(), "a$b".into()));
     }
 }

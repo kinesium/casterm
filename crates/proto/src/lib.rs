@@ -11,6 +11,7 @@ pub mod database;
 pub mod debugger;
 pub mod environment;
 pub mod event;
+pub mod http;
 pub mod layout;
 pub mod location;
 pub mod paths;
