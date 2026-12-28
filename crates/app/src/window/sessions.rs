@@ -140,10 +140,11 @@ impl Workspace {
         let tools = TOOLS.iter().filter(|tool| tool.kind.is_some_and(|kind| kind != Kind::Terminal)).map(|tool| {
             let keys = cast.as_ref().map(|cast| format!(" ({cast} {})", tool.letter.to_uppercase()));
             let tip = format!("{}{}", tool.name, keys.unwrap_or_default());
-            icon_button(tool.name, tool.icon, tip)
-                .size(px(28.0))
-                .on_click(move |_, window, cx| window.dispatch_action((tool.command)(), cx))
+            let button = icon_button(tool.name, tool.icon, tip).size(px(28.0));
+            let button = button.on_click(move |_, window, cx| window.dispatch_action((tool.command)(), cx));
+            h_flex().justify_center().child(button)
         });
+        let tools: Vec<_> = tools.collect();
         v_flex()
             .size_full()
             .text_color(tones.cool.soft)
@@ -160,11 +161,12 @@ impl Workspace {
                     .child(div().relative().w_full().h(px(at)).children(sheets).children(rows)),
             )
             .child(
-                h_flex()
+                // Two rows, one below the other.
+                div()
                     .flex_none()
-                    .flex_wrap()
-                    .justify_between()
-                    .px(px(12.0))
+                    .grid()
+                    .grid_cols(tools.len().div_ceil(2) as u16)
+                    .px(px(8.0))
                     .pt(px(7.0))
                     .pb(px(12.0))
                     .children(tools),
