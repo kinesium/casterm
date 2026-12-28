@@ -190,6 +190,9 @@ impl Core {
             Request::Database { on, cwd, pane, action } => return self.database(on, cwd, pane, action, answer),
             Request::Data { root, on, action } => later(self.data(root, on, action)),
 
+            Request::Http { cwd, pane, action } => return self.http(cwd, pane, action, answer),
+            Request::Exchange { root, action } => later(self.exchange(root, action)),
+
             Request::Board { paper } => now(self.board(paper)),
             Request::AddCard { text, column, paper } => {
                 now(self.change_board(paper, |board| board.add(&text, column.as_deref())))

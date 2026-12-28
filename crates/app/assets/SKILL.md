@@ -1,6 +1,6 @@
 ---
 name: casterm
-description: The tools of Casterm, the user's terminal app, which the user sees you use - try and check web pages in the browser pane, run the project's tests, run a program or a failing test under the debugger, look into the project's databases, start servers, type into other terminals, ask language servers, show files and reviews, draw on the shared canvas, keep the board and notes. Use when CASTERM_PANE is set and any of these would help.
+description: The tools of Casterm, the user's terminal app, which the user sees you use - try and check web pages in the browser pane, run the project's tests, run a program or a failing test under the debugger, look into the project's databases, send its HTTP requests, start servers, type into other terminals, ask language servers, show files and reviews, draw on the shared canvas, keep the board and notes. Use when CASTERM_PANE is set and any of these would help.
 ---
 
 # Casterm
@@ -53,6 +53,16 @@ Casterm knows how to reach the databases the project's files name, so you need n
 - `casterm database list` names them, `casterm database tables` gives the tables with their columns, and `casterm database tables order` only those with that in their names.
 - `casterm database query "select * from orders limit 20"` answers with the rows. Where there are several databases, `--on shop` says which.
 - It takes one statement at a time. One that changes something waits until the user has agreed to it, so say beforehand what it is for.
+
+## Send HTTP requests
+
+The requests a project saved in `.http` files go out with their variables, secrets and cookies, and the user sees the answers.
+
+- `casterm http list` names them with what became of each last, and the environments there are; `casterm http list orders` only those with that in them.
+- `casterm http send login` sends one by its name, `casterm http send api/shop.http:12` the one at a line, and `--env staging` takes its variables from another environment.
+- `casterm http send 'POST {{host}}/orders'` sends one of your own, written as such a file has it: headers in the lines after the first, and a body after an empty line. It takes the project's variables too, so you never need a secret's value.
+- One that may change something elsewhere than on this computer waits until the user has agreed to it, so say beforehand what it is for.
+- To save one for the user, write it to an `.http` file: requests are separated by `###`, which a name may follow, and `# @name login` lets others use `{{login.response.body.$.token}}`.
 
 ## Ask about code
 

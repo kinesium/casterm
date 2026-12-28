@@ -4,6 +4,7 @@ mod actions;
 mod breakpoints;
 mod edits;
 mod file;
+mod http;
 mod intelligence;
 mod marks;
 mod menu;
@@ -24,9 +25,11 @@ use gpui_kit::prelude::FluentBuilder;
 use gpui_kit::*;
 use lsp_types::TextEdit;
 
+pub use self::edits::save_all;
 use self::file::{Content, OpenFile, TextFile, Trouble};
 pub use self::file::{editor_for, highlight_of, read, wraps};
 use super::code::Picture;
+use super::requests::choose_environment;
 use super::terminal::letters_at;
 use crate::ui::{Pill, icon_button, nothing, pill};
 use crate::window::closing::close_pane;
@@ -120,10 +123,16 @@ impl EditorPane {
             _subscriptions: subscriptions,
         };
         for path in editor.files.iter().map(|file| file.path.clone()).collect::<Vec<_>>() {
-            editor.look_for_tests(&path, cx);
+            editor.look_into(&path, cx);
         }
         editor.show(path, window, cx);
         editor
+    }
+
+    /// Finds what can be started in a text.
+    fn look_into(&mut self, path: &Path, cx: &mut Context<Self>) {
+        self.look_for_tests(path, cx);
+        self.look_for_values(path, cx);
     }
 
     /// Gives up what is open here. The files stay open for the daemon, as the next editor has them at once.
@@ -141,6 +150,8 @@ impl EditorPane {
             self.look_for_tests(path, cx);
             after
         });
+        // The files its variables are in may be other ones by now.
+        self.look_for_values(path, cx);
         self.tell_shown(cx);
         let line = Hub::of(cx).update(cx, |hub, _| hub.reveal.take_if(|(wanted, _)| wanted == path));
         if let Some((_, line)) = line {
@@ -206,6 +217,7 @@ impl EditorPane {
                 for text in self.files.iter_mut().filter_map(OpenFile::text_mut) {
                     text.intelligence.tell(&text.rope(cx), false, cx);
                     text.show_tests(cx);
+                    text.show_requests(cx);
                 }
                 self.location = None;
                 self.tell_location(cx);
@@ -214,6 +226,18 @@ impl EditorPane {
                 for text in self.files.iter_mut().filter_map(OpenFile::text_mut) {
                     text.show_debugger(state, cx);
                 }
+            }
+            HubEvent::Daemon(Event::Exchanges(exchanges)) => {
+                let mut others = Vec::new();
+                for file in &mut self.files {
+                    let Some(text) = file.text_mut().filter(|text| text.root == exchanges.root) else { continue };
+                    text.show_requests(cx);
+                    if !text.knows_values(exchanges) {
+                        others.push(text.intelligence.path.clone());
+                    }
+                }
+                others.iter().for_each(|path| self.look_for_values(path, cx));
+                cx.notify();
             }
             HubEvent::Daemon(Event::Tests(tests)) => {
                 let texts = self.files.iter_mut().filter_map(OpenFile::text_mut);
@@ -431,6 +455,13 @@ impl EditorPane {
         match event.button {
             MouseButton::Left => {
                 cx.stop_propagation();
+                if text.requests.is_some() {
+                    // There is nothing in it to stop at.
+                    if let Some(key) = text.request_at_sign(line) {
+                        self.send_named(&key, window, cx);
+                    }
+                    return;
+                }
                 match text.test_at_sign(line, cx).filter(|_| is_on_sign).map(|test| test.names.clone()) {
                     Some(names) => self.run_tests(names, false, window, cx),
                     None => text.toggle_breakpoint(line, cx),
@@ -519,6 +550,7 @@ impl EditorPane {
             .px(px(7.0))
             .gap_2()
             .child(files)
+            .children(self.render_environment(cx))
             .children(self.render_servers(cx))
             .children(count(IconName::CircleX, errors, cx.theme().danger))
             .children(count(IconName::TriangleAlert, warnings, cx.theme().warning))
@@ -526,6 +558,14 @@ impl EditorPane {
                 icon_button("preview", if preview { IconName::Pencil } else { IconName::BookOpen }, "Document or text")
                     .on_click(cx.listener(|this, _, window, cx| this.toggle_preview(window, cx)))
             }))
+    }
+
+    /// The environment that the requests of the shown file get their variables from, to be chosen.
+    fn render_environment(&self, cx: &mut Context<Self>) -> Option<impl IntoElement + use<>> {
+        let text = self.text().filter(|text| text.requests.is_some())?;
+        let folder = text.intelligence.path.parent().unwrap_or(&text.root).to_owned();
+        let (names, exchanges) = (text.environments(), text.exchanges(cx));
+        Some(choose_environment("environment", folder, &names, &exchanges, self.pane))
     }
 
     /// What the language servers of the shown file do that are not ready, and how to get one that is missing.
@@ -677,6 +717,9 @@ impl Render for EditorPane {
             .on_action(cx.listener(Self::breakpoint_log))
             .on_action(cx.listener(Self::run_test))
             .on_action(cx.listener(Self::debug_test))
+            .on_action(cx.listener(Self::send_request))
+            .on_action(cx.listener(Self::send_requests))
+            .on_action(cx.listener(Self::copy_as_curl))
             // Closes the file, and the pane with the last one.
             .on_action(cx.listener(|this, _: &ClosePane, window, cx| {
                 if let Some(path) = this.files.get(this.active).map(|file| file.path.clone()) {

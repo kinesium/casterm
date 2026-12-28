@@ -132,7 +132,7 @@ pub fn in_this_folder(mut request: Request) -> Result<Request> {
         | Request::Rename { symbol, .. } => whole(&mut symbol.path),
         Request::Diagnostics { paths, .. } => paths.iter_mut().for_each(whole),
         Request::Propose { path, text, .. } => [path, text].into_iter().for_each(whole),
-        Request::Database { cwd, pane, .. } | Request::Test { cwd, pane, .. } => {
+        Request::Database { cwd, pane, .. } | Request::Http { cwd, pane, .. } | Request::Test { cwd, pane, .. } => {
             whole(cwd.get_or_insert_default());
             *pane = own_pane();
         }

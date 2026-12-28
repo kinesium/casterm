@@ -21,6 +21,7 @@ use crate::agents::Agents;
 use crate::config::Config;
 use crate::databases::Queries;
 use crate::disk::Disk;
+use crate::http::Requests;
 use crate::locations::Locations;
 use crate::pty::FromProgram;
 use crate::remote::Listening;
@@ -90,6 +91,7 @@ pub(crate) struct Core {
     pub debugger: Debugger,
     pub queries: Queries,
     pub testing: Testing,
+    pub requests: Requests,
     /// Where other devices reach this daemon, while the state says that they may.
     pub remote: Option<Listening>,
     pub locations: Locations,
@@ -136,6 +138,7 @@ impl Core {
             debugger,
             queries: Queries::default(),
             testing: Testing::default(),
+            requests: Requests::default(),
             remote: None,
             locations: Locations::default(),
             proposals: HashMap::new(),
@@ -173,6 +176,9 @@ impl Core {
                     let _ = subscriber.events.send(Event::Asked(self.queries.asked.clone()));
                     for state in self.testing.states() {
                         let _ = subscriber.events.send(Event::Tests(state.clone()));
+                    }
+                    for exchanges in self.exchanges() {
+                        let _ = subscriber.events.send(Event::Exchanges(exchanges.clone()));
                     }
                 }
                 self.subscribers.push(subscriber);
@@ -243,7 +249,8 @@ impl Core {
         self.tell_at.get_or_insert_with(|| Instant::now() + TELL_AFTER);
     }
 
-    fn tell_state(&mut self) {
+    /// Tells the windows of the state at once, before something else that is about what is new in it.
+    pub fn tell_state(&mut self) {
         self.tell_at = None;
         if self.told != self.state {
             self.end_unseen();

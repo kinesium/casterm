@@ -14,6 +14,7 @@ use lsp_types::{Diagnostic, DiagnosticSeverity, Position, Range};
 
 use super::EditorPane;
 use super::file::TextFile;
+use super::marks::Start;
 use crate::panes::testing::Sign;
 use crate::window::commands::*;
 use crate::window::hub::{request, state, tell, tests_of};
@@ -46,7 +47,7 @@ impl EditorPane {
     }
 
     /// Where the project of a file starts, as the daemon tells projects apart: at its checkout, or else at its session.
-    fn root_of(&self, path: &Path, cx: &App) -> PathBuf {
+    pub fn root_of(&self, path: &Path, cx: &App) -> PathBuf {
         let of_session = || {
             let state = state(cx);
             let root = state.session(state.place(self.pane)?.0)?.root.clone();
@@ -67,6 +68,9 @@ impl EditorPane {
     /// Runs the test or the group the cursor is in, or all of the file outside of them.
     fn run_at_cursor(&mut self, debug: bool, window: &mut Window, cx: &mut Context<Self>) {
         let Some(text) = self.text() else { return };
+        if text.requests.is_some() {
+            return self.send_request(&SendRequest, window, cx);
+        }
         if text.tests.is_empty() {
             return tell(Note::new("There is no test in this file"), cx);
         }
@@ -91,15 +95,18 @@ impl TextFile {
 
     /// Shows what became of the tests in the text, and what went wrong.
     pub fn show_tests(&mut self, cx: &mut App) {
+        if self.requests.is_some() {
+            return;
+        }
         let known = if self.tests.is_empty() { None } else { tests_of(&self.root, cx) };
         let known = known.unwrap_or_default();
         let path = &self.intelligence.path;
         let own: Vec<&Tested> = known.results.iter().filter(|result| result.path == *path).collect();
         let signs = self.tests.iter().map(|test| {
             let sign = Sign::of(path, &test.names, &known, own.iter().copied());
-            (test.line.saturating_sub(1) as usize, sign)
+            (test.line.saturating_sub(1) as usize, Start::Test(sign))
         });
-        self.marks.tests = signs.collect();
+        self.marks.starts = signs.collect();
         self.show_marks(cx);
 
         // They are at the lines of the text that ran.

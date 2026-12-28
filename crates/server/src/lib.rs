@@ -2,6 +2,7 @@
 //! windows, the command line, agents and remote devices alike.
 
 mod agents;
+mod asks;
 mod code;
 mod config;
 mod conversation;
@@ -10,6 +11,7 @@ mod databases;
 mod debugging;
 mod disk;
 mod growing;
+mod http;
 mod locations;
 mod network;
 mod overview;

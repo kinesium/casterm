@@ -154,6 +154,8 @@ pub enum PaneContent {
         #[serde(default, skip_serializing_if = "Option::is_none")]
         number: Option<u64>,
     },
+    /// The HTTP requests of the project.
+    Requests,
     /// What changed since a commit, for the user to look through and revert.
     Review {
         base: String,
@@ -185,6 +187,7 @@ impl PaneContent {
             Self::Tests => Kind::Tests,
             Self::Database { .. } => Kind::Database,
             Self::PullRequests { .. } => Kind::PullRequests,
+            Self::Requests => Kind::Requests,
             Self::Review { .. } => Kind::Review,
             Self::Proposal { .. } => Kind::Proposal,
         }

@@ -256,6 +256,19 @@ impl Core {
         (beside, if wide { Side::Right } else { Side::Down })
     }
 
+    /// The tool of a kind in the session of a pane, or else the user's, or only in the pane's tab, for what is to be seen
+    /// at once. It opens beside the pane when there is none, and the user stays where they are.
+    pub(crate) fn show_tool(&mut self, near: Option<PaneId>, in_tab: bool, open: Open) -> Option<PaneId> {
+        let near = near.filter(|near| self.state.panes.contains_key(near)).or_else(|| self.state.focused())?;
+        let (session, tab) = self.state.place(near)?;
+        let panes = if in_tab { self.state.tab(tab)?.layout.panes() } else { self.state.session(session)?.panes() };
+        let shown = panes.into_iter().find(|pane| Some(self.state.panes[pane].content.kind()) == open.kind);
+        shown.or_else(|| {
+            let (beside, side) = self.room_beside(near);
+            self.split(Some(beside), side, false, Open { background: true, ..open }).ok()
+        })
+    }
+
     /// The pane of a session that shows a file or an address already.
     fn pane_with(&self, content: &PaneContent, beside: Option<PaneId>) -> Option<PaneId> {
         let session = self.state.session(self.session_for(None, beside)?)?;

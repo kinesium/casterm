@@ -1,9 +1,12 @@
 //! A window's root: it shows the window's tab and turns commands into requests.
 
 use std::collections::HashMap;
+use std::path::Path;
 use std::time::{Duration, Instant};
 
+use casterm_http::answers;
 use casterm_proto::debugger::Program;
+use casterm_proto::http::{self, Exchange};
 use casterm_proto::request::{Browse, Debugging, Kind, NewAgent as StartAgent, NewReview, Open};
 use casterm_proto::testing::{Outcome, TestState};
 use casterm_proto::{Ask, Event, Pane, PaneId, Request, Session, SessionId, Side, State, Tab, TabId, paths};
@@ -198,6 +201,7 @@ impl Workspace {
             HubEvent::Daemon(Event::Folder { path }) => self.show_folder(path.clone(), cx),
             HubEvent::Debugging { program, starts } => self.debugging(program, *starts, cx),
             HubEvent::Tested(tests) => self.tested(tests, window, cx),
+            HubEvent::Exchanged(root, exchange) => self.exchanged(root, exchange, cx),
             HubEvent::Checked { pane, words, is_bad } => self.checked(*pane, words, *is_bad, window, cx),
             HubEvent::Choose { title, places } => {
                 self.find(Mode::Places { title, places: places.clone() }, window, cx);
@@ -323,6 +327,22 @@ impl Workspace {
             }),
             cx,
         );
+    }
+
+    /// Tells what came back for a request of the user's, unless they see it.
+    fn exchanged(&self, root: &Path, exchange: &Exchange, cx: &mut Context<Self>) {
+        let state = state(cx);
+        let here = self.here(&state, cx);
+        let is_here = here.is_some_and(|(it, _)| it.root.starts_with(root) || root.starts_with(&it.root));
+        let shown = here.map(|(_, tab)| tab.layout.panes()).unwrap_or_default();
+        let is_seen = shown.iter().any(|pane| state.panes[pane].content.kind() == Kind::Requests);
+        if !is_here || is_seen || exchange.outcome == http::Outcome::Stopped {
+            return;
+        }
+        let words = format!("{} {}: {}", exchange.method, exchange.url, answers::words(&exchange.outcome));
+        let is_fine = matches!(exchange.outcome, http::Outcome::Answered { status: ..400, .. });
+        let note = if is_fine { Note::done(words) } else { Note::failure(words) };
+        self.say(note.offering("Show", |window, cx| window.dispatch_action(OpenRequests.boxed_clone(), cx)), cx);
     }
 
     /// Tells how the checks went that ran as the user last looked, unless they still do.
@@ -695,6 +715,7 @@ impl Workspace {
             OpenTests => |this, _window, cx| this.open_tool(Kind::Tests, cx);
             OpenPullRequests => |this, _window, cx| this.open_tool(Kind::PullRequests, cx);
             OpenDatabases => |this, _window, cx| this.open_tool(Kind::Database, cx);
+            OpenRequests => |this, _window, cx| this.open_tool(Kind::Requests, cx);
             DebugContinue => |this, _window, cx| this.debug(Debugging::Continue, cx);
             DebugOver => |this, _window, cx| this.debug(Debugging::Over, cx);
             DebugInto => |this, _window, cx| this.debug(Debugging::Into, cx);

@@ -634,7 +634,8 @@ mod tests {
     use casterm_proto::database::{Cell, Column, Database, Engine, RowColumn, Rows, Source, Table};
     use casterm_proto::debugger::{Breakpoint, DebuggerState};
     use casterm_proto::event::Envelope;
-    use casterm_proto::request::{Data, Debugging};
+    use casterm_proto::http::Which;
+    use casterm_proto::request::{Data, Debugging, Exchanging};
     use casterm_proto::{
         Agent, AgentState, Ask, Event, Pane, PaneContent, PaneId, Reply, Request, Session, Side, State, TabId, paths,
     };
@@ -831,6 +832,7 @@ mod tests {
                 }
                 Request::Data { action, .. } => return database(&action),
                 Request::Test { .. } => self.tried.push(request),
+                Request::Exchange { action: Exchanging::Send { .. }, .. } => self.tried.push(request),
                 Request::Debug { action: Debugging::Break { path, line, condition, log }, .. } => {
                     self.breakpoints.retain(|it| it.line != line);
                     let words = String::new();
@@ -1648,6 +1650,36 @@ mod tests {
         // Tests are looked for once nobody types.
         desk.pass(Duration::from_secs(1));
         (desk, file)
+    }
+
+    #[test]
+    fn the_request_at_the_cursor_is_sent_once_the_user_said_what_it_asks_for() {
+        let folder = tempfile::tempdir().unwrap();
+        let text = "### One\nGET http://a.io\n### Two\n# @prompt code\nGET http://a.io/{{code}}\n";
+        let (mut desk, file) = at_text(&folder, "a.http", text);
+        let sent = |desk: &mut Desk| match desk.tried.pop() {
+            Some(Request::Exchange {
+                action: Exchanging::Send { which: Which::One { path, key }, given, beside },
+                ..
+            }) => {
+                assert_eq!((path, beside), (file.clone(), Some(120)));
+                Some((key, given.into_iter().collect::<Vec<_>>()))
+            }
+            None => None,
+            other => panic!("no request was sent, but {other:?}"),
+        };
+        desk.press("down cmd-enter");
+        assert_eq!(sent(&mut desk), Some(("One".into(), Vec::new())));
+        desk.press("down down cmd-enter");
+        assert_eq!(sent(&mut desk), None, "it asks for a code first");
+        desk.press("4 2 enter");
+        assert_eq!(sent(&mut desk), Some(("Two".into(), vec![("code".into(), "42".into())])));
+        desk.press("shift-down cmd-enter");
+        assert_eq!(sent(&mut desk), None, "what is selected is for the agent");
+        // What was typed last is in the file by the time it goes out.
+        desk.press("cmd-up down end / b cmd-enter");
+        assert!(sent(&mut desk).is_some());
+        assert!(std::fs::read_to_string(&file).unwrap().starts_with("### One\nGET http://a.io/b\n"));
     }
 
     #[test]

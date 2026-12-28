@@ -13,6 +13,7 @@ mod notes;
 mod patch;
 mod proposal;
 pub mod pulls;
+pub mod requests;
 mod review;
 pub mod terminal;
 pub mod testing;
@@ -40,7 +41,7 @@ pub struct Tool {
     pub command: fn() -> Box<dyn Action>,
 }
 
-pub const TOOLS: [Tool; 12] = [
+pub const TOOLS: [Tool; 13] = [
     Tool {
         kind: Some(Kind::Terminal),
         name: "Terminal",
@@ -113,6 +114,13 @@ pub const TOOLS: [Tool; 12] = [
         letter: 's',
         command: || Box::new(OpenDatabases),
     },
+    Tool {
+        kind: Some(Kind::Requests),
+        name: "Requests",
+        icon: IconName::Send,
+        letter: 'h',
+        command: || Box::new(OpenRequests),
+    },
 ];
 
 pub fn icon(content: &PaneContent) -> IconName {
@@ -132,7 +140,7 @@ fn tool_of(kind: Kind) -> Option<&'static Tool> {
 /// What a pane without an agent is called: a tool by its name, and anything else by what it shows.
 pub fn name(pane: &Pane) -> SharedString {
     match pane.content.kind() {
-        kind @ (Kind::Git | Kind::Board | Kind::Notes | Kind::Debug | Kind::Tests) => {
+        kind @ (Kind::Git | Kind::Board | Kind::Notes | Kind::Debug | Kind::Tests | Kind::Requests) => {
             tool_of(kind).map(|tool| tool.name.into())
         }
         _ => None,
@@ -217,6 +225,9 @@ impl PaneView {
             PaneContent::Debug => Self::of(cx.new(|cx| debugger::DebuggerPane::new(id, window, cx)), content, cx),
             PaneContent::Tests => {
                 Self::of(cx.new(|cx| testing::TestsPane::new(id, project(), window, cx)), content, cx)
+            }
+            PaneContent::Requests => {
+                Self::of(cx.new(|cx| requests::RequestsPane::new(id, project(), window, cx)), content, cx)
             }
             PaneContent::PullRequests { .. } => {
                 let light = InLight::default();

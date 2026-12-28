@@ -18,6 +18,7 @@ use gpui_kit::component::input::{
 use gpui_kit::*;
 
 use super::EditorPane;
+use super::http::Requests;
 use super::intelligence::Intelligence;
 use super::marks::{Change, DebugMarks, Marks, changes};
 use super::places;
@@ -58,6 +59,8 @@ pub struct TextFile {
     /// What the language servers found, and what went wrong with tests at their lines.
     found: Vec<lsp_types::Diagnostic>,
     pub failures: Vec<lsp_types::Diagnostic>,
+    /// The requests in it, if it is a file of those.
+    pub requests: Option<Requests>,
     /// The tests in the text as it was a moment ago, and where their project starts.
     pub tests: Rc<Vec<Test>>,
     pub root: PathBuf,
@@ -119,7 +122,7 @@ impl OpenFile {
                 if matches!(event, InputEvent::Change) {
                     pane.with_text(&own, cx, |text, cx| text.changed(cx));
                     pane.save_soon(&own, window, cx);
-                    pane.look_for_tests(&own, cx);
+                    pane.look_into(&own, cx);
                 }
             });
             [typed, cx.observe(&text.editor, |pane, _, cx| pane.tell_location(cx))]
@@ -266,8 +269,9 @@ impl TextFile {
             intelligence.install(&mut editor);
             editor
         });
-        let (shown_marks, changes) = editor.update(cx, |editor, cx| {
+        let (requests, shown_marks, changes) = editor.update(cx, |editor, cx| {
             (
+                casterm_http::has_requests(path).then(|| Requests::new(editor, cx)),
                 editor.create_line_decorations_collection(Rc::new(Marks::default()), cx),
                 editor.create_gutter_decorations_collection(Vec::new(), cx),
             )
@@ -284,6 +288,7 @@ impl TextFile {
             problems: (0, 0),
             found: Vec::new(),
             failures: Vec::new(),
+            requests,
             tests: Rc::default(),
             root: PathBuf::new(),
             marks: Marks::default(),
@@ -295,6 +300,7 @@ impl TextFile {
         file.last = file.rope(cx);
         file.intelligence.tell(&file.last, false, cx);
         file.refresh_changes(cx);
+        file.read_requests(cx);
         file.show_debugger(&Hub::of(cx).read(cx).debugger.clone(), cx);
         file
     }
@@ -322,6 +328,7 @@ impl TextFile {
         self.dirty = text.len() != self.saved.len() || text != self.saved.as_str();
         self.intelligence.tell(&text, false, cx);
         self.forget_failures(cx);
+        self.read_requests(cx);
         let before = std::mem::replace(&mut self.last, text);
         if !self.marks.is_empty() {
             self.marks.moved(&before.to_string(), &self.last.to_string());
@@ -408,6 +415,12 @@ impl TextFile {
                 end.character = end.character.max(1);
             }
         }
+        self.found = problems;
+        self.show_all_problems(cx);
+    }
+
+    /// Takes what is wrong with a text that no language server knows.
+    pub fn take_problems(&mut self, problems: Vec<lsp_types::Diagnostic>, cx: &mut App) {
         self.found = problems;
         self.show_all_problems(cx);
     }

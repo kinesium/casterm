@@ -15,6 +15,7 @@ use serde_json::Value;
 
 use crate::agent::Report;
 use crate::debugger::Exceptions;
+use crate::http::Which;
 use crate::terminal::Colors;
 use crate::testing::Tests;
 use crate::{Location, PaneContent, PaneId, SessionId, Side, TabId};
@@ -70,6 +71,7 @@ pub enum Kind {
     Tests,
     Database,
     PullRequests,
+    Requests,
     // Requests of their own open these two.
     #[value(hide = true)]
     #[schemars(skip)]
@@ -89,13 +91,13 @@ impl Kind {
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize, JsonSchema, ValueEnum)]
 #[serde(rename_all = "kebab-case")]
 pub enum Until {
-    /// The pane's program ends.
+    /// Its program ends.
     Exit,
-    /// The pane's agent waits for the user, whether it is done, failed or asks something.
+    /// Its agent is done, failed or asks something.
     Agent,
-    /// The pane has written nothing for a second.
+    /// It has written nothing for a second.
     Quiet,
-    /// The pane's last lines have some text.
+    /// Its last lines have the text.
     Text,
 }
 
@@ -333,6 +335,55 @@ pub enum Data {
     Asked { id: u64 },
     /// The user's word on what an agent would change.
     Decide { id: u64, agrees: bool },
+}
+
+/// What is done with a project's HTTP requests.
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize, JsonSchema, Subcommand)]
+#[serde(tag = "action", rename_all = "kebab-case")]
+pub enum Requesting {
+    /// The requests of the project's `.http` files, with what became of each last, and the environments.
+    List {
+        /// Only those with this in them or in their file's name.
+        #[serde(default)]
+        like: Option<String>,
+    },
+    /// Sends one and gives its answer.
+    Send {
+        /// Its name, its place such as `api.http:12`, or a whole one as such a file has it, with `{{variables}}`.
+        request: String,
+        /// The environment its variables are from; the user's without one.
+        #[arg(long)]
+        #[serde(default)]
+        env: Option<String>,
+        /// Seconds to wait at most.
+        #[arg(long, default_value_t = default_wait())]
+        #[serde(default = "default_wait")]
+        timeout: u64,
+    },
+}
+
+/// What a window asks of a project's HTTP requests.
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize, JsonSchema)]
+#[serde(tag = "action", rename_all = "kebab-case")]
+pub enum Exchanging {
+    /// Has it told what was sent.
+    Look,
+    /// Sends some for the user, with what they were asked for, and shows what comes back beside a pane.
+    Send { which: Which, given: BTreeMap<String, String>, beside: Option<PaneId> },
+    /// The command that would send one, for a shell.
+    Curl { which: Which, given: BTreeMap<String, String> },
+    /// Ends one that is on its way.
+    Stop { id: u64 },
+    /// All there is to know of one, as [`crate::http::Details`].
+    Details { id: u64 },
+    /// Takes the variables from another environment, or from none.
+    Use { environment: Option<String> },
+    /// Lets agents send anything in an environment without asking, or no longer.
+    OpenToAgents { environment: String, is_open: bool },
+    /// The user's word on what an agent would send.
+    Decide { id: u64, agrees: bool },
+    /// Forgets every answer, with the cookies.
+    Forget,
 }
 
 /// How long a question about code may take.
@@ -889,6 +940,26 @@ pub enum Request {
     #[command(skip)]
     Data { root: PathBuf, on: Option<String>, action: Data },
 
+    /// Sends HTTP requests with the project's variables and secrets, which the user sees. One that may change something
+    /// elsewhere than on this computer waits for their word.
+    Http {
+        /// A folder of the project; yours without one.
+        #[arg(long, global = true)]
+        #[serde(default)]
+        cwd: Option<PathBuf>,
+        /// The agent's pane, beside which the user sees what it sends.
+        #[arg(skip)]
+        #[serde(default)]
+        #[schemars(skip)]
+        pane: Option<PaneId>,
+        #[command(subcommand)]
+        #[serde(flatten)]
+        action: Requesting,
+    },
+    /// Does something with a project's HTTP requests for a window.
+    #[command(skip)]
+    Exchange { root: PathBuf, action: Exchanging },
+
     /// A board's columns and cards.
     Board {
         #[command(flatten)]
@@ -1134,6 +1205,7 @@ impl Request {
         "stop-run",
         "debug",
         "database",
+        "http",
         "board",
         "add-card",
         "move-card",

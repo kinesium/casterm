@@ -32,6 +32,7 @@ toml = { files = ["toml"], comment = "#" }
 markdown = { files = ["md", "markdown"], comment = "<!-- -->" }
 bash = { files = ["sh", "bash", "zsh"], comment = "#" }
 sql = { files = ["sql"], comment = "--" }
+http = { files = ["http", "rest"], comment = "#", highlight = "text" }
 dockerfile = { files = ["Dockerfile", "dockerfile"], comment = "#" }
 terraform = { files = ["tf", "tfvars"], comment = "#" }
 vue = { files = ["vue"], comment = "<!-- -->", highlight = "html" }

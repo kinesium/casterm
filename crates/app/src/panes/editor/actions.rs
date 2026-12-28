@@ -21,6 +21,9 @@ use crate::window::island::Note;
 
 impl EditorPane {
     pub fn go_to_definition(&mut self, _: &GoToDefinition, window: &mut Window, cx: &mut Context<Self>) {
+        if let Some((path, line)) = self.place_of_name(cx) {
+            return self.go_to(&path, line, window, cx);
+        }
         self.go_to_one_of("textDocument/definition", window, cx, |this, places, window, cx| match places.len() {
             0 => {}
             // On the definition itself, what the user wants is where it is used.
@@ -74,6 +77,9 @@ impl EditorPane {
     }
 
     pub fn go_to_symbol(&mut self, _: &GoToSymbol, _: &mut Window, cx: &mut Context<Self>) {
+        if let Some(requests) = self.places_of_requests() {
+            return choose("Requests", requests, cx);
+        }
         let Some(text) = self.text() else { return };
         let path = text.intelligence.path.clone();
         let asked = text.intelligence.ask::<DocumentSymbolResponse>("textDocument/documentSymbol", json!({}), cx);
@@ -175,10 +181,13 @@ impl EditorPane {
     }
 
     /// Puts what is selected, or else what is wrong with the line, or else its place into the nearest agent's prompt, and
-    /// goes there.
-    pub fn send_to_agent(&mut self, _: &SendToAgent, _: &mut Window, cx: &mut Context<Self>) {
+    /// goes there. Of a file with requests, the one at the cursor is what is sent, unless something is selected.
+    pub fn send_to_agent(&mut self, _: &SendToAgent, window: &mut Window, cx: &mut Context<Self>) {
         let Some(text) = self.text() else { return };
         let (last, selected) = text.place(cx);
+        if text.requests.is_some() && selected.trim().is_empty() {
+            return self.send_request(&SendRequest, window, cx);
+        }
         let path = &text.intelligence.path;
         let root = casterm_git::checkout(path).unwrap_or_default();
         let path = path.strip_prefix(root).unwrap_or(path).display().to_string();

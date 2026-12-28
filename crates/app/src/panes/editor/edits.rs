@@ -27,6 +27,14 @@ pub fn register(editor: WeakEntity<EditorPane>, cx: &mut App) {
     editors.push(editor);
 }
 
+/// Has every editor save what the user has written so far, for whoever goes by the files.
+pub fn save_all(window: &mut Window, cx: &mut App) {
+    let editors = cx.default_global::<Editors>().clone();
+    for editor in editors.0.iter().filter_map(WeakEntity::upgrade) {
+        editor.update(cx, |editor, cx| drop(editor.save_all(window, cx)));
+    }
+}
+
 pub fn apply(edit: &WorkspaceEdit, window: &mut Window, cx: &mut App) -> Result<()> {
     let editors = cx.default_global::<Editors>().clone();
     for (path, edits) in by_file(edit) {

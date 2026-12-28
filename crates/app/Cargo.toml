@@ -20,6 +20,7 @@ anyhow.workspace = true
 base64.workspace = true
 casterm-data.workspace = true
 casterm-git.workspace = true
+casterm-http.workspace = true
 casterm-lang.workspace = true
 casterm-paper.workspace = true
 casterm-proto.workspace = true

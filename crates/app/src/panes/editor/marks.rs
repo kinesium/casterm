@@ -12,24 +12,41 @@ use gpui_kit::component::ActiveTheme;
 use gpui_kit::component::input::{LineDecoration, LineDecorationProvider};
 use gpui_kit::*;
 
-use crate::panes::testing::Sign;
+use crate::panes::{requests, testing};
 
 /// What has a sign beside its line, of which there is room for one.
 #[derive(Clone, Debug, Default)]
 pub struct Marks {
     pub debugger: DebugMarks,
-    /// The rows with the names of tests, and what became of those.
-    pub tests: Vec<(usize, Option<Sign>)>,
+    /// The rows with what can be started from them.
+    pub starts: Vec<(usize, Start)>,
+}
+
+/// A test or a request, with what became of it the last time.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Start {
+    Test(Option<testing::Sign>),
+    Request(Option<requests::Sign>),
+}
+
+impl Start {
+    fn sign(self, cx: &App) -> (IconName, Hsla) {
+        let sign = match self {
+            Self::Test(sign) => sign.map(|sign| (sign.icon(), sign.color(cx))),
+            Self::Request(sign) => sign.map(|sign| (sign.icon(), sign.color(cx))),
+        };
+        sign.unwrap_or_else(|| (IconName::Play, cx.theme().muted_foreground.opacity(0.75)))
+    }
 }
 
 impl Marks {
     /// Moves them along with their lines at once, before whoever knows says where they are now.
     pub fn moved(&mut self, before: &str, now: &str) {
-        let Self { debugger: DebugMarks { breakpoints, stopped }, tests } = self;
+        let Self { debugger: DebugMarks { breakpoints, stopped }, starts } = self;
         let rows: Vec<&mut usize> = breakpoints
             .iter_mut()
             .map(|(row, ..)| row)
-            .chain(tests.iter_mut().map(|(row, _)| row))
+            .chain(starts.iter_mut().map(|(row, _)| row))
             .chain(stopped.as_mut())
             .collect();
         let known: Vec<usize> = rows.iter().map(|row| **row).collect();
@@ -38,22 +55,21 @@ impl Marks {
 
     pub fn is_empty(&self) -> bool {
         let DebugMarks { breakpoints, stopped } = &self.debugger;
-        breakpoints.is_empty() && stopped.is_none() && self.tests.is_empty()
+        breakpoints.is_empty() && stopped.is_none() && self.starts.is_empty()
     }
 }
 
 impl LineDecorationProvider for Marks {
     fn line_decorations(&self, rows: Range<usize>, cx: &App) -> Vec<LineDecoration> {
         let mut marks = self.debugger.marks(&rows, cx);
-        let tests = self.tests.iter().filter(|(row, _)| rows.contains(row));
-        let tests = tests.filter(|(row, _)| !marks.iter().any(|mark| mark.row() == *row));
-        let tests = tests.map(|(row, sign)| {
-            let not_run = || (IconName::Play, cx.theme().muted_foreground.opacity(0.75));
-            let (icon, color) = sign.map_or_else(not_run, |sign| (sign.icon(), sign.color(cx)));
+        let starts = self.starts.iter().filter(|(row, _)| rows.contains(row));
+        let starts = starts.filter(|(row, _)| !marks.iter().any(|mark| mark.row() == *row));
+        let starts = starts.map(|(row, start)| {
+            let (icon, color) = start.sign(cx);
             LineDecoration::new(*row).with_gutter_icon(icon.path(), color)
         });
-        let tests: Vec<LineDecoration> = tests.collect();
-        marks.extend(tests);
+        let starts: Vec<LineDecoration> = starts.collect();
+        marks.extend(starts);
         marks.sort_by_key(LineDecoration::row);
         marks
     }

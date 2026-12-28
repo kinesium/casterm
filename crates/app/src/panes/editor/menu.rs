@@ -14,9 +14,22 @@ use crate::window::hub::Hub;
 /// The menu for wherever a text is clicked. All of it is about the cursor, which goes there first.
 pub fn on(text: &TextFile) -> impl Fn(NativeMenu, &mut Window, &mut App) -> NativeMenu + use<> {
     let (editor, path, tests) = (text.editor.clone(), text.intelligence.path.clone(), text.tests.clone());
+    let requests = text.requests.as_ref().map(|requests| requests.knows.clone());
     move |menu, _, cx| {
         let editor = editor.read(cx);
         let line = editor.cursor_position().line + 1;
+        if let Some(requests) = &requests {
+            let knows = requests.borrow().clone();
+            let menu = match knows.file.at_line(line) {
+                Some(request) => menu
+                    .menu(format!("Send {}", short(&request.key)), SendRequest.boxed_clone())
+                    .menu("Copy as a curl command", CopyAsCurl.boxed_clone()),
+                None => menu,
+            };
+            let menu = menu.menu("Send all of this file", SendRequests.boxed_clone()).separator();
+            let menu = menu.menu("Send to the agent", SendToAgent.boxed_clone()).separator();
+            return default_context_menu(menu, editor.context_menu_capabilities().code_editor(false));
+        }
         let menu = match at_line(&tests, line) {
             Some(test) => {
                 let name = short(test.names.last().map(String::as_str).unwrap_or_default());

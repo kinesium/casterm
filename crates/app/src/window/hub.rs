@@ -14,6 +14,8 @@ use casterm_proto::client::{Connection, exchange, write_line};
 use casterm_proto::database::Asked;
 use casterm_proto::debugger::{DebuggerState, Program};
 use casterm_proto::event::{Envelope, protocol};
+use casterm_proto::http::{Exchange, Exchanges};
+use casterm_proto::request::Exchanging;
 use casterm_proto::testing::TestState;
 use casterm_proto::{Event, PaneId, Reply, Request, State, paths};
 use futures::channel::oneshot;
@@ -34,6 +36,9 @@ pub struct Hub {
     /// What became of the tests of each project, by where it starts, and which of them the daemon was asked about.
     tests: HashMap<PathBuf, Rc<TestState>>,
     tests_asked: HashSet<PathBuf>,
+    /// The same of what was sent.
+    exchanges: HashMap<PathBuf, Rc<Exchanges>>,
+    exchanges_asked: HashSet<PathBuf>,
     /// What each language server that is not ready does.
     pub servers: BTreeMap<String, ServerState>,
     /// A line to show in a file whose editor may still be opening.
@@ -73,6 +78,8 @@ pub enum HubEvent {
     },
     /// The tests of a project have run.
     Tested(Rc<TestState>),
+    /// A request the user had sent in the project at a root is over.
+    Exchanged(PathBuf, Exchange),
     /// The checks that ran of what a pane shows are over.
     Checked {
         pane: PaneId,
@@ -142,6 +149,16 @@ pub fn tests_of(root: &Path, cx: &mut App) -> Option<Rc<TestState>> {
             hub.send(Request::Tested { cwd: root.to_owned() });
         }
         hub.tests.get(root).cloned()
+    })
+}
+
+/// What was sent in the project at a root, which the daemon is asked for once.
+pub fn exchanges_of(root: &Path, cx: &mut App) -> Option<Rc<Exchanges>> {
+    Hub::of(cx).update(cx, |hub, _| {
+        if hub.exchanges_asked.insert(root.to_owned()) {
+            hub.send(Request::Exchange { root: root.to_owned(), action: Exchanging::Look });
+        }
+        hub.exchanges.get(root).cloned()
     })
 }
 
@@ -243,6 +260,8 @@ impl Hub {
             queries: Rc::default(),
             tests: HashMap::new(),
             tests_asked: HashSet::new(),
+            exchanges: HashMap::new(),
+            exchanges_asked: HashSet::new(),
             servers: BTreeMap::new(),
             reveal: None,
             lost_since: None,
@@ -278,6 +297,7 @@ impl Hub {
             FromDaemon::Connected => {
                 self.lost_since = None;
                 self.tests_asked.clear();
+                self.exchanges_asked.clear();
                 cx.emit(HubEvent::Connected);
             }
             FromDaemon::Newer => cx.emit(HubEvent::Outdated),
@@ -327,6 +347,15 @@ impl Hub {
                 let before = self.tests.insert(tests.root.clone(), tests.clone());
                 if before.is_some_and(|before| !before.running.is_empty()) && tests.running.is_empty() {
                     cx.emit(HubEvent::Tested(tests));
+                }
+            }
+            Event::Exchanges(exchanges) => {
+                let before = self.exchanges.insert(exchanges.root.clone(), Rc::new(exchanges.clone()));
+                let went = before.iter().flat_map(|before| &before.sent).filter(|it| !it.outcome.is_over());
+                for exchange in went.filter_map(|it| exchanges.sent.iter().find(|now| now.id == it.id)) {
+                    if exchange.outcome.is_over() && !exchange.by_agent {
+                        cx.emit(HubEvent::Exchanged(exchanges.root.clone(), exchange.clone()));
+                    }
                 }
             }
             Event::Reveal { path, line } => self.reveal = Some((path.clone(), *line)),

@@ -42,6 +42,7 @@ pub(crate) fn content(open: &Open, cwd: &Path) -> Result<PaneContent> {
             let file = path.filter(|path| path.is_file()).map(|path| path.to_string_lossy().into_owned());
             PaneContent::Database { on: file.or_else(|| open.target.clone()), table: None }
         }
+        Kind::Requests => PaneContent::Requests,
         Kind::PullRequests => PaneContent::PullRequests { number: target.map(pull_request).transpose()? },
         Kind::Review | Kind::Proposal => bail!("`casterm review` and `casterm propose` open these"),
     })

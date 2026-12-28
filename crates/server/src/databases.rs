@@ -3,7 +3,6 @@
 
 use std::collections::HashMap;
 use std::path::PathBuf;
-use std::sync::Arc;
 use std::time::Duration;
 
 use anyhow::{Result, anyhow, bail};
@@ -11,14 +10,12 @@ use casterm_data::{Databases, Project, answers, sql};
 use casterm_paper::Folder;
 use casterm_proto::database::{Asked, Database, Outcome, Rows};
 use casterm_proto::request::{Data, Kind, Open, Querying};
-use casterm_proto::{Event, PaneId, Side};
+use casterm_proto::{Event, PaneId};
 use serde_json::{Value, json};
-use tokio::sync::{oneshot, watch};
 
+use crate::asks::{Asked as Waiting, Asks};
 use crate::core::{Answer, Core, now};
 use crate::runs::project;
-
-type Told = Option<Result<Value, String>>;
 
 #[derive(Default)]
 pub(crate) struct Queries {
@@ -27,38 +24,18 @@ pub(crate) struct Queries {
     pub asked: Vec<Asked>,
     rows: HashMap<u64, Rows>,
     last: u64,
-    /// Takes the user's word on what waits for it.
-    undecided: HashMap<u64, oneshot::Sender<bool>>,
-    /// Tell the agents that listen, and one that asks the same again, what they have not heard yet.
-    unheard: HashMap<u64, Arc<watch::Sender<Told>>>,
+    asks: Asks,
 }
 
 /// How many of them the pane shows.
 const MOST_ASKED: usize = 40;
-/// An agent that was told to ask again does so within this time. After that nobody waits for the user's word any more.
-const ASKS_AGAIN_WITHIN: Duration = Duration::from_secs(120);
+/// What an agent hears that has waited for the user as long as it may.
+const UNDECIDED: &str = "This would change the database, and the user has not said yet whether it may.";
 
 /// A project's databases, for which Casterm keeps what the user says where it has the project's other papers.
 fn of(root: PathBuf) -> Project {
     let folder = Folder::of(&root).path().to_owned();
     Project { root, folder }
-}
-
-/// The user's word on a statement, or nothing once no agent has listened for it for a while.
-async fn until_nobody_waits(mut word: oneshot::Receiver<bool>, tell: &watch::Sender<Told>) -> Option<bool> {
-    loop {
-        tokio::select! {
-            word = &mut word => return word.ok(),
-            () = tell.closed() => {}
-        }
-        tokio::select! {
-            word = &mut word => return word.ok(),
-            () = tokio::time::sleep(ASKS_AGAIN_WITHIN) => {}
-        }
-        if tell.is_closed() {
-            return None;
-        }
-    }
 }
 
 impl Core {
@@ -69,7 +46,7 @@ impl Core {
         cwd: Option<PathBuf>,
         agent: Option<PaneId>,
         action: Querying,
-        mut answer: Answer,
+        answer: Answer,
     ) {
         let (core, databases, folder) =
             (self.messages.clone(), self.queries.databases.clone(), self.folder(cwd, agent));
@@ -85,56 +62,29 @@ impl Core {
                     let sql = sql::only(&sql)?.to_owned();
                     let database = databases.named(&project, on.as_deref()).await?;
                     let asks = move |core: &mut Self| core.agent_asks(agent, project, &database, sql);
-                    let (id, mut told) = Self::then(&core, asks).await?;
-                    let waits = Duration::from_secs(timeout);
-                    let heard = tokio::time::timeout(waits, told.wait_for(Option::is_some)).await;
-                    if let Ok(heard) = heard.map(|heard| heard.ok().and_then(|heard| heard.clone())) {
-                        Self::then(&core, move |core| core.queries.unheard.remove(&id)).await?;
-                        return heard.unwrap_or_else(|| Err("the daemon is ending".into())).map_err(|it| anyhow!(it));
-                    }
-                    let is_undecided = Self::then(&core, move |core| core.queries.undecided.contains_key(&id)).await?;
-                    json!({ "text": if is_undecided {
-                        "This would change the database, and the user has not said yet whether it may. Ask the same \
-                         again to go on waiting."
-                    } else {
-                        "It still runs. Ask the same again to go on waiting."
-                    }})
+                    let asked = Self::then(&core, asks).await?;
+                    Self::hear(&core, Self::asks_of_databases, asked, Duration::from_secs(timeout), UNDECIDED).await?
                 }
             })
         };
-        self.runtime.spawn(async move {
-            tokio::select! {
-                done = work => drop(answer.send(done.map_err(|error: anyhow::Error| format!("{error:#}")))),
-                // It ends with whoever asks, who then listens no more.
-                () = answer.closed() => {}
-            }
-        });
+        self.answer_while_heard(work, answer);
     }
 
-    /// Runs what an agent asks, once the user agrees where it changes something, and gives where the answer comes. One
-    /// that asks the same again hears the answer it has not heard.
-    fn agent_asks(
-        &mut self,
-        agent: Option<PaneId>,
-        project: Project,
-        database: &Database,
-        sql: String,
-    ) -> (u64, watch::Receiver<Told>) {
-        let own = (&project.root, &database.name, &sql, agent);
-        let mut same = self.queries.asked.iter().filter(|it| (&it.root, &it.database, &it.sql, it.agent) == own);
-        if let Some(again) = same.find_map(|it| Some((it.id, self.queries.unheard.get(&it.id)?.subscribe()))) {
+    fn asks_of_databases(&mut self) -> &mut Asks {
+        &mut self.queries.asks
+    }
+
+    /// Runs what an agent asks, once the user agrees where it changes something, and gives where the answer comes.
+    fn agent_asks(&mut self, agent: Option<PaneId>, project: Project, database: &Database, sql: String) -> Waiting {
+        let what = format!("{agent:?} {} {} {sql}", project.root.display(), database.name);
+        if let Some(again) = self.queries.asks.again(&what) {
             return again;
         }
         self.queries.last += 1;
-        let (id, (tell, told)) = (self.queries.last, watch::channel(None));
-        let tell = Arc::new(tell);
+        let id = self.queries.last;
         let only_looks = sql::only_looks(&sql);
-        let word = (!only_looks && !database.is_open_to_agents).then(|| {
-            let (word, decided) = oneshot::channel();
-            self.queries.undecided.insert(id, word);
-            decided
-        });
-        self.queries.unheard.insert(id, tell.clone());
+        let word = (!only_looks && !database.is_open_to_agents).then(|| self.queries.asks.wait(id));
+        let (tells, asked) = self.queries.asks.begin(id, what);
         self.queries.asked.push(Asked {
             id,
             root: project.root.clone(),
@@ -144,7 +94,8 @@ impl Core {
             since: now(),
             outcome: if word.is_some() { Outcome::Waits } else { Outcome::Runs },
         });
-        let shown = self.show_database(agent, &database.name);
+        let target = Some(database.name.clone());
+        let shown = self.show_tool(agent, false, Open { kind: Some(Kind::Database), target, ..Open::default() });
         if word.is_some() {
             self.notify(shown, format!("An agent wants to change {}", database.name), sql.clone());
         }
@@ -153,7 +104,7 @@ impl Core {
         let (core, databases, name) = (self.messages.clone(), self.queries.databases.clone(), database.name.clone());
         self.runtime.spawn(async move {
             let word = match word {
-                Some(decided) => until_nobody_waits(decided, &tell).await,
+                Some(decided) => tells.word(decided).await,
                 None => Some(true),
             };
             let name = Some(name.as_str());
@@ -172,17 +123,14 @@ impl Core {
             let answered = answer.as_ref().map(|rows| json!({ "text": answers::rows(rows), "rows": rows }));
             let answered = answered.map_err(|error| format!("{error:#}"));
             let _ = Self::then(&core, move |core| core.agent_got(id, outcome, answer.ok())).await;
-            tell.send_replace(Some(answered));
-            // After that whoever asks the same wants to know how it is then.
-            tokio::time::sleep(ASKS_AGAIN_WITHIN).await;
-            let _ = Self::then(&core, move |core| core.queries.unheard.remove(&id)).await;
+            tells.tell(id, answered, &core, Self::asks_of_databases).await;
         });
-        (id, told)
+        asked
     }
 
     fn agent_got(&mut self, id: u64, outcome: Outcome, rows: Option<Rows>) {
         let queries = &mut self.queries;
-        queries.undecided.remove(&id);
+        queries.asks.is_decided(id);
         if let Some(asked) = queries.asked.iter_mut().find(|asked| asked.id == id) {
             asked.outcome = outcome;
             queries.rows.extend(rows.map(|rows| (id, rows)));
@@ -193,26 +141,12 @@ impl Core {
         {
             let gone = queries.asked.remove(oldest).id;
             queries.rows.remove(&gone);
-            queries.unheard.remove(&gone);
         }
         self.tell_asked();
     }
 
     fn tell_asked(&mut self) {
         self.tell(&Event::Asked(self.queries.asked.clone()));
-    }
-
-    /// The pane with the databases in an agent's session, which opens beside it when there is none.
-    fn show_database(&mut self, agent: Option<PaneId>, name: &str) -> Option<PaneId> {
-        let near = agent.filter(|agent| self.state.panes.contains_key(agent)).or_else(|| self.state.focused())?;
-        let panes = self.state.session(self.state.place(near)?.0)?.panes();
-        let shown = panes.into_iter().find(|pane| self.state.panes[pane].content.kind() == Kind::Database);
-        shown.or_else(|| {
-            let (beside, side): (_, Side) = self.room_beside(near);
-            let open =
-                Open { kind: Some(Kind::Database), target: Some(name.to_owned()), background: true, ..Open::default() };
-            self.split(Some(beside), side, false, open).ok()
-        })
     }
 
     /// Answers the database pane.
@@ -225,12 +159,12 @@ impl Core {
         let databases = self.queries.databases.clone();
         let decided = match action {
             Data::Decide { id, agrees } => {
-                let word = self.queries.undecided.remove(&id);
-                if let Some(asked) = self.queries.asked.iter_mut().find(|it| it.id == id && agrees) {
+                let decided = self.queries.asks.decide(id, agrees);
+                if let Some(asked) = self.queries.asked.iter_mut().find(|it| it.id == id && agrees && decided.is_ok()) {
                     asked.outcome = Outcome::Runs;
                 }
                 self.tell_asked();
-                Some(word.ok_or_else(|| anyhow!("it waits no more")).map(|word| word.send(agrees).is_ok()))
+                Some(decided)
             }
             _ => None,
         };
@@ -254,37 +188,5 @@ impl Core {
                 Data::Decide { .. } => json!(decided.transpose()?),
             })
         }
-    }
-}
-
-#[cfg(test)]
-mod tests {
-    use std::time::Duration;
-
-    use tokio::sync::{oneshot, watch};
-    use tokio::time::{Instant, sleep};
-
-    use super::{ASKS_AGAIN_WITHIN, until_nobody_waits};
-
-    #[tokio::test(start_paused = true)]
-    async fn a_question_stays_as_long_as_an_agent_comes_back_for_it() {
-        let ((_word, decided), (tell, told)) = (oneshot::channel(), watch::channel(None));
-        let started = Instant::now();
-        let agent = async {
-            // It is told to ask again, does so, and then the user stops it.
-            drop(told);
-            sleep(ASKS_AGAIN_WITHIN / 2).await;
-            let again = tell.subscribe();
-            sleep(ASKS_AGAIN_WITHIN * 2).await;
-            drop(again);
-        };
-        let (word, ()) = tokio::join!(until_nobody_waits(decided, &tell), agent);
-        assert_eq!(word, None);
-        assert_eq!(started.elapsed().as_secs(), (ASKS_AGAIN_WITHIN * 7 / 2).as_secs());
-
-        let ((word, decided), (tell, _told)) = (oneshot::channel(), watch::channel(None));
-        word.send(true).unwrap();
-        assert_eq!(until_nobody_waits(decided, &tell).await, Some(true));
-        assert!(started.elapsed() < ASKS_AGAIN_WITHIN * 7 / 2 + Duration::from_secs(1));
     }
 }

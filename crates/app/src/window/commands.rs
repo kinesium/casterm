@@ -50,8 +50,11 @@ pub const BROWSER: &str = "Browser";
 /// The database pane, with what takes the focus in it.
 pub const DATABASE: &str = "Database";
 pub const TESTS: &str = "Tests";
+/// The pane with the project's HTTP requests.
+pub const REQUESTS: &str = "Requests";
 /// A cell of its rows that is written into, which goes on to the next one with Tab.
 pub const CELL: &str = "Cell";
+const IN_REQUESTS: &str = "Requests || (Requests > Input)";
 const IN_DATABASE: &str = "Database || (Database > Input) || (Database > DataTable)";
 /// Everywhere, but where the same chord does something with what the user is in.
 const WINDOW: &str = "Workspace";
@@ -128,6 +131,7 @@ commands! {
     OpenDebugger "open-debugger" "Open debugger" None, ["cmd-shift-u"];
     OpenTests "open-tests" "Open tests" None, ["cmd-shift-t"];
     OpenDatabases "open-databases" "Open databases" None, ["cmd-shift-s"];
+    OpenRequests "open-requests" "Open HTTP requests" None, ["cmd-shift-j"];
 
     Run "run" "Run…" None, ["cmd-r"];
     DebugRun "debug-run" "Debug…" None, ["cmd-shift-r"];
@@ -178,6 +182,9 @@ commands! {
     SendToAgent "send-to-agent" "Send the selection to the agent" Some(CODE), ["cmd-enter"];
 
     RunStatement "run-statement" "Run the statement, or apply the changes" Some(IN_DATABASE), ["cmd-enter"];
+    SendRequest "send-request" "Send the request" Some(IN_REQUESTS), ["cmd-enter"];
+    SendRequests "send-requests" "Send every request of this file" Some(IN_EDITOR), [];
+    CopyAsCurl "copy-as-curl" "Copy the request as a curl command" Some(IN_EDITOR), [];
 
     NextChange "next-change" "Next change" Some(CHANGES), ["f7"];
     PreviousChange "previous-change" "Previous change" Some(CHANGES), ["shift-f7"];
