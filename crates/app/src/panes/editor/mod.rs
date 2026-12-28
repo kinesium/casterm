@@ -458,7 +458,10 @@ impl EditorPane {
         {
             // The editor itself knows only of files it shows, and of a name only once the pointer moved over it.
             cx.stop_propagation();
-            text.editor.update(cx, |editor, cx| editor.set_selected_range(offset..offset, cx));
+            text.editor.update(cx, |editor, cx| {
+                editor.clear_hover_state(cx);
+                editor.set_selected_range(offset..offset, cx);
+            });
             self.focus_text(window, cx);
             if self.text().is_some_and(|text| !text.word_at_cursor(cx).is_empty()) {
                 self.go_to_definition(&GoToDefinition, window, cx);

@@ -1776,11 +1776,16 @@ mod tests {
         assert!(desk.asks(), "which of its parts is the user's to say");
         desk.press("escape");
 
-        for (defined, says) in [
-            (Ok(json!([])), "No definition of Base is known"),
-            (Err("roslyn did not load Core.csproj".to_owned()), "roslyn did not load Core.csproj"),
+        for (defined, status, says) in [
+            (Ok(json!([])), None, "No definition of Base is known"),
+            (Ok(json!([])), Some("Loading 40%"), "No definition of Base is known yet. roslyn: Loading 40%"),
+            (Err("roslyn did not load Core.csproj".to_owned()), None, "roslyn did not load Core.csproj"),
         ] {
             desk.defined = defined;
+            let (name, status) = ("roslyn".to_owned(), status.map(str::to_owned));
+            let server = Event::LanguageServer { name, languages: vec!["csharp".into()], status, install: None };
+            desk.says.send(FromDaemon::Reply(Reply::Event { event: Box::new(server) })).unwrap();
+            desk.settle();
             click(&mut desk, "Base");
             let said = desk.within(0, |it, _, cx| it.island.read(cx).last_words());
             assert_eq!(said.as_deref(), Some(says));
