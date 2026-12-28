@@ -6,6 +6,7 @@ mod code;
 mod config;
 mod conversation;
 mod core;
+mod databases;
 mod debugging;
 mod disk;
 mod environment;

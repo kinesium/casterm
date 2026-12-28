@@ -68,7 +68,8 @@ impl Server {
 
     /// Whether this is this computer, by whichever of its names.
     pub fn is_local(&self) -> bool {
-        matches!(self.host.as_str(), "localhost" | "127.0.0.1" | "::1" | "[::1]" | "0.0.0.0") || self.host.starts_with('/')
+        matches!(self.host.as_str(), "localhost" | "127.0.0.1" | "::1" | "[::1]" | "0.0.0.0")
+            || self.host.starts_with('/')
     }
 }
 
@@ -216,7 +217,7 @@ fn sqlite(text: &str) -> Option<Vec<PathBuf>> {
         (None, Some(path)) => vec![path.trim_start_matches("localhost").into()],
         (None, None) => vec![PathBuf::from(&rest)],
     };
-    Some(paths).filter(|_| !rest.is_empty() && !rest.contains(":memory:"))
+    (!rest.is_empty() && !rest.contains(":memory:")).then_some(paths)
 }
 
 #[cfg(test)]
@@ -232,7 +233,8 @@ mod tests {
 
     #[test]
     fn an_address_is_read_with_whatever_its_driver_adds() {
-        let server = read("postgresql+asyncpg://app:p%40ss%2Fword@db.example.com:6543/shop?sslmode=require&schema=public");
+        let server =
+            read("postgresql+asyncpg://app:p%40ss%2Fword@db.example.com:6543/shop?sslmode=require&schema=public");
         assert_eq!((server.host.as_str(), server.port, server.user.as_str()), ("db.example.com", 6543, "app"));
         assert_eq!(server.password.as_ref().map(Secret::reveal), Some("p@ss/word"));
         assert_eq!((server.database.as_str(), server.tls), ("shop", Tls::Encrypted));
@@ -264,7 +266,9 @@ mod tests {
             let found = Address::read(text, folder.path());
             assert!(found.is_some_and(|it| it.is_same(&Address::Sqlite(file.clone()))), "{text}");
         }
-        for text in [format!("sqlite:///{absolute}"), format!("sqlite+aiosqlite://{absolute}"), format!("file:{absolute}")] {
+        for text in
+            [format!("sqlite:///{absolute}"), format!("sqlite+aiosqlite://{absolute}"), format!("file:{absolute}")]
+        {
             let found = Address::read(&text, Path::new("/"));
             assert!(found.is_some_and(|it| it.is_same(&Address::Sqlite(file.clone()))), "{text}");
         }

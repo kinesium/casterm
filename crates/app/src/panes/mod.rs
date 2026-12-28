@@ -4,6 +4,7 @@ mod board;
 pub mod browser;
 mod canvas;
 mod code;
+pub mod database;
 mod debugger;
 pub mod editor;
 mod git;
@@ -37,7 +38,7 @@ pub struct Tool {
     pub command: fn() -> Box<dyn Action>,
 }
 
-pub const TOOLS: [Tool; 9] = [
+pub const TOOLS: [Tool; 10] = [
     Tool {
         kind: Some(Kind::Terminal),
         name: "Terminal",
@@ -89,6 +90,13 @@ pub const TOOLS: [Tool; 9] = [
         letter: 'd',
         command: || Box::new(OpenDebugger),
     },
+    Tool {
+        kind: Some(Kind::Database),
+        name: "Databases",
+        icon: IconName::Database,
+        letter: 's',
+        command: || Box::new(OpenDatabases),
+    },
 ];
 
 pub fn icon(content: &PaneContent) -> IconName {
@@ -139,6 +147,7 @@ pub enum Left {
     Editor(editor::Left),
     Commit(git::Draft),
     Reverted(Vec<review::Done>),
+    Rows(Box<database::Left>),
 }
 
 type Shows = Rc<dyn Fn(&PaneContent, &mut Window, &mut App)>;
@@ -188,6 +197,13 @@ impl PaneView {
                 Self::of(cx.new(|cx| proposal::ProposalPane::new(id, path, text, root, window, cx)), content, cx)
             }
             PaneContent::Debug => Self::of(cx.new(|cx| debugger::DebuggerPane::new(id, window, cx)), content, cx),
+            PaneContent::Database { .. } => {
+                let left = if let Some(Left::Rows(left)) = left { Some(*left) } else { None };
+                let database = cx.new(|cx| database::DatabasePane::new(id, project(), &content, left, window, cx));
+                Self::of(database.clone(), content, cx).showing(move |content, _, cx| {
+                    database.update(cx, |database, cx| database.taken_to(content, cx));
+                })
+            }
             PaneContent::Editor { path } => {
                 let left = if let Some(Left::Editor(left)) = left { left } else { editor::Left::default() };
                 let editor = cx.new(|cx| editor::EditorPane::new(id, path, left, window, cx));
@@ -232,6 +248,9 @@ impl PaneView {
         if let Some(review) = self.as_a::<review::ReviewPane>() {
             let reverted = review.update(cx, |review, _| review.leave());
             return (!reverted.is_empty()).then_some(Left::Reverted(reverted));
+        }
+        if let Some(database) = self.as_a::<database::DatabasePane>() {
+            return database.update(cx, |database, cx| database.leave(cx)).map(|left| Left::Rows(Box::new(left)));
         }
         if let Some(board) = self.as_a::<board::BoardPane>() {
             board.update(cx, |board, cx| board.finish(cx));

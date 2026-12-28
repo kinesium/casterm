@@ -102,11 +102,12 @@ impl Session {
         .await
     }
 
-    /// Makes changes that each are to one row, or none of them.
+    /// Makes changes that each are to one row, or none of them. In a transaction the user began they are a part of it,
+    /// for the user to commit.
     pub async fn apply(&self, statements: &[String]) -> Result<()> {
         let statements = statements.to_owned();
         self.with(move |connection| {
-            let transaction = connection.transaction()?;
+            let transaction = connection.savepoint()?;
             for statement in &statements {
                 let changed = transaction.execute(statement, []).with_context(|| statement.clone())?;
                 if changed != 1 {
@@ -120,7 +121,8 @@ impl Session {
 }
 
 fn table(connection: &Connection, name: String, is_view: bool) -> Result<Table> {
-    let mut asked = connection.prepare("SELECT name, type, \"notnull\", dflt_value, pk, hidden FROM pragma_table_xinfo(?)")?;
+    let mut asked =
+        connection.prepare("SELECT name, type, \"notnull\", dflt_value, pk, hidden FROM pragma_table_xinfo(?)")?;
     let columns = asked.query_map([&name], |row| {
         let (is_key, hidden): (i64, i64) = (row.get(4)?, row.get(5)?);
         Ok(Column {
@@ -178,7 +180,11 @@ fn text(value: ValueRef) -> Option<String> {
         ValueRef::Text(text) => String::from_utf8_lossy(text).into_owned(),
         ValueRef::Blob(bytes) => {
             let shown: String = bytes.iter().take(MOST_BYTES).map(|byte| format!("{byte:02x}")).collect();
-            if bytes.len() > MOST_BYTES { format!("x'{shown}…' ({} bytes)", bytes.len()) } else { format!("x'{shown}'") }
+            if bytes.len() > MOST_BYTES {
+                format!("x'{shown}…' ({} bytes)", bytes.len())
+            } else {
+                format!("x'{shown}'")
+            }
         }
     })
 }

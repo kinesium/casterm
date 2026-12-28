@@ -26,18 +26,127 @@ pub enum Is {
     Keyword,
 }
 
+/// What is always followed by a name, so that names are offered before a letter of one is typed. Elsewhere that would only
+/// be in the way of who goes on to the next line.
+const BEFORE_NAMES: &[&str] = &[
+    "SELECT",
+    "FROM",
+    "JOIN",
+    "INTO",
+    "UPDATE",
+    "TABLE",
+    "REFERENCES",
+    "ON",
+    "WHERE",
+    "AND",
+    "OR",
+    "BY",
+    "SET",
+    "HAVING",
+    "USING",
+    "DISTINCT",
+    ",",
+];
 const KEYWORDS: &[&str] = &[
-    "SELECT", "FROM", "WHERE", "JOIN", "LEFT JOIN", "INNER JOIN", "ON", "GROUP BY", "ORDER BY", "HAVING", "LIMIT",
-    "OFFSET", "AS", "AND", "OR", "NOT", "NULL", "IS NULL", "IS NOT NULL", "IN", "LIKE", "ILIKE", "BETWEEN", "EXISTS",
-    "DISTINCT", "CASE", "WHEN", "THEN", "ELSE", "END", "ASC", "DESC", "UNION", "UNION ALL", "EXCEPT", "INTERSECT", "WITH",
-    "INSERT INTO", "VALUES", "UPDATE", "SET", "DELETE FROM", "RETURNING", "CREATE TABLE", "CREATE INDEX", "ALTER TABLE",
-    "DROP TABLE", "ADD COLUMN", "PRIMARY KEY", "REFERENCES", "DEFAULT", "EXPLAIN", "ANALYZE", "BEGIN", "COMMIT", "ROLLBACK",
-    "TRUE", "FALSE", "USING", "OVER", "PARTITION BY", "ON CONFLICT", "DO NOTHING", "DO UPDATE SET",
+    "SELECT",
+    "FROM",
+    "WHERE",
+    "JOIN",
+    "LEFT JOIN",
+    "INNER JOIN",
+    "ON",
+    "GROUP BY",
+    "ORDER BY",
+    "HAVING",
+    "LIMIT",
+    "OFFSET",
+    "AS",
+    "AND",
+    "OR",
+    "NOT",
+    "NULL",
+    "IS NULL",
+    "IS NOT NULL",
+    "IN",
+    "LIKE",
+    "ILIKE",
+    "BETWEEN",
+    "EXISTS",
+    "DISTINCT",
+    "CASE",
+    "WHEN",
+    "THEN",
+    "ELSE",
+    "END",
+    "ASC",
+    "DESC",
+    "UNION",
+    "UNION ALL",
+    "EXCEPT",
+    "INTERSECT",
+    "WITH",
+    "INSERT INTO",
+    "VALUES",
+    "UPDATE",
+    "SET",
+    "DELETE FROM",
+    "RETURNING",
+    "CREATE TABLE",
+    "CREATE INDEX",
+    "ALTER TABLE",
+    "DROP TABLE",
+    "ADD COLUMN",
+    "PRIMARY KEY",
+    "REFERENCES",
+    "DEFAULT",
+    "EXPLAIN",
+    "ANALYZE",
+    "BEGIN",
+    "COMMIT",
+    "ROLLBACK",
+    "TRUE",
+    "FALSE",
+    "USING",
+    "OVER",
+    "PARTITION BY",
+    "ON CONFLICT",
+    "DO NOTHING",
+    "DO UPDATE SET",
 ];
 const FUNCTIONS: &[&str] = &[
-    "count", "sum", "avg", "min", "max", "coalesce", "nullif", "now", "date_trunc", "lower", "upper", "length", "trim",
-    "substring", "replace", "concat", "round", "abs", "cast", "extract", "string_agg", "array_agg", "json_agg",
-    "jsonb_build_object", "to_char", "greatest", "least", "row_number", "rank", "lag", "lead", "random", "generate_series",
+    "count",
+    "sum",
+    "avg",
+    "min",
+    "max",
+    "coalesce",
+    "nullif",
+    "now",
+    "date_trunc",
+    "lower",
+    "upper",
+    "length",
+    "trim",
+    "substring",
+    "replace",
+    "concat",
+    "round",
+    "abs",
+    "cast",
+    "extract",
+    "string_agg",
+    "array_agg",
+    "json_agg",
+    "jsonb_build_object",
+    "to_char",
+    "greatest",
+    "least",
+    "row_number",
+    "rank",
+    "lag",
+    "lead",
+    "random",
+    "generate_series",
 ];
 
 /// A table a statement speaks of, by the name it has there.
@@ -48,7 +157,9 @@ struct Named<'a> {
 
 /// The word someone is writing at a place, and what it may become, the likeliest first.
 pub fn complete(text: &str, at: usize, tables: &[Table]) -> (Range<usize>, Vec<Suggestion>) {
-    let start = text[..at].rfind(|c: char| !is_of_word(c)).map_or(0, |before| before + text[before..].chars().next().map_or(1, char::len_utf8));
+    let start = text[..at]
+        .rfind(|c: char| !is_of_word(c))
+        .map_or(0, |before| before + text[before..].chars().next().map_or(1, char::len_utf8));
     let place = start..at;
     let all: Vec<Token> = sql::tokens(text).into_iter().filter(|token| token.kind != Kind::Comment).collect();
     // The statement ends where the next one begins, however far behind it someone goes on.
@@ -59,11 +170,12 @@ pub fn complete(text: &str, at: usize, tables: &[Table]) -> (Range<usize>, Vec<S
     let before: Vec<&Token> = tokens.iter().filter(|token| token.at.end <= start).collect();
     // Nobody wants a suggestion within what they quote, or for a number.
     let is_written = tokens.iter().any(|it| it.kind == Kind::Text && it.at.start < at && at <= it.at.end);
-    if is_written || text[start..].starts_with(|c: char| c.is_ascii_digit()) {
+    let word = |token: &Token| text[token.at.clone()].to_ascii_uppercase();
+    let wants_name = before.last().is_some_and(|last| BEFORE_NAMES.contains(&word(last).as_str()) || word(last) == ".");
+    if is_written || start == at && !wants_name || text[start..].starts_with(|c: char| c.is_ascii_digit()) {
         return (place, Vec::new());
     }
     let named = named(text, &tokens, tables);
-    let word = |token: &Token| text[token.at.clone()].to_ascii_uppercase();
     if before.last().is_some_and(|last| &text[last.at.clone()] == ".") {
         let of = before.len().checked_sub(2).map(|of| unquoted(&text[before[of].at.clone()])).unwrap_or_default();
         return (place, of_name(&of, &named, tables));
@@ -103,7 +215,8 @@ pub fn complete(text: &str, at: usize, tables: &[Table]) -> (Range<usize>, Vec<S
         is: Is::Function,
     }));
     // Whoever writes in small letters goes on in them.
-    let is_small = text[start..at].starts_with(|c: char| c.is_lowercase()) || start == at && !text[..at].contains("SELECT");
+    let is_small =
+        text[start..at].starts_with(|c: char| c.is_lowercase()) || start == at && !text[..at].contains("SELECT");
     suggestions.extend(KEYWORDS.iter().map(|keyword| Suggestion {
         label: if is_small { keyword.to_lowercase() } else { (*keyword).into() },
         detail: String::new(),
@@ -138,8 +251,10 @@ fn named<'a>(text: &str, tokens: &[Token], tables: &'a [Table]) -> Vec<Named<'a>
         if !(begins || lists && word == ",") {
             continue;
         }
-        let name = |at: usize| tokens.get(at).filter(|token| is_name(token, text)).map(|it| unquoted(&text[it.at.clone()]));
-        let is = |at: usize, sign: &str| tokens.get(at).is_some_and(|it| text[it.at.clone()].eq_ignore_ascii_case(sign));
+        let name =
+            |at: usize| tokens.get(at).filter(|token| is_name(token, text)).map(|it| unquoted(&text[it.at.clone()]));
+        let is =
+            |at: usize, sign: &str| tokens.get(at).is_some_and(|it| text[it.at.clone()].eq_ignore_ascii_case(sign));
         let Some(mut table) = name(at) else { continue };
         let mut schema = None;
         at += 1;
@@ -153,7 +268,8 @@ fn named<'a>(text: &str, tokens: &[Token], tables: &'a [Table]) -> Vec<Named<'a>
         let alias = name(at);
         at += usize::from(alias.is_some());
         let is_it = |it: &&Table| {
-            it.name.eq_ignore_ascii_case(&table) && schema.as_ref().is_none_or(|schema| it.schema.eq_ignore_ascii_case(schema))
+            it.name.eq_ignore_ascii_case(&table)
+                && schema.as_ref().is_none_or(|schema| it.schema.eq_ignore_ascii_case(schema))
         };
         if let Some(found) = tables.iter().find(is_it) {
             named.push(Named { name: alias.unwrap_or(table), table: found });
@@ -201,7 +317,8 @@ fn conditions(named: &[Named]) -> Vec<Suggestion> {
     let Some((last, before)) = named.split_last() else { return Vec::new() };
     let refers = |from: &Named, to: &Named| {
         let columns = from.table.columns.iter().filter_map(|column| Some((column, column.refers_to.as_ref()?)));
-        let own = columns.filter_map(|(column, other)| Some((column, other.strip_prefix(&to.table.name)?.strip_prefix('.')?)));
+        let own = columns
+            .filter_map(|(column, other)| Some((column, other.strip_prefix(&to.table.name)?.strip_prefix('.')?)));
         let condition = own.map(|(column, other)| {
             let side = |name: &str, column: &str| format!("{}.{}", short_name(name), short_name(column));
             format!("{} = {}", side(&from.name, &column.name), side(&to.name, other))
@@ -248,12 +365,15 @@ mod tests {
     #[test]
     fn tables_come_where_a_table_is_meant() {
         let all = ["users", "orders", "billing.invoices"];
-        for text in ["select * from |", "select 1; select * from us|", "select * from users, |", "insert into |", "UPDATE o|"] {
+        for text in
+            ["select * from |", "select 1; select * from us|", "select * from users, |", "insert into |", "UPDATE o|"]
+        {
             assert_eq!(at(text, Is::Table), all, "{text}");
         }
         assert_eq!(at("select * from billing.|", Is::Table), ["invoices"]);
         assert_eq!(at("select * from |", Is::Schema), ["public", "billing"]);
-        assert!(at("select * from users |", Is::Schema).is_empty());
+        // Behind a whole name anything may come, also the next line.
+        assert!(at("select * from users |", Is::Table).is_empty() && at("select 1; |", Is::Keyword).is_empty());
     }
 
     #[test]
@@ -279,7 +399,9 @@ mod tests {
     fn a_word_is_replaced_from_its_start() {
         let (place, found) = complete("select na", 9, &tables());
         assert_eq!(place, 7..9);
-        assert!(found.iter().any(|it| it.label == "not") && found.iter().any(|it| it.insert.as_deref() == Some("count(")));
+        assert!(
+            found.iter().any(|it| it.label == "not") && found.iter().any(|it| it.insert.as_deref() == Some("count("))
+        );
         assert_eq!(complete("SELECT Na", 9, &tables()).1.last().unwrap().label, "DO UPDATE SET");
     }
 }

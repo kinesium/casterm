@@ -1,6 +1,6 @@
 ---
 name: casterm
-description: The tools of Casterm, the user's terminal app, which the user sees you use - try and check web pages in the browser pane, run a program or a failing test under the debugger, start servers, type into other terminals, ask language servers, show files and reviews, draw on the shared canvas, keep the board and notes. Use when CASTERM_PANE is set and any of these would help.
+description: The tools of Casterm, the user's terminal app, which the user sees you use - try and check web pages in the browser pane, run a program or a failing test under the debugger, look into the project's databases, start servers, type into other terminals, ask language servers, show files and reviews, draw on the shared canvas, keep the board and notes. Use when CASTERM_PANE is set and any of these would help.
 ---
 
 # Casterm
@@ -39,6 +39,14 @@ The user sees the program beside you: its line, stack, variables and output. Eac
 - `casterm read PANE --lines 50` reads a pane; `casterm wait PANE --until exit` or `--until text --text "Ready"` waits for it, and answers with its last lines.
 - `casterm panes` lists what is open, with the ids of the panes.
 - `casterm new-agent --prompt "..." --worktree fix-login` starts another agent on a branch of its own; `casterm wait PANE --until agent` waits for it.
+
+## Look into databases
+
+Casterm knows how to reach the databases the project's files name, so you need no password and no client.
+
+- `casterm database list` names them, `casterm database tables` gives the tables with their columns, and `casterm database tables order` only those with that in their names.
+- `casterm database query "select * from orders limit 20"` answers with the rows. Where there are several databases, `--on shop` says which.
+- It takes one statement at a time. One that changes something waits until the user has agreed to it, so say beforehand what it is for.
 
 ## Ask about code
 

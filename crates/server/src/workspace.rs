@@ -244,7 +244,7 @@ impl Core {
 
     /// Where something opens beside a pane: next to what has opened there already, so that the pane keeps its size, and
     /// at its right only while there is width for two.
-    fn room_beside(&self, pane: PaneId) -> (PaneId, Side) {
+    pub(crate) fn room_beside(&self, pane: PaneId) -> (PaneId, Side) {
         let Some(tab) = self.state.place(pane).and_then(|(_, tab)| self.state.tab(tab)) else {
             return (pane, Side::Right);
         };

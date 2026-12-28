@@ -75,7 +75,10 @@ pub struct RowColumn {
 pub enum Cell {
     Text(String),
     /// The start of one that is too long to be shown, and how long that is in bytes.
-    Cut { start: String, length: u64 },
+    Cut {
+        start: String,
+        length: u64,
+    },
     Null(()),
 }
 
@@ -116,8 +119,18 @@ pub enum Outcome {
     /// It would change something, and waits for the user.
     Waits,
     Runs,
-    Rows { count: u64, has_more: bool },
-    Changed { rows: u64 },
-    Failed { error: String },
-    Refused,
+    Rows {
+        count: u64,
+        has_more: bool,
+    },
+    Changed {
+        rows: u64,
+    },
+    Failed {
+        error: String,
+    },
+    /// It did not run, as the user said so, or as no agent waited for it any more.
+    Refused {
+        by_user: bool,
+    },
 }

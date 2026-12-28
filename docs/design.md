@@ -249,6 +249,18 @@ Things change their shape and place rather than come and go, on springs.
 - What the user types is there at once.
 - With the system's reduced motion nothing moves, and the lights do not breathe.
 
+## Databases
+
+- **Nothing changes in a database unseen.**
+  What you write into rows is blue and stays here, and below them is the SQL that would do it, which grows as you write.
+  It runs as a whole or not at all, and you can let go of it.
+- **Rows are read where they stand.**
+  A value that has more than one line, or is JSON, opens below them, with room for all of it.
+- **A statement that empties a table is asked about**, since a missing condition looks like any other statement.
+- **What agents ask is in the list beside the tables**, each with the rows it got.
+  The pane follows them until you choose something yourself.
+  One that would change something is above everything else in amber, with its SQL, until you say whether it runs.
+
 ## Answers from elsewhere
 
 An agent can be answered from wherever the user is: in the island, in the sidebar, on the phone, and by ⌘↩.

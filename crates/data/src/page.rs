@@ -71,5 +71,7 @@ pub fn source(table: &Table, columns: Vec<Option<String>>) -> Option<Source> {
 
 /// Why changes to single rows are not made when one of them is not.
 pub fn not_one(statement: &str, count: u64) -> anyhow::Error {
-    anyhow::anyhow!("nothing was changed, as this would change {count} rows and not one, which may be gone: {statement}")
+    anyhow::anyhow!(
+        "nothing was changed, as this would change {count} rows and not one, which may be gone: {statement}"
+    )
 }

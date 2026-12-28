@@ -34,7 +34,8 @@ pub fn tokens(text: &str) -> Vec<Token> {
             at += 1;
             continue;
         }
-        let until = |end: &str, from: usize| rest[from..].find(end).map_or(rest.len(), |found| from + found + end.len());
+        let until =
+            |end: &str, from: usize| rest[from..].find(end).map_or(rest.len(), |found| from + found + end.len());
         let (kind, length) = match byte {
             b'-' if rest.starts_with("--") => (Kind::Comment, rest.find('\n').unwrap_or(rest.len())),
             b'/' if rest.starts_with("/*") => (Kind::Comment, comment(rest)),
@@ -123,7 +124,8 @@ pub fn statements(text: &str) -> Vec<Range<usize>> {
     };
     for token in tokens(text) {
         let word = &text[token.at.clone()];
-        let is_creating = of_statement.first().is_some_and(|first| text[first.at.clone()].eq_ignore_ascii_case("create"));
+        let is_creating =
+            of_statement.first().is_some_and(|first| text[first.at.clone()].eq_ignore_ascii_case("create"));
         match token.kind {
             Kind::Comment if of_statement.is_empty() => continue,
             Kind::Sign if word == ";" && depth == 0 => {
@@ -164,7 +166,9 @@ pub fn statement_at(text: &str, place: usize) -> Option<Range<usize>> {
     let line = text[..place].rfind('\n').map_or(0, |at| at + 1);
     let on_line = |it: &&Range<usize>| it.start <= place && it.end >= line;
     let within = statements.iter().find(|it| it.start <= place && place <= it.end);
-    within.or_else(|| statements.iter().rev().find(on_line)).or_else(|| statements.iter().find(|it| it.start >= place))
+    within
+        .or_else(|| statements.iter().rev().find(on_line))
+        .or_else(|| statements.iter().find(|it| it.start >= place))
         .or(statements.last())
         .cloned()
 }
@@ -233,14 +237,93 @@ pub fn text(value: &str) -> String {
 
 /// Words that cannot be names without quotes.
 pub const RESERVED: &[&str] = &[
-    "ALL", "ANALYSE", "ANALYZE", "AND", "ANY", "ARRAY", "AS", "ASC", "BOTH", "CASE", "CAST", "CHECK", "COLLATE",
-    "COLUMN", "CONSTRAINT", "CREATE", "CROSS", "CURRENT_DATE", "CURRENT_TIME", "CURRENT_TIMESTAMP", "CURRENT_USER",
-    "DEFAULT", "DEFERRABLE", "DELETE", "DESC", "DISTINCT", "DO", "DROP", "ELSE", "END", "EXCEPT", "EXISTS", "FALSE",
-    "FETCH", "FOR", "FOREIGN", "FROM", "FULL", "GRANT", "GROUP", "HAVING", "IN", "INDEX", "INITIALLY", "INNER",
-    "INSERT", "INTERSECT", "INTO", "IS", "JOIN", "LATERAL", "LEADING", "LEFT", "LIKE", "LIMIT", "NATURAL", "NOT",
-    "NULL", "OFFSET", "ON", "ONLY", "OR", "ORDER", "OUTER", "PRIMARY", "REFERENCES", "RETURNING", "RIGHT", "SELECT",
-    "SET", "SOME", "SYMMETRIC", "TABLE", "THEN", "TO", "TRAILING", "TRUE", "UNION", "UNIQUE", "UPDATE", "USER",
-    "USING", "VALUES", "WHEN", "WHERE", "WINDOW", "WITH",
+    "ALL",
+    "ANALYSE",
+    "ANALYZE",
+    "AND",
+    "ANY",
+    "ARRAY",
+    "AS",
+    "ASC",
+    "BOTH",
+    "CASE",
+    "CAST",
+    "CHECK",
+    "COLLATE",
+    "COLUMN",
+    "CONSTRAINT",
+    "CREATE",
+    "CROSS",
+    "CURRENT_DATE",
+    "CURRENT_TIME",
+    "CURRENT_TIMESTAMP",
+    "CURRENT_USER",
+    "DEFAULT",
+    "DEFERRABLE",
+    "DELETE",
+    "DESC",
+    "DISTINCT",
+    "DO",
+    "DROP",
+    "ELSE",
+    "END",
+    "EXCEPT",
+    "EXISTS",
+    "FALSE",
+    "FETCH",
+    "FOR",
+    "FOREIGN",
+    "FROM",
+    "FULL",
+    "GRANT",
+    "GROUP",
+    "HAVING",
+    "IN",
+    "INDEX",
+    "INITIALLY",
+    "INNER",
+    "INSERT",
+    "INTERSECT",
+    "INTO",
+    "IS",
+    "JOIN",
+    "LATERAL",
+    "LEADING",
+    "LEFT",
+    "LIKE",
+    "LIMIT",
+    "NATURAL",
+    "NOT",
+    "NULL",
+    "OFFSET",
+    "ON",
+    "ONLY",
+    "OR",
+    "ORDER",
+    "OUTER",
+    "PRIMARY",
+    "REFERENCES",
+    "RETURNING",
+    "RIGHT",
+    "SELECT",
+    "SET",
+    "SOME",
+    "SYMMETRIC",
+    "TABLE",
+    "THEN",
+    "TO",
+    "TRAILING",
+    "TRUE",
+    "UNION",
+    "UNIQUE",
+    "UPDATE",
+    "USER",
+    "USING",
+    "VALUES",
+    "WHEN",
+    "WHERE",
+    "WINDOW",
+    "WITH",
 ];
 
 #[cfg(test)]
@@ -253,7 +336,8 @@ mod tests {
 
     #[test]
     fn a_semicolon_ends_a_statement_unless_it_is_in_something() {
-        let text = "select 1; -- one; or two\nselect ';' , \"a;b\", E'it\\'s;' /* ; /* ; */ ; */ from t;\n\n -- the end;";
+        let text =
+            "select 1; -- one; or two\nselect ';' , \"a;b\", E'it\\'s;' /* ; /* ; */ ; */ from t;\n\n -- the end;";
         assert_eq!(split(text), ["select 1", "select ';' , \"a;b\", E'it\\'s;' /* ; /* ; */ ; */ from t"]);
         let function = "create function f() returns int as $body$ begin; return 1; end; $body$ language plpgsql";
         assert_eq!(split(&format!("{function};select $1")), [function, "select $1"]);

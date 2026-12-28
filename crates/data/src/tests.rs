@@ -20,7 +20,11 @@ impl Desk {
         std::fs::create_dir_all(&project.root).unwrap();
         match env {
             Some(address) => std::fs::write(project.root.join(".env"), format!("DATABASE_URL={address}\n")).unwrap(),
-            None => drop(rusqlite::Connection::open(project.root.join("app.db")).unwrap().execute_batch("PRAGMA user_version = 1")),
+            None => drop(
+                rusqlite::Connection::open(project.root.join("app.db"))
+                    .unwrap()
+                    .execute_batch("PRAGMA user_version = 1"),
+            ),
         }
         Self { _folder: folder, project, databases: Databases::default() }
     }
@@ -76,7 +80,8 @@ async fn knows_what_there_is(desk: &Desk) {
     let tables = desk.databases.tables(&desk.project, NAME, false).await.unwrap();
     let names: Vec<_> = tables.iter().map(|table| table.name.as_str()).collect();
     assert_eq!(names, ["orders", "users"]);
-    let columns: Vec<_> = tables[0].columns.iter().map(|it| (it.name.as_str(), it.is_key, it.refers_to.as_deref())).collect();
+    let columns: Vec<_> =
+        tables[0].columns.iter().map(|it| (it.name.as_str(), it.is_key, it.refers_to.as_deref())).collect();
     assert_eq!(columns, [("id", true, None), ("user_id", false, Some("users.id")), ("total", false, None)]);
     assert!(tables[0].columns[2].is_given && !tables[1].columns[1].is_nullable && tables[1].columns[2].is_nullable);
 }
@@ -98,7 +103,8 @@ async fn rows_say_where_they_are_from(desk: &Desk) {
 }
 
 async fn pages_follow_one_another(desk: &Desk) {
-    let many = "with recursive n(i) as (select 1 union all select i + 1 from n where i < 450) select i from n order by i";
+    let many =
+        "with recursive n(i) as (select 1 union all select i + 1 from n where i < 450) select i from n order by i";
     let mut read = Vec::new();
     loop {
         let rows = desk.databases.run(&desk.project, NAME, many, read.len() as u64).await.unwrap();
@@ -108,7 +114,9 @@ async fn pages_follow_one_another(desk: &Desk) {
         }
     }
     assert_eq!(read, (1..=450).collect::<Vec<_>>());
-    let long = desk.run("select 'é' || replace('aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa', 'a', 'aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa')").await;
+    let long = desk
+        .run("select 'é' || replace('aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa', 'a', 'aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa')")
+        .await;
     assert_eq!(texts(&long.unwrap())[0][0].unwrap().len(), 1026);
 }
 
@@ -135,20 +143,31 @@ async fn changes_are_made_together_or_not_at_all(desk: &Desk) {
         let (databases, project) = (desk.databases.clone(), desk.project.clone());
         async move { databases.apply(&project, NAME, &statements).await }
     };
-    let name = async || texts(&desk.run("select name from users where id = 1").await.unwrap())[0][0].unwrap().to_owned();
+    let name =
+        async || texts(&desk.run("select name from users where id = 1").await.unwrap())[0][0].unwrap().to_owned();
     let change = "UPDATE users SET name = 'Eva' WHERE id = 1";
     assert!(apply(&[change, "UPDATE users SET name = 'x' WHERE id = 9"]).await.is_err());
     assert!(apply(&[change, "INSERT INTO users (id) VALUES (3)"]).await.is_err());
     assert_eq!(name().await, "Ana");
     apply(&[change, "INSERT INTO users (id, name) VALUES (3, 'Cy')", "DELETE FROM orders WHERE id = 1"]).await.unwrap();
     assert_eq!(name().await, "Eva");
+    // What the user began is theirs to commit, or not.
+    desk.run("begin").await.unwrap();
+    desk.run("update users set name = 'Fay' where id = 1").await.unwrap();
+    assert!(apply(&["UPDATE users SET name = 'x' WHERE id = 9"]).await.is_err());
+    apply(&["UPDATE users SET note = 'y' WHERE id = 1"]).await.unwrap();
+    assert_eq!(name().await, "Fay");
+    desk.run("rollback").await.unwrap();
+    let rows = desk.run("select name, note from users where id = 1").await.unwrap();
+    assert_eq!(texts(&rows), [[Some("Eva"), None]]);
 }
 
 #[tokio::test]
 async fn a_long_statement_can_be_stopped() {
     for desk in desks() {
         let desk = Arc::new(desk);
-        let forever = "with recursive n(i) as (select 1 union all select i + 1 from n where i > 0) select max(i % 7) from n";
+        let forever =
+            "with recursive n(i) as (select 1 union all select i + 1 from n where i > 0) select max(i % 7) from n";
         let running = tokio::spawn({
             let desk = desk.clone();
             async move { desk.run(forever).await }
@@ -169,7 +188,8 @@ async fn what_the_user_adds_is_kept_without_its_password() {
     std::fs::write(desk.project.root.join(".env"), "DATABASE_URL=postgres://app:in-env@db.example.com/shop\n").unwrap();
     let other = desk.project.root.join("other.db");
     rusqlite::Connection::open(&other).unwrap().execute_batch("CREATE TABLE t (n)").unwrap();
-    let names = async || desk.databases.list(&desk.project).await.unwrap().into_iter().map(|it| it.name).collect::<Vec<_>>();
+    let names =
+        async || desk.databases.list(&desk.project).await.unwrap().into_iter().map(|it| it.name).collect::<Vec<_>>();
     assert_eq!(names().await, ["shop", "app.db", "other.db"]);
     let name = desk.databases.add(&desk.project, "postgres://me@localhost/mine").await.unwrap();
     assert!(desk.databases.add(&desk.project, "mysql://me@localhost/mine").await.is_err());
@@ -180,7 +200,8 @@ async fn what_the_user_adds_is_kept_without_its_password() {
     desk.databases.forget(&desk.project, "mine").await.unwrap();
     assert_eq!(names().await.len(), 3);
     // A table without a key has the number of its rows.
-    let rows = desk.databases.run(&desk.project, Some("other.db"), "insert into t values (x'00ff'), (1.0)", 0).await.unwrap();
+    let rows =
+        desk.databases.run(&desk.project, Some("other.db"), "insert into t values (x'00ff'), (1.0)", 0).await.unwrap();
     assert_eq!(rows.count, Some(2));
     let rows = desk.databases.run(&desk.project, Some("other.db"), "select rowid, * from t", 0).await.unwrap();
     assert_eq!(texts(&rows), [[Some("1"), Some("x'00ff'")], [Some("2"), Some("1.0")]]);

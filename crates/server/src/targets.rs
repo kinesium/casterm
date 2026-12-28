@@ -35,6 +35,7 @@ pub(crate) fn content(open: &Open, cwd: &Path) -> Result<PaneContent> {
         Kind::Notes => PaneContent::Notes { path: path.unwrap_or_else(|| folder.notes()) },
         Kind::Canvas => PaneContent::Canvas { path: path.unwrap_or_else(|| folder.canvas()) },
         Kind::Debug => PaneContent::Debug,
+        Kind::Database => PaneContent::Database { on: open.target.clone(), table: None },
         Kind::Review | Kind::Proposal => bail!("`casterm review` and `casterm propose` open these"),
     })
 }

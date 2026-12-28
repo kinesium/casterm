@@ -66,6 +66,7 @@ pub enum Kind {
     Notes,
     Canvas,
     Debug,
+    Database,
     // Requests of their own open these two.
     #[value(hide = true)]
     #[schemars(skip)]
@@ -281,6 +282,54 @@ pub enum Browse {
     Eval {
         script: String,
     },
+}
+
+/// What is asked of a project's databases.
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize, JsonSchema, Subcommand)]
+#[serde(tag = "action", rename_all = "kebab-case")]
+pub enum Querying {
+    /// The databases there are, and which files name them.
+    List,
+    /// The tables with their columns.
+    Tables {
+        /// Only those with this in their names.
+        #[serde(default)]
+        like: Option<String>,
+    },
+    /// The first rows an SQL statement gives.
+    Query {
+        sql: String,
+        /// Seconds to wait for the user at most.
+        #[arg(long, default_value_t = default_wait())]
+        #[serde(default = "default_wait")]
+        timeout: u64,
+    },
+}
+
+/// What the database pane asks.
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize, JsonSchema)]
+#[serde(tag = "action", rename_all = "kebab-case")]
+pub enum Data {
+    /// The databases of the project, as [`crate::database::Database`].
+    List,
+    /// Adds one by its address, with its password if it has one.
+    Add { address: String },
+    /// Forgets one the user added.
+    Forget,
+    /// Lets agents change it without asking, or no longer.
+    OpenToAgents { is_open: bool },
+    /// Its tables, read again where they are known already.
+    Tables { again: bool },
+    /// Runs a statement of the user's, and answers with its rows from one on.
+    Run { sql: String, from: u64 },
+    /// Changes single rows, or none of them where one cannot be.
+    Apply { statements: Vec<String> },
+    /// Ends the statement that runs.
+    Stop,
+    /// The rows an agent got.
+    Asked { id: u64 },
+    /// The user's word on what an agent would change.
+    Decide { id: u64, agrees: bool },
 }
 
 /// How long a question about code may take.
@@ -734,6 +783,29 @@ pub enum Request {
     #[command(skip)]
     Variables { cwd: Option<PathBuf>, reference: i64 },
 
+    /// Asks the project's databases, which the user sees. A statement that changes something waits for their word.
+    Database {
+        /// Which database, by its name; needed where there are several.
+        #[arg(long, global = true)]
+        #[serde(default)]
+        on: Option<String>,
+        /// A folder of the project; yours without one.
+        #[arg(long, global = true)]
+        #[serde(default)]
+        cwd: Option<PathBuf>,
+        /// The agent's pane, beside which the user sees what it asks.
+        #[arg(skip)]
+        #[serde(default)]
+        #[schemars(skip)]
+        pane: Option<PaneId>,
+        #[command(subcommand)]
+        #[serde(flatten)]
+        action: Querying,
+    },
+    /// Does something with a project's databases for the pane that shows them.
+    #[command(skip)]
+    Data { root: PathBuf, on: Option<String>, action: Data },
+
     /// A board's columns and cards.
     Board {
         #[command(flatten)]
@@ -954,7 +1026,6 @@ impl Request {
         "panes",
         "split",
         "close",
-        "focus",
         "open",
         "location",
         "review",
@@ -974,6 +1045,7 @@ impl Request {
         "run",
         "stop-run",
         "debug",
+        "database",
         "board",
         "add-card",
         "move-card",

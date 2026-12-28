@@ -35,7 +35,8 @@ const NO_VARIABLES: [&str; 7] = ["example", "sample", "template", "dist", "defau
 
 static URL: LazyLock<Regex> = LazyLock::new(|| pattern(r#"\burl\s*[:=]\s*["'`]([^"'`]+)["'`]"#));
 static CREDENTIALS: LazyLock<Regex> = LazyLock::new(|| pattern(r"(?s)dbCredentials\s*:\s*\{(.*?)\}"));
-static PAIRS: LazyLock<Regex> = LazyLock::new(|| pattern(r#""[^"]*(?i:host|data ?source|filename)\s*=(?:[^"\\]|\\.)*""#));
+static PAIRS: LazyLock<Regex> =
+    LazyLock::new(|| pattern(r#""[^"]*(?i:host|data ?source|filename)\s*=(?:[^"\\]|\\.)*""#));
 
 fn pattern(pattern: &str) -> Regex {
     Regex::new(pattern).expect("a valid pattern")
@@ -113,7 +114,7 @@ struct Looking<'a> {
 
 impl Looking<'_> {
     fn add(&mut self, address: Address, from: String) {
-        let address = self.from_here(address);
+        let address = self.seen_from_here(address);
         match self.found.iter_mut().find(|known| known.address.is_same(&address)) {
             Some(known) => {
                 if !known.from.contains(&from) {
@@ -128,7 +129,7 @@ impl Looking<'_> {
     }
 
     /// An address as it is from outside the containers, in which services go by their names.
-    fn from_here(&self, address: Address) -> Address {
+    fn seen_from_here(&self, address: Address) -> Address {
         let Address::Postgres(server) = address else { return address };
         let is_service = |it: &&Service| it.name == server.host && it.port == server.port;
         match self.services.iter().find(is_service) {
@@ -242,7 +243,8 @@ impl Looking<'_> {
     /// Files that are databases themselves.
     fn files(&mut self, folder: &Path) {
         let is_named = |path: &PathBuf| {
-            let ends = path.extension().is_some_and(|end| ["db", "db3", "sqlite", "sqlite3"].iter().any(|it| end == *it));
+            let ends =
+                path.extension().is_some_and(|end| ["db", "db3", "sqlite", "sqlite3"].iter().any(|it| end == *it));
             ends && path.is_file()
         };
         let mut files: Vec<PathBuf> = entries(folder).filter(is_named).filter(|path| is_sqlite(path)).collect();
@@ -292,7 +294,8 @@ fn address_of(name: &str, value: &str, folder: &Path) -> Option<Address> {
 fn credentials(text: &str, folder: &Path) -> Option<Address> {
     let variables: Variables = VARIABLES.iter().rev().flat_map(|name| read_variables(&folder.join(name))).collect();
     let value = |name: &str| {
-        let written = Regex::new(&format!(r#"\b{name}\s*:\s*(?:["'`]([^"'`]*)["'`]|process\.env\.(\w+)|(\d+))"#)).ok()?;
+        let written =
+            Regex::new(&format!(r#"\b{name}\s*:\s*(?:["'`]([^"'`]*)["'`]|process\.env\.(\w+)|(\d+))"#)).ok()?;
         let found = written.captures(text)?;
         let variable = || variables.get(found.get(2)?.as_str()).cloned();
         found.get(1).or(found.get(3)).map(|it| it.as_str().to_owned()).or_else(variable)
@@ -426,14 +429,16 @@ fn expand(text: &str, variables: &Variables) -> String {
 /// Where the brace closes that was opened right before a text.
 fn closing(text: &str) -> Option<usize> {
     let mut depth = 1;
-    text.char_indices().find(|(_, c)| {
-        depth += match c {
-            '{' => 1,
-            '}' => -1,
-            _ => 0,
-        };
-        depth == 0
-    }).map(|(at, _)| at)
+    text.char_indices()
+        .find(|(_, c)| {
+            depth += match c {
+                '{' => 1,
+                '}' => -1,
+                _ => 0,
+            };
+            depth == 0
+        })
+        .map(|(at, _)| at)
 }
 
 #[cfg(test)]
@@ -480,12 +485,16 @@ services:
     ports: ["6379:6379"]
 "#;
         let env = "DB_PASSWORD='p$ss'\n# a comment\nexport DATABASE_URL=\"postgres://shop:p$ss@db:5432/shop\" # it\n";
-        let project = project(&[("compose.yaml", compose), (".env", env), (".env.example", "DATABASE_URL=postgres://x/y")]);
+        let project =
+            project(&[("compose.yaml", compose), (".env", env), (".env.example", "DATABASE_URL=postgres://x/y")]);
         let found = found(project.path());
         assert_eq!(found.len(), 2, "{found:?}");
         let (name, address, password, from) = &found[0];
         assert_eq!((name.as_str(), address.as_str()), ("shop", "postgres://shop@localhost:5442/shop"));
-        assert_eq!((password.as_deref(), &from[..]), (Some("p$ss"), &[".env (DATABASE_URL)".into(), "compose.yaml (db)".into()][..]));
+        assert_eq!(
+            (password.as_deref(), &from[..]),
+            (Some("p$ss"), &[".env (DATABASE_URL)".into(), "compose.yaml (db)".into()][..])
+        );
         let (name, address, password, from) = &found[1];
         assert_eq!((name.as_str(), address.as_str()), ("shop as gateway", "postgres://gateway@localhost:5442/shop"));
         assert_eq!((password.as_deref(), &from[..]), (Some("gate"), &["compose.yaml (api)".to_owned()][..]));
@@ -494,7 +503,10 @@ services:
     #[test]
     fn a_service_may_have_its_variables_in_a_file_and_its_port_in_parts() {
         let compose = "services:\n  postgres:\n    image: docker.io/timescale/timescaledb:latest-pg16\n    env_file: [db.env]\n    ports:\n      - target: 5432\n        published: \"5433\"\n";
-        let project = project(&[("infra/docker-compose.yml", compose), ("infra/db.env", "POSTGRES_USER=ts\nPOSTGRES_PASSWORD=1\n")]);
+        let project = project(&[
+            ("infra/docker-compose.yml", compose),
+            ("infra/db.env", "POSTGRES_USER=ts\nPOSTGRES_PASSWORD=1\n"),
+        ]);
         let found = found(project.path());
         assert_eq!(found[0].1, "postgres://ts@localhost:5433/ts");
         assert_eq!((found[0].2.as_deref(), found[0].3[0].as_str()), (Some("1"), "infra/docker-compose.yml (postgres)"));
@@ -509,7 +521,10 @@ services:
             (".env", "PG_USER=dora\nDATABASE_URL=file:./dev.db\n"),
             ("prisma/schema.prisma", "datasource db {\n  provider = \"sqlite\"\n  url = env(\"DATABASE_URL\")\n}"),
             ("prisma/dev.db", "SQLite format 3\0"),
-            ("api/appsettings.Development.json", "{ // why\n \"ConnectionStrings\": { \"Main\": \"Host=localhost;Port=5445;Database=net;Username=n;Password=q\" } }"),
+            (
+                "api/appsettings.Development.json",
+                "{ // why\n \"ConnectionStrings\": { \"Main\": \"Host=localhost;Port=5445;Database=net;Username=n;Password=q\" } }",
+            ),
             ("data/notes.db", "no database"),
             ("node_modules/x/test.sqlite", "SQLite format 3\0"),
         ]);

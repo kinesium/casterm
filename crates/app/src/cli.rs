@@ -6,7 +6,7 @@ use std::path::PathBuf;
 use anyhow::{Result, bail};
 use casterm_proto::client::Connection;
 use casterm_proto::request::{Browse, Debugging, NewAgent, NewReview, Open};
-use casterm_proto::{Request, paths};
+use casterm_proto::{PaneId, Request, paths};
 use clap::{Parser, Subcommand};
 use serde_json::Value;
 
@@ -82,6 +82,11 @@ fn ask(request: Request) -> Result<()> {
     }
 }
 
+/// The pane this runs in.
+fn own_pane() -> Option<PaneId> {
+    std::env::var(paths::PANE_VAR).ok().and_then(|pane| pane.parse().ok())
+}
+
 /// Fills in the current folder, which the daemon cannot know, and makes paths whole.
 pub fn in_this_folder(mut request: Request) -> Result<Request> {
     let here = std::env::current_dir()?;
@@ -115,9 +120,13 @@ pub fn in_this_folder(mut request: Request) -> Result<Request> {
         | Request::Rename { symbol, .. } => whole(&mut symbol.path),
         Request::Diagnostics { paths, .. } => paths.iter_mut().for_each(whole),
         Request::Propose { path, text, .. } => [path, text].into_iter().for_each(whole),
+        Request::Database { cwd, pane, .. } => {
+            whole(cwd.get_or_insert_default());
+            *pane = own_pane();
+        }
         Request::Debug { cwd, pane, action } => {
             whole(cwd.get_or_insert_default());
-            *pane = std::env::var(paths::PANE_VAR).ok().and_then(|pane| pane.parse().ok());
+            *pane = own_pane();
             if let Debugging::Break { path, .. } | Debugging::Clear { path, .. } = action {
                 whole(path);
             }

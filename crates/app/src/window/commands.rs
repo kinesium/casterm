@@ -47,12 +47,17 @@ pub const PROPOSAL: &str = "Proposal";
 /// What the user opened in the island, which has Tab for itself.
 pub const ISLAND: &str = "Island";
 pub const BROWSER: &str = "Browser";
+/// The database pane, with what takes the focus in it.
+pub const DATABASE: &str = "Database";
+/// A cell of its rows that is written into, which goes on to the next one with Tab.
+pub const CELL: &str = "Cell";
+const IN_DATABASE: &str = "Database || (Database > Input) || (Database > DataTable)";
 /// Everywhere, but where the same chord does something with what the user is in.
 const WINDOW: &str = "Workspace";
 /// Every key without ⌘ is the program's in a terminal, but for Ctrl+Tab.
 const BUT_TERMINAL: &str = "!Terminal";
 /// Where the kit binds no editing keys, since nothing of its own is typed into there.
-const NOT_THE_KITS: &str = "Terminal || Browser";
+const NOT_THE_KITS: &str = "Terminal || Browser || DataTable";
 /// The editor, with the text in it, which has chords of its own.
 const IN_EDITOR: &str = "CodeEditor || (CodeEditor > Input)";
 /// Where there is code that is not the user's alone.
@@ -116,6 +121,7 @@ commands! {
     OpenCanvas "open-canvas" "Open canvas" None, ["cmd-shift-y"];
     OpenBrowser "open-browser" "Open browser" None, ["cmd-shift-i"];
     OpenDebugger "open-debugger" "Open debugger" None, ["cmd-shift-u"];
+    OpenDatabases "open-databases" "Open databases" None, ["cmd-shift-s"];
 
     Run "run" "Run…" None, ["cmd-r"];
     DebugRun "debug-run" "Debug…" None, ["cmd-shift-r"];
@@ -158,6 +164,8 @@ commands! {
     TogglePreview "toggle-preview" "Show Markdown as a document, or its text" Some(IN_EDITOR), ["cmd-shift-v"];
     SendToAgent "send-to-agent" "Send the selection to the agent" Some(CODE), ["cmd-enter"];
 
+    RunStatement "run-statement" "Run the statement, or apply the changes" Some(IN_DATABASE), ["cmd-enter"];
+
     NextChange "next-change" "Next change" Some(CHANGES), ["f7"];
     PreviousChange "previous-change" "Previous change" Some(CHANGES), ["shift-f7"];
     RevertLines "revert-lines" "Revert the selected lines" Some(REVIEW), ["cmd-alt-z"];
@@ -176,7 +184,7 @@ pub struct GoToTab(pub usize);
 pub struct GoToSession(pub usize);
 
 /// What the kit has keys do in the whole window: go to the next control or the one before, open a menu, and copy where
-/// Ctrl does that. In a terminal its program gets them, and in the island the focus stays.
+/// Ctrl does that. In a terminal its program gets them, and in the island and in a cell they go elsewhere.
 const KITS_KEYS: [&str; 4] = ["tab", "shift-tab", "shift-f10", "ctrl-c"];
 
 /// The kit's own bindings, as it left them.
@@ -193,7 +201,7 @@ pub fn bind(config: &Config, cx: &mut App) {
     }
     let mut bindings = cx.global::<KitsBindings>().0.clone();
     for chord in KITS_KEYS {
-        bindings.extend(bindings_of(chord, NoAction.boxed_clone(), Some("Terminal || Island"), cx));
+        bindings.extend(bindings_of(chord, NoAction.boxed_clone(), Some("Terminal || Island || Cell"), cx));
     }
     for command in COMMANDS {
         for chord in command.chords {

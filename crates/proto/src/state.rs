@@ -138,6 +138,15 @@ pub enum PaneContent {
         path: PathBuf,
     },
     Debug,
+    /// The databases of the project.
+    Database {
+        /// The one that shows, by its name; the first without one.
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        on: Option<String>,
+        /// The table whose rows show, with its schema.
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        table: Option<(String, String)>,
+    },
     /// What changed since a commit, for the user to look through and revert.
     Review {
         base: String,
@@ -166,6 +175,7 @@ impl PaneContent {
             Self::Notes { .. } => Kind::Notes,
             Self::Canvas { .. } => Kind::Canvas,
             Self::Debug => Kind::Debug,
+            Self::Database { .. } => Kind::Database,
             Self::Review { .. } => Kind::Review,
             Self::Proposal { .. } => Kind::Proposal,
         }

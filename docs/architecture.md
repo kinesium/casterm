@@ -5,7 +5,7 @@ Casterm is one Rust program that plays four parts: the window, the daemon, the c
 ```text
 window (GPUI) ─┐                          ┌─ terminals: a PTY and a Ghostty engine each
 command line ──┤                          ├─ sessions, tabs, panes, and what agents do
-MCP server ────┼── Unix socket ── daemon ─┼─ language servers and the debugger
+MCP server ────┼── Unix socket ── daemon ─┼─ language servers, the debugger and databases
 Castro ────────┤   one Request enum       ├─ run configurations
 phone, browser ┘   (WebSocket for these)  └─ state and screens on disk
 ```
@@ -90,6 +90,20 @@ phone, browser ┘   (WebSocket for these)  └─ state and screens on disk
   Breakpoints are by file and count for every program.
   Of two starts the last one counts, also while the first is still being built, and what was debugged in a session ends with it.
   Any command starts under the debugger that its first word tells, as tests are what agents debug most.
+- **A project's own files say how its databases are reached.**
+  They name them already, for the project's own programs, so nothing has to be set up, and what changes there counts at once.
+  An address names a service of a Compose file as the containers know it, so it is turned into the port it has on this computer.
+  A password stays in those files, or in the keychain for a database the user adds: windows, agents and the state get the address without it.
+  The keychain is asked through the system's own tool, since it gives what an app stored only to that very build of it, and the user would be asked for every password again after each upgrade.
+- **A database has two sessions, and agents get the one that only looks.**
+  In the other one, what the user set or began stays, and changes to rows become a part of a transaction the user has open.
+  Whether a statement changes something cannot be told from its text, as a function it calls may, so the database itself has to refuse it: Postgres in a read-only transaction, SQLite with a file opened for reading.
+  An agent's statement that is of another kind waits for the user, for as long as an agent waits for it, and then runs in the user's session.
+  A tool may not wait as long as a user thinks, so an agent is told to ask the same again, and one that does hears of the first one rather than running it twice.
+- **A database answers in text, page by page.**
+  Postgres's simple protocol writes every type as people read it, so none has to be known here, and a value is written back as text too, which the database reads as what the column is.
+  A page is read with `LIMIT` around the statement, which runs again for the next one.
+  A cursor would keep a transaction open for as long as a pane shows rows.
 - **Answers about code are whole, or say what they wait for.**
   Language servers answer while they load, and then from half a project: that nothing uses a symbol, or that an import is its definition.
   So what agents ask waits until a server has loaded, and an answer that would take too long says what the server is doing instead.
@@ -171,6 +185,7 @@ phone, browser ┘   (WebSocket for these)  └─ state and screens on disk
 | `git` | The git client |
 | `paper` | Boards, notes and canvases |
 | `lang` | Language servers, debug adapters and run configurations |
+| `data` | A project's databases: where they are, what is in them, and SQL |
 | `server` | The daemon |
 | `app` | The window, the command line and the MCP server |
 
@@ -212,6 +227,11 @@ Each file starts with what it is, so `head -1` of a folder's files is its table 
 | Saving, and what happens as a file changes on disk | `save` and `follow_disk` in `app/src/panes/editor` |
 | When a server has loaded, what it is told of files, and how it says what is wrong | `progress.rs`, `server.rs` and `problems.rs` in `lang/src/languages` |
 | What a project can run | `lang/src/runs.rs` |
+| Which files name databases, and how | `data/src/found.rs`; what an address may look like, `address.rs` beside it |
+| What a kind of database does | `postgres.rs` and `sqlite.rs` in `data/src`; another kind is one more of them |
+| What is offered while someone writes SQL | `data/src/complete.rs` |
+| What agents ask databases, and what waits for the user | `server/src/databases.rs`; how the user sees it, `asked.rs` in `app/src/panes/database` |
+| Rows, how they are changed, and the SQL for it | `app/src/panes/database/grid.rs`, on `data/src/written.rs` |
 | Which agents are known, and how | `server/src/agents/rules.toml` |
 | How an agent's question and its answers are read, and how one is given | `server/src/agents/questions.rs` |
 | What agents show the user, and what they are told of it | `server/src/reviews.rs` and `server/src/locations.rs` |

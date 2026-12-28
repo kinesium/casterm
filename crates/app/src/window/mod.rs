@@ -1,7 +1,7 @@
 //! The windows: tabs on top, panes as tiles, and sidebars beside them.
 
 mod above;
-mod agents;
+pub mod agents;
 mod carry;
 pub mod closing;
 pub mod commands;

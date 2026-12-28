@@ -15,10 +15,14 @@ const SERVICE: &str = "Casterm";
 
 /// Keeps a password for an address, in place of the one it has.
 pub fn keep(address: &str, password: &Secret) -> Result<()> {
-    ensure!(cfg!(target_os = "macos"), "a password can only be kept in a Mac's keychain; name the address in .env instead");
+    ensure!(
+        cfg!(target_os = "macos"),
+        "a password can only be kept in a Mac's keychain; name the address in .env instead"
+    );
     // Written into the tool, and not on its command line, which every program sees.
     let bytes: String = password.reveal().bytes().map(|byte| format!("{byte:02x}")).collect();
-    let mut tool = Command::new(TOOL).arg("-i").stdin(Stdio::piped()).stdout(Stdio::null()).stderr(Stdio::piped()).spawn()?;
+    let mut tool =
+        Command::new(TOOL).arg("-i").stdin(Stdio::piped()).stdout(Stdio::null()).stderr(Stdio::piped()).spawn()?;
     let wanted = format!("add-generic-password -U -s {SERVICE} -a {} -X {bytes}\n", quoted(address));
     if let Some(mut stdin) = tool.stdin.take() {
         stdin.write_all(wanted.as_bytes())?;

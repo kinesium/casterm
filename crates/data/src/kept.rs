@@ -27,7 +27,8 @@ pub struct Added {
 
 impl Added {
     pub fn address(&self) -> Option<Address> {
-        Address::read(&self.address, &paths::user_home()).or_else(|| Some(Address::Sqlite(paths::expand(&self.address))))
+        Address::read(&self.address, &paths::user_home())
+            .or_else(|| Some(Address::Sqlite(paths::expand(&self.address))))
     }
 }
 
@@ -48,7 +49,8 @@ impl Kept {
     pub fn add(&mut self, address: &str, root: &Path) -> Result<String> {
         let path = root.join(paths::expand(address));
         let read = Address::read(address, root).or_else(|| path.is_file().then_some(Address::Sqlite(path)));
-        let address = read.context("this is no address of a database, such as postgres://me@example.com/shop or a file")?;
+        let address =
+            read.context("this is no address of a database, such as postgres://me@example.com/shop or a file")?;
         let shown = address.to_string();
         if let Some(password) = address.password() {
             keychain::keep(&shown, password)?;

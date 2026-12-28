@@ -3,6 +3,7 @@
 //! The daemon holds the sessions with them. Nothing that leaves this crate has a password.
 
 mod address;
+pub mod answers;
 mod complete;
 mod found;
 mod kept;
@@ -11,6 +12,7 @@ mod page;
 mod postgres;
 pub mod sql;
 mod sqlite;
+pub mod written;
 
 use std::collections::HashMap;
 use std::path::PathBuf;
@@ -21,7 +23,7 @@ use anyhow::{Result, anyhow, bail, ensure};
 use casterm_proto::database::{Database, Rows, Table};
 
 pub use self::address::{Address, Secret};
-pub use self::complete::{Suggestion, complete};
+pub use self::complete::{Is, Suggestion, complete};
 use self::kept::Kept;
 
 /// A project, and the folder in which Casterm keeps what the user says of its databases.
@@ -53,7 +55,7 @@ struct Link {
 }
 
 enum Session {
-    Postgres(postgres::Session),
+    Postgres(Box<postgres::Session>),
     Sqlite(sqlite::Session),
 }
 
@@ -63,7 +65,7 @@ enum Known {
 }
 
 enum Stop {
-    Postgres(postgres::Stop),
+    Postgres(Box<postgres::Stop>),
     Sqlite(Arc<rusqlite::InterruptHandle>),
 }
 
@@ -283,7 +285,7 @@ impl Link {
                     let address = self.of.address.clone();
                     server.password = tokio::task::spawn_blocking(move || keychain::password(&address)).await?;
                 }
-                Ok(Session::Postgres(postgres::Session::connect(&server).await?))
+                Ok(Session::Postgres(Box::new(postgres::Session::connect(&server).await?)))
             }
         }
     }
@@ -335,7 +337,7 @@ impl Session {
 
     fn stop(&self) -> Stop {
         match self {
-            Self::Postgres(session) => Stop::Postgres(session.stop()),
+            Self::Postgres(session) => Stop::Postgres(Box::new(session.stop())),
             Self::Sqlite(session) => Stop::Sqlite(session.stop()),
         }
     }

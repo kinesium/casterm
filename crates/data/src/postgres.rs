@@ -107,7 +107,8 @@ impl Session {
             known.tables.push(table);
         }
         for row in self.texts(COLUMNS).await? {
-            let [Some(table), Some(number), Some(name), Some(kind), Some(is_nullable), Some(is_given)] = &row[..] else {
+            let [Some(table), Some(number), Some(name), Some(kind), Some(is_nullable), Some(is_given)] = &row[..]
+            else {
                 continue;
             };
             let Some((table, columns)) = known.places.get_mut(&table.parse()?) else { continue };
@@ -196,24 +197,35 @@ impl Session {
         Ok(page.finish(named, has_pages, source, started))
     }
 
-    /// Makes changes that each are to one row, or none of them.
+    /// Makes changes that each are to one row, or none of them. In a transaction the user began they are a part of it,
+    /// for the user to commit.
     pub async fn apply(&self, statements: &[String]) -> Result<()> {
-        self.client.batch_execute("BEGIN").await.map_err(|error| told(&error, ""))?;
+        // Only the first statement of a transaction is as old as that.
+        let began = self.texts("SELECT now() < statement_timestamp()").await?;
+        let is_inside = began.first().is_some_and(|row| row[0].as_deref() == Some("t"));
+        let [begin, commit, undo] = if is_inside {
+            ["SAVEPOINT casterm", "RELEASE SAVEPOINT casterm", "ROLLBACK TO SAVEPOINT casterm"]
+        } else {
+            ["BEGIN", "COMMIT", "ROLLBACK"]
+        };
+        self.client.batch_execute(begin).await.map_err(|error| told(&error, ""))?;
         for statement in statements {
             let done = self.client.simple_query(statement).await.map_err(|error| told(&error, statement));
-            let changed = done.map(|messages| messages.iter().find_map(|message| match message {
-                SimpleQueryMessage::CommandComplete(count) => Some(*count),
-                _ => None,
-            }));
+            let changed = done.map(|messages| {
+                messages.iter().find_map(|message| match message {
+                    SimpleQueryMessage::CommandComplete(count) => Some(*count),
+                    _ => None,
+                })
+            });
             let failed = match changed {
                 Ok(Some(1)) => continue,
                 Ok(count) => page::not_one(statement, count.unwrap_or(0)),
                 Err(error) => error,
             };
-            self.client.batch_execute("ROLLBACK").await?;
+            self.client.batch_execute(undo).await?;
             return Err(failed);
         }
-        self.client.batch_execute("COMMIT").await.map_err(|error| told(&error, ""))
+        self.client.batch_execute(commit).await.map_err(|error| told(&error, ""))
     }
 }
 
@@ -264,7 +276,7 @@ fn told(error: &Error, statement: &str) -> anyhow::Error {
         ErrorPosition::Internal { .. } => None,
     });
     let mut words = said.message().to_owned();
-    if let Some(line) = line.filter(|_| statement.trim().contains('\n')) {
+    if let Some(line) = line.filter(|line| *line > 1) {
         words.push_str(&format!(", in line {line}"));
     }
     for more in [said.detail(), said.hint()].into_iter().flatten() {

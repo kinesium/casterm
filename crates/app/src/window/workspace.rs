@@ -29,6 +29,7 @@ use super::tiles::{Drawn, GAP, Resizing, space_in};
 use super::top::{self, Strip};
 use super::windows;
 use crate::panes::browser::BrowserPane;
+use crate::panes::database::DatabasePane;
 use crate::panes::editor::EditorPane;
 use crate::panes::{Left, PaneView};
 
@@ -428,6 +429,12 @@ impl Workspace {
         saved.filter(|(_, left)| !left.is_empty()).collect()
     }
 
+    /// How many rows are changed in some panes and not in their databases.
+    pub fn unapplied(&self, of: &dyn Fn(PaneId) -> bool, cx: &App) -> usize {
+        let views = self.views.iter().filter(|(pane, _)| of(**pane)).map(|(_, view)| view);
+        views.filter_map(|view| view.as_a::<DatabasePane>()).map(|database| database.read(cx).unapplied(cx)).sum()
+    }
+
     pub fn find(&mut self, mode: Mode, window: &mut Window, cx: &mut Context<Self>) {
         let state = state(cx);
         let root = self.here(&state, cx).map_or_else(paths::user_home, |(session, _)| session.root.clone());
@@ -624,6 +631,7 @@ impl Workspace {
             OpenCanvas => |this, _window, cx| this.open_tool(Kind::Canvas, cx);
             OpenBrowser => |this, _window, cx| this.open_tool(Kind::Browser, cx);
             OpenDebugger => |this, _window, cx| this.open_tool(Kind::Debug, cx);
+            OpenDatabases => |this, _window, cx| this.open_tool(Kind::Database, cx);
             DebugContinue => |this, _window, cx| this.debug(Debugging::Continue, cx);
             DebugOver => |this, _window, cx| this.debug(Debugging::Over, cx);
             DebugInto => |this, _window, cx| this.debug(Debugging::Into, cx);

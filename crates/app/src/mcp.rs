@@ -26,9 +26,11 @@ them, so prefer them to doing the same out of sight:
 - `debug` to see where a program or a test stops or fails and what its values are, in place of prints, pdb or --inspect. \
 It takes any command, such as `pytest -q` or `npx vitest run cart`.
 - `run` for servers and whatever else goes on, in place of a shell command in the background. `runs` lists them.
+- `database` to look into the project's databases, in place of psql or a script. It knows how to reach them.
 - `definition`, `usages` and `diagnostics` for code, where text search misses or finds too much.
 - `open`, `review`, `draw` and `notify` to show the user something, and `location` for where they are.
-What you open appears beside you and moves nobody. `panes` lists what is open, with the ids others take.";
+What you open appears beside you and moves nobody. `panes` lists what is open, with the ids others take. Where you \
+leave out `pane` or `cwd`, it is your own pane or folder.";
 
 pub fn serve() -> Result<()> {
     let tools = tools();
@@ -109,6 +111,7 @@ fn tools() -> Vec<Value> {
         shorten(&mut input);
         // Of a struct the request's fields come from, not of the request.
         input.as_object_mut()?.remove("description");
+        leave_out_what_is_said_once(&mut input);
         let mut description = variant["description"].as_str().unwrap_or_default().to_owned();
         if let Some(Value::Array(actions)) = input.as_object_mut()?.remove("oneOf") {
             description.push_str(&join(&mut input, actions)?);
@@ -156,6 +159,16 @@ fn join(input: &mut Value, actions: Vec<Value>) -> Option<String> {
     input["type"] = "object".into();
     input["required"] = json!(["action"]);
     Some(lines)
+}
+
+/// Drops what every tool would say of a pane or a folder that may be left out, as the instructions say it for all.
+fn leave_out_what_is_said_once(input: &mut Value) {
+    let needed = input["required"].as_array().cloned().unwrap_or_default();
+    for field in ["pane", "cwd"].into_iter().filter(|field| !needed.contains(&json!(field))) {
+        if let Some(field) = input["properties"].get_mut(field).and_then(Value::as_object_mut) {
+            field.remove("description");
+        }
+    }
 }
 
 /// Drops what a schema says without telling an agent anything, since every session pays for the tools' schemas.

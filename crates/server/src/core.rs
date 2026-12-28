@@ -19,6 +19,7 @@ use tokio::sync::oneshot;
 
 use crate::agents::Agents;
 use crate::config::Config;
+use crate::databases::Queries;
 use crate::disk::Disk;
 use crate::locations::Locations;
 use crate::pty::FromProgram;
@@ -86,6 +87,7 @@ pub(crate) struct Core {
     pub waits: Vec<Wait>,
     pub languages: Languages,
     pub debugger: Debugger,
+    pub queries: Queries,
     /// Where other devices reach this daemon, while the state says that they may.
     pub remote: Option<Listening>,
     pub locations: Locations,
@@ -130,6 +132,7 @@ impl Core {
             waits: Vec::new(),
             languages,
             debugger,
+            queries: Queries::default(),
             remote: None,
             locations: Locations::default(),
             proposals: HashMap::new(),
@@ -164,6 +167,7 @@ impl Core {
             Message::Subscribe(subscriber) => {
                 if subscriber.agent.is_none() {
                     let _ = subscriber.events.send(Event::State(self.state.clone()));
+                    let _ = subscriber.events.send(Event::Asked(self.queries.asked.clone()));
                 }
                 self.subscribers.push(subscriber);
                 self.tell_locations();

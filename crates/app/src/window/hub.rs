@@ -10,6 +10,7 @@ use std::time::{Duration, Instant};
 
 use anyhow::bail;
 use casterm_proto::client::{Connection, exchange, write_line};
+use casterm_proto::database::Asked;
 use casterm_proto::debugger::{DebuggerState, Program};
 use casterm_proto::event::{Envelope, protocol};
 use casterm_proto::{Event, PaneId, Reply, Request, State, paths};
@@ -26,6 +27,8 @@ pub struct Hub {
     /// Whether the daemon has said yet what its state is.
     pub knows_state: bool,
     pub debugger: Rc<DebuggerState>,
+    /// What agents asked the databases.
+    pub queries: Rc<Vec<Asked>>,
     /// What each language server that is not ready does.
     pub servers: BTreeMap<String, ServerState>,
     /// A line to show in a file whose editor may still be opening.
@@ -208,6 +211,7 @@ impl Hub {
             state: Rc::default(),
             knows_state: false,
             debugger: Rc::default(),
+            queries: Rc::default(),
             servers: BTreeMap::new(),
             reveal: None,
             lost_since: None,
@@ -285,6 +289,7 @@ impl Hub {
                     }
                 }
             }
+            Event::Asked(asked) => self.queries = Rc::new(asked.clone()),
             Event::Reveal { path, line } => self.reveal = Some((path.clone(), *line)),
             Event::LanguageServer { name, languages, status: Some(status), install } => {
                 let state =

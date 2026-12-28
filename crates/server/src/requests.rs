@@ -160,6 +160,9 @@ impl Core {
                 later(async move { debugger.variables(&folder, reference).await })
             }
 
+            Request::Database { on, cwd, pane, action } => return self.database(on, cwd, pane, action, answer),
+            Request::Data { root, on, action } => later(self.data(root, on, action)),
+
             Request::Board { paper } => now(self.board(paper)),
             Request::AddCard { text, column, paper } => {
                 now(self.change_board(paper, |board| board.add(&text, column.as_deref())))

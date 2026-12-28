@@ -19,6 +19,7 @@ use super::kept::{self, Frame, Kept};
 use super::top;
 use super::workspace::Workspace;
 use crate::panes::Left;
+use crate::panes::database;
 use crate::panes::editor::{EditorPane, ask_to_save};
 
 #[derive(Default)]
@@ -550,9 +551,23 @@ pub fn end(act: fn(&mut App), cx: &mut App) {
     once_settled(|_| true, act, cx);
 }
 
-/// Does something that takes panes away, once the text in them is saved or the user has said what becomes of what cannot
-/// be.
+/// Does something that takes panes away, once the user has let go of changes to rows in them, and the text in them is
+/// saved or the user has said what becomes of what cannot be.
 pub fn once_settled(goes: impl Fn(PaneId) -> bool + 'static, act: impl FnOnce(&mut App) + 'static, cx: &mut App) {
+    // Deferred, since a window in the middle of a click cannot be reached.
+    cx.defer(move |cx| {
+        let open = cx.global::<Windows>().open.clone();
+        match open.iter().map(|shown| shown.workspace.read(cx).unapplied(&goes, cx)).sum() {
+            0 => once_saved(goes, act, cx),
+            rows => {
+                let then = |cx: &mut App| once_saved(goes, act, cx);
+                once_agreed(database::drops(rows), database::ONLY_HERE, &database::DROP, then, cx);
+            }
+        }
+    });
+}
+
+fn once_saved(goes: impl Fn(PaneId) -> bool + 'static, act: impl FnOnce(&mut App) + 'static, cx: &mut App) {
     // Deferred, since a window in the middle of a click cannot be reached.
     cx.defer(move |cx| {
         let open = cx.global::<Windows>().open.clone();
@@ -616,7 +631,9 @@ mod tests {
     use std::path::{Path, PathBuf};
     use std::time::Duration;
 
+    use casterm_proto::database::{Cell, Column, Database, Engine, RowColumn, Rows, Source, Table};
     use casterm_proto::event::Envelope;
+    use casterm_proto::request::Data;
     use casterm_proto::{
         Agent, AgentState, Ask, Event, Pane, PaneContent, PaneId, Reply, Request, Session, Side, State, TabId, paths,
     };
@@ -806,6 +823,7 @@ mod tests {
                     let pane = state.panes.get_mut(&pane).unwrap();
                     (pane.content, pane.title) = (content, title);
                 }
+                Request::Data { action, .. } => return database(&action),
                 Request::OpenSession { path, new, .. } => {
                     if let Some(known) = state.sessions.iter().find(|session| !new && session.root == path) {
                         return json!({ "session": known.id });
@@ -971,6 +989,41 @@ mod tests {
     fn add_pane(state: &mut State, id: PaneId, content: PaneContent) {
         let pane = Pane { id, content, title: format!("pane {id}"), cwd: "/".into(), agent: None, exited: None };
         state.panes.insert(id, pane);
+    }
+
+    /// What a database answers that has one table with one row.
+    fn database(action: &Data) -> Value {
+        let database = Database {
+            name: "shop".into(),
+            engine: Engine::Sqlite,
+            address: "shop.db".into(),
+            from: vec!["shop.db".into()],
+            is_open_to_agents: false,
+        };
+        let column = |name: &str, is_key| Column {
+            name: name.into(),
+            kind: "text".into(),
+            is_nullable: false,
+            is_key,
+            is_given: false,
+            refers_to: None,
+        };
+        let (schema, name) = ("main".to_owned(), "users".to_owned());
+        let shown = |name: &str| RowColumn { name: name.into(), kind: "text".into() };
+        match action {
+            Data::List => json!([database]),
+            Data::Tables { .. } => {
+                let columns = vec![column("id", true), column("name", false)];
+                json!([Table { schema, name, is_view: false, columns }])
+            }
+            Data::Run { .. } => json!(Rows {
+                columns: vec![shown("id"), shown("name")],
+                rows: vec![vec![Cell::Text("1".into()), Cell::Text("Ana".into())]],
+                source: Some(Source { schema, table: name, columns: vec![Some("id".into()), Some("name".into())] }),
+                ..Rows::default()
+            }),
+            _ => Value::Null,
+        }
     }
 
     /// An agent that waits for a yes or a no.
@@ -1568,5 +1621,34 @@ mod tests {
         desk.activate(0);
         desk.press("cmd-q");
         assert!(desk.within(0, |it, _, cx| it.island.read(cx).is_open()));
+    }
+
+    #[test]
+    fn changes_to_rows_go_from_window_to_window_and_are_lost_only_when_the_user_says_so() {
+        let mut desk = Desk::new();
+        let content = PaneContent::Database { on: None, table: Some(("main".into(), "users".into())) };
+        desk.change(|state| state.panes.get_mut(&120).unwrap().content = content);
+        desk.press("cmd-2");
+        desk.press("right enter");
+        desk.cx.simulate_input(desk.windows()[0], "Eva");
+        desk.settle();
+        desk.press("enter");
+        let changed = |desk: &mut Desk, window| desk.within(window, |it, _, cx| it.unapplied(&|_| true, cx));
+        assert_eq!(changed(&mut desk, 0), 1);
+
+        desk.press("cmd-1 cmd-n");
+        desk.activate(1);
+        let pane = desk.state.focused().unwrap();
+        desk.change(|state| state.move_pane(120, pane, Side::Right).unwrap());
+        assert_eq!([0, 1].map(|window| changed(&mut desk, window)), [0, 1]);
+        let window = desk.windows()[1];
+        desk.act_as(|cx| close(window, cx));
+        assert_eq!((desk.windows().len(), changed(&mut desk, 0)), (1, 1));
+
+        desk.activate(0);
+        desk.press("cmd-q");
+        assert!(desk.asks());
+        desk.press("escape");
+        assert_eq!(changed(&mut desk, 0), 1);
     }
 }
