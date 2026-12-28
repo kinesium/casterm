@@ -23,7 +23,7 @@ How strong, how large and how fast is in the code, each in one place, which [arc
   It never takes the keyboard, and it never lies over a tab.
 - **Nothing is said twice.**
   While the sessions are in their sidebar, agents ask there, and the island only burns.
-  An editor's bar says where its file is, as the header over it has the name.
+  An editor's bar says where its file is, as the header over it has the name, and that it is only read where nobody may write it, as nothing happens then when one types.
 - **Nothing is squeezed.**
   Tabs, and sheets from above, keep a size at which one can tell them apart, and what does not fit is scrolled to.
 - **Step back to see, step in to work.**

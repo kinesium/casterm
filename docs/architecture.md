@@ -138,6 +138,15 @@ phone, browser ┘   (WebSocket for these)  └─ state and screens on disk
   So what agents ask waits until a server has loaded, and an answer that would take too long says what the server is doing instead.
   One server runs for a project, not for each package in it, and ends when nobody has needed it for a while; `rust-analyzer` takes 1.8 GB for this repository alone.
   It goes by the text that editors hold, and otherwise by the disk, which agents change without telling anyone.
+  A project that did not load is said with its reason where nothing is found in it, as an agent would take "Nothing found" for the truth.
+- **What a server leads to is asked of that server.**
+  A definition may be in a package, or in source that a generator makes and that is in no file.
+  Another server for such a file would load the package as a project of its own, or know nothing of it, so the one that led there is asked about it from then on.
+  Source without a file is written to one that is only read, as editors open and agents read nothing else.
+- **Roslyn loads every C# project that builds.**
+  It knows only what it is told to load: the solution that holds a file's project, also one beside it or above its submodule, and else the project with all it refers to.
+  It gives up a project over an empty entry in its list of frameworks, as in `net10.0-ios;net10.0;`, which builds, and says so only in its log.
+  So it runs with a variable by which MSBuild reads a file of Casterm's at the end of such projects, which tidies the list for Roslyn alone; [the fault](https://github.com/dotnet/vscode-csharp/issues/5786) is open since 2023, and a project of the user's is not Casterm's to change.
 - **Remote control goes over Tailscale.**
   A phone comes from anywhere then, encrypted, and nobody but the user's own devices finds anything to connect to.
   A way of Casterm's own, such as a relay with [iroh](https://www.iroh.computer), would need a page on a public website, whose owner or thief could take the key of every terminal, and relays that somebody answers for.

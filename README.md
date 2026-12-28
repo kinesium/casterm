@@ -53,7 +53,7 @@ You need Rust and Xcode's command line tools.
 | ⌘⌥ and arrows | Go to the pane beside |
 | ⌘J | Go to the agent that waits for you |
 | ⌘P, ⌘⇧P, ⌘⇧F | Go to file, go to symbol in the project, find in files |
-| ⌘B, ⌘⌥B, ⌥F7, ⇧F6 | Go to definition, to implementations, usages, rename |
+| ⌘B or ⌘ click, ⌘⌥B, ⌥F7, ⇧F6 | Go to definition, to implementations, usages, rename |
 | ⌘↩ | Let the agent that asks go on, in an editor or a diff send the selection to the agent, and in an `.http` file send the request |
 | F7, ⌘⌥Z, ⌘Z | In a review: next change, revert the selected lines, put back what you reverted last |
 | ⌘R, ⌘⇧R, F7 to F9 | Run, debug, and step |
