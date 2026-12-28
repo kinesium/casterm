@@ -64,7 +64,8 @@ impl EditorPane {
         let Some(text) = self.text() else { return };
         let (path, line) = (text.intelligence.path.clone(), text.place(cx).0);
         let known = text.breakpoint(line, cx);
-        let breakpoint = known.unwrap_or(Breakpoint { path, line, condition: None, log: None, verified: true });
+        let words = String::new();
+        let breakpoint = known.unwrap_or(Breakpoint { path, line, words, condition: None, log: None, verified: true });
         let title = match more {
             More::Condition => format!("Stop at line {line} only where this holds, such as total > 5"),
             More::Log => format!("Write this at line {line} instead of stopping, such as total is {{total}}"),

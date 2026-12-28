@@ -70,6 +70,8 @@ pub struct Variable {
 pub struct Breakpoint {
     pub path: PathBuf,
     pub line: u32,
+    /// What the line says, by which it is found again in a file that changed meanwhile.
+    pub words: String,
     pub condition: Option<String>,
     pub log: Option<String>,
     /// Whether the debugger could set it; true while nothing is debugged.

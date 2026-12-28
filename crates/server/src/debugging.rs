@@ -60,7 +60,7 @@ impl Core {
                     let says = line_of(&path, line)?;
                     let does = if log.is_some() { "writes" } else { "stops" };
                     let text = format!("It {does} at {}:{line}: {says}", path.display());
-                    debugger.set(Breakpoint { path, line, condition, log, verified: true }).await?;
+                    debugger.set(Breakpoint { path, line, words: says, condition, log, verified: true }).await?;
                     return Ok(json!({ "text": text }));
                 }
                 Debugging::Clear { path, line } => {

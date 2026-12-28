@@ -3,7 +3,8 @@
 use std::time::Duration;
 
 use casterm_lang::{Debugger, Languages};
-use casterm_proto::Event;
+use casterm_proto::debugger::Breakpoint;
+use casterm_proto::{Event, paths};
 use flume::Sender;
 use tokio::sync::mpsc::unbounded_channel;
 
@@ -28,12 +29,25 @@ pub(crate) fn start(
         }
     });
     let debugger = Debugger::default();
+    let file = paths::home().join("breakpoints.json");
+    let kept = std::fs::read(&file).ok().and_then(|kept| serde_json::from_slice::<Vec<Breakpoint>>(&kept).ok());
+    debugger.remember(kept.unwrap_or_default());
     let (telling, mut changes) = (core.clone(), debugger.changes());
     runtime.spawn(async move {
+        let mut kept = changes.borrow().breakpoints.clone();
         while changes.changed().await.is_ok() {
             tokio::time::sleep(TELL_AFTER).await;
-            let event = Event::Debugger(changes.borrow_and_update().clone());
-            if Core::then(&telling, move |core| core.tell(&event)).await.is_err() {
+            let state = changes.borrow_and_update().clone();
+            let breakpoints = (state.breakpoints != kept).then(|| serde_json::to_vec(&state.breakpoints));
+            kept.clone_from(&state.breakpoints);
+            let (event, file) = (Event::Debugger(state), file.clone());
+            let tell = move |core: &mut Core| {
+                core.tell(&event);
+                if let Some(Ok(breakpoints)) = breakpoints {
+                    core.disk.run(move || drop(paths::write(&file, breakpoints)));
+                }
+            };
+            if Core::then(&telling, tell).await.is_err() {
                 break;
             }
         }

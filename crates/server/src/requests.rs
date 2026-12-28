@@ -2,6 +2,7 @@
 //! its method names. What takes its time runs beside the core.
 
 use std::pin::Pin;
+use std::sync::Arc;
 use std::time::Duration;
 
 use anyhow::{Context, Result, anyhow};
@@ -152,9 +153,15 @@ impl Core {
             }
             Request::LspText { path, text: Some(text), saved } => {
                 // Here and not in the work, so that what is asked next is about this text.
-                languages.hold(&path, text);
+                let text = Arc::from(text);
+                let before = languages.hold(&path, Arc::clone(&text));
+                debugger.keep_with_lines(&path, before.as_deref(), &text);
                 later(async move {
                     languages.tell(&path, saved).await;
+                    if saved {
+                        // What runs may load the file again as it changes, as a server under development does.
+                        debugger.tell_breakpoints(&path).await?;
+                    }
                     Ok(())
                 })
             }

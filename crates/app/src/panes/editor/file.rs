@@ -63,6 +63,8 @@ pub struct TextFile {
     pub root: PathBuf,
     pub marks: Marks,
     shown_marks: LineDecorationCollection,
+    /// The text as it was when it changed last.
+    last: ropey::Rope,
     changes: GutterDecorationCollection,
     _changes: Task<()>,
 }
@@ -286,10 +288,12 @@ impl TextFile {
             root: PathBuf::new(),
             marks: Marks::default(),
             shown_marks,
+            last: ropey::Rope::new(),
             changes,
             _changes: Task::ready(()),
         };
-        file.intelligence.tell(&file.rope(cx), false, cx);
+        file.last = file.rope(cx);
+        file.intelligence.tell(&file.last, false, cx);
         file.refresh_changes(cx);
         file.show_debugger(&Hub::of(cx).read(cx).debugger.clone(), cx);
         file
@@ -318,6 +322,11 @@ impl TextFile {
         self.dirty = text.len() != self.saved.len() || text != self.saved.as_str();
         self.intelligence.tell(&text, false, cx);
         self.forget_failures(cx);
+        let before = std::mem::replace(&mut self.last, text);
+        if !self.marks.is_empty() {
+            self.marks.moved(&before.to_string(), &self.last.to_string());
+            self.show_marks(cx);
+        }
     }
 
     /// Writes the text to the file, whatever the file holds.

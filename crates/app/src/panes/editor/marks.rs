@@ -5,6 +5,7 @@ use std::ops::Range;
 use std::path::Path;
 
 use casterm_git::{Origin, Repo, parse_diff};
+use casterm_lang::text;
 use casterm_proto::debugger::{Breakpoint, DebuggerState, Program};
 use gpui_kit::assets::IconName;
 use gpui_kit::component::ActiveTheme;
@@ -19,6 +20,26 @@ pub struct Marks {
     pub debugger: DebugMarks,
     /// The rows with the names of tests, and what became of those.
     pub tests: Vec<(usize, Option<Sign>)>,
+}
+
+impl Marks {
+    /// Moves them along with their lines at once, before whoever knows says where they are now.
+    pub fn moved(&mut self, before: &str, now: &str) {
+        let Self { debugger: DebugMarks { breakpoints, stopped }, tests } = self;
+        let rows: Vec<&mut usize> = breakpoints
+            .iter_mut()
+            .map(|(row, ..)| row)
+            .chain(tests.iter_mut().map(|(row, _)| row))
+            .chain(stopped.as_mut())
+            .collect();
+        let known: Vec<usize> = rows.iter().map(|row| **row).collect();
+        rows.into_iter().zip(text::moved(before, now, &known)).for_each(|(row, to)| *row = to);
+    }
+
+    pub fn is_empty(&self) -> bool {
+        let DebugMarks { breakpoints, stopped } = &self.debugger;
+        breakpoints.is_empty() && stopped.is_none() && self.tests.is_empty()
+    }
 }
 
 impl LineDecorationProvider for Marks {

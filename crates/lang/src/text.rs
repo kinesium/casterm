@@ -108,6 +108,25 @@ fn lines(text: &str) -> Vec<&str> {
     text.split_inclusive('\n').collect()
 }
 
+/// Where some rows of a text are in another one that was made of it. One that is gone, or says something else now, is
+/// where that is which took its place.
+pub fn moved(old: &str, new: &str, rows: &[usize]) -> Vec<usize> {
+    let differences = differences(&lines(old), &lines(new));
+    let moved = |row: &usize| {
+        let mut to = *row;
+        for (was, is) in &differences {
+            if was.contains(row) {
+                return is.start + (row - was.start).min(is.len().saturating_sub(1));
+            }
+            if was.end <= *row {
+                to = is.end + (row - was.end);
+            }
+        }
+        to
+    };
+    rows.iter().map(moved).collect()
+}
+
 /// The changes that make one text of another, as ranges of its bytes, each as small as it can be.
 pub fn changes(old: &str, new: &str) -> Vec<(Range<usize>, String)> {
     let (old_lines, new_lines) = (lines(old), lines(new));
@@ -175,6 +194,15 @@ mod tests {
         assert_eq!(made("a\n", "a\nb"), [(2..2, "b".into())]);
         assert_eq!(made("", "a"), [(0..0, "a".into())]);
         assert_eq!(made("a\n", "a\n"), []);
+    }
+
+    #[test]
+    fn rows_stay_with_their_lines_as_others_come_and_go() {
+        let old = "a\nb\nc\nd\ne\n";
+        assert_eq!(moved(old, "new\na\nb\nc\nd\ne\n", &[0, 3]), [1, 4]);
+        assert_eq!(moved(old, "a\nd\nmore\ne\n", &[0, 1, 3, 4]), [0, 1, 1, 3], "the line of a row is gone");
+        assert_eq!(moved(old, "a\nb\nc is\nlonger\nd\ne\n", &[1, 2, 3]), [1, 2, 4]);
+        assert_eq!(moved(old, old, &[2, 9]), [2, 9]);
     }
 
     #[test]

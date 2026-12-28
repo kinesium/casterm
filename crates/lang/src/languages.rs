@@ -150,9 +150,9 @@ impl Languages {
         crate::text::read(&bytes).map(|(text, _)| text).with_context(|| format!("{} is no text file", path.display()))
     }
 
-    /// Takes an editor's text for a file. What is asked from here on is about this text.
-    pub fn hold(&self, path: &Path, text: String) {
-        lock(&self.0.held).insert(path.to_owned(), text.into());
+    /// Takes an editor's text for a file, and gives the one it had before. What is asked from here on is about this text.
+    pub fn hold(&self, path: &Path, text: Arc<str>) -> Option<Arc<str>> {
+        lock(&self.0.held).insert(path.to_owned(), text)
     }
 
     /// Takes note that no editor holds a file any more, or any file at all without one, which is then about the disk

@@ -25,6 +25,7 @@ use tokio::task::JoinHandle;
 
 use crate::languages::KNOWN;
 use crate::launch::{Host, Launch};
+use crate::text;
 use crate::tools::Tool;
 use crate::wire::{self, Peer, lock};
 
@@ -306,6 +307,10 @@ impl Debugger {
         }
         let files: BTreeSet<PathBuf> = self.state().breakpoints.into_iter().map(|it| it.path).collect();
         for path in files {
+            // Whoever changed it since, as agents do without telling anyone, it is this text that runs.
+            if let Some((now, _)) = std::fs::read(&path).ok().and_then(|bytes| text::read(&bytes)) {
+                self.keep_with_lines(&path, None, &now);
+            }
             self.set_breakpoints(connection, &path).await?;
         }
         let filters = abilities["exceptionBreakpointFilters"].as_array().into_iter().flatten();
@@ -609,6 +614,46 @@ impl Debugger {
         Ok(was)
     }
 
+    /// Keeps the breakpoints of a file with their lines as its text changes. Without the text it was before, they are
+    /// looked for by what their lines said.
+    pub fn keep_with_lines(&self, path: &Path, before: Option<&str>, now: &str) {
+        let own = |it: &Breakpoint| it.path == path;
+        if !self.0.state.borrow().breakpoints.iter().any(own) || before == Some(now) {
+            return;
+        }
+        let says: Vec<&str> = now.lines().map(str::trim).collect();
+        let place = |it: &Breakpoint| {
+            let row = it.line.saturating_sub(1) as usize;
+            match before {
+                Some(before) => text::moved(before, now, &[row])[0],
+                None if says.get(row) == Some(&it.words.as_str()) => row,
+                None => {
+                    let alike = (0..says.len()).filter(|at| says[*at] == it.words);
+                    alike.min_by_key(|at| at.abs_diff(row)).unwrap_or(row)
+                }
+            }
+        };
+        self.0.state.send_if_modified(|state| {
+            let before = state.breakpoints.clone();
+            for breakpoint in state.breakpoints.iter_mut().filter(|it| own(it)) {
+                let row = place(breakpoint).min(says.len().saturating_sub(1));
+                breakpoint.line = row as u32 + 1;
+                says.get(row).copied().unwrap_or_default().clone_into(&mut breakpoint.words);
+            }
+            // Of those whose lines became one, one remains.
+            let mut lines = BTreeSet::new();
+            state.breakpoints.retain(|it| lines.insert((it.path.clone(), it.line)));
+            state.breakpoints != before
+        });
+    }
+
+    /// Takes in the breakpoints of an earlier daemon.
+    pub fn remember(&self, breakpoints: Vec<Breakpoint>) {
+        self.change(|state| {
+            state.breakpoints = breakpoints.into_iter().map(|it| Breakpoint { verified: true, ..it }).collect();
+        });
+    }
+
     pub async fn stop_at(&self, exceptions: Exceptions) -> Result<()> {
         self.change(|state| state.exceptions = exceptions);
         for connection in self.connections() {
@@ -622,7 +667,8 @@ impl Debugger {
         sessions.iter().flat_map(|session| lock(&session.connections).clone()).collect()
     }
 
-    async fn tell_breakpoints(&self, path: &Path) -> Result<()> {
+    /// Tells the programs that run where the breakpoints of a file are.
+    pub async fn tell_breakpoints(&self, path: &Path) -> Result<()> {
         for connection in self.connections() {
             self.set_breakpoints(&connection, path).await?;
         }
@@ -765,4 +811,34 @@ async fn reach(port: u16) -> Result<TcpStream> {
         }
     };
     tokio::time::timeout(CONNECT_WITHIN, connecting).await.context("the debugger does not answer")
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn breakpoints_stay_with_their_lines() {
+        let debugger = Debugger::default();
+        let breakpoint = |line: u32, words: &str| Breakpoint {
+            path: "/a.rs".into(),
+            line,
+            words: words.into(),
+            condition: Some("x > 1".into()),
+            log: None,
+            verified: false,
+        };
+        debugger.remember(vec![breakpoint(2, "b();"), breakpoint(4, "d();")]);
+        let lines = || debugger.state().breakpoints.iter().map(|it| (it.line, it.words.clone())).collect::<Vec<_>>();
+        let keep = |before: Option<&str>, now: &str| debugger.keep_with_lines(Path::new("/a.rs"), before, now);
+        // Somebody changed the file while nobody had it open.
+        keep(None, "new\na();\n  b();\nc();\nd();\n");
+        assert_eq!(lines(), [(3, "b();".into()), (5, "d();".into())]);
+        keep(Some("new\na();\n  b();\nc();\nd();\n"), "a();\n  b(1);\nc();\nd();\n");
+        assert_eq!(lines(), [(2, "b(1);".into()), (4, "d();".into())]);
+        keep(Some("a();\n  b(1);\nc();\nd();\n"), "a();\n");
+        assert_eq!(lines(), [(1, "a();".into())], "two whose lines are gone are one");
+        debugger.keep_with_lines(Path::new("/b.rs"), None, "");
+        assert_eq!(lines().len(), 1);
+    }
 }
