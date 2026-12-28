@@ -7,7 +7,7 @@ use anyhow::{Context, Result, bail};
 use casterm_lang::runs::{self, Run};
 use casterm_paper::Folder;
 use casterm_proto::request::Open;
-use casterm_proto::{PaneId, SessionId, Side};
+use casterm_proto::{PaneContent, PaneId, SessionId, Side};
 use serde_json::{Value, json};
 
 use crate::core::Core;
@@ -101,16 +101,22 @@ impl Core {
     }
 
     /// Starts a run beside the project's other runs, leaving the user where they are.
-    fn start_run(&mut self, run: Run, root: &Path) -> Result<PaneId> {
-        if let Some(pane) = self.run_pane(&run.name, root) {
-            self.restart(pane)?;
-            return Ok(pane);
+    pub(crate) fn start_run(&mut self, run: Run, root: &Path) -> Result<PaneId> {
+        let command = vec!["sh".into(), "-c".into(), run.command];
+        if let Some(id) = self.run_pane(&run.name, root) {
+            // What goes by this name may be something else by now.
+            if let Some(pane) = self.state.panes.get_mut(&id) {
+                pane.content = PaneContent::Terminal { command, run: Some(run.name), env: run.env };
+                pane.cwd = run.cwd;
+            }
+            self.restart(id)?;
+            return Ok(id);
         }
         // The user's own first, since several may be in a folder that is no project.
         let mut sessions = self.state.active().into_iter().chain(&self.state.sessions);
         let session = sessions.find(|session| session.root == root).map(|session| session.id);
         let open = Open {
-            command: vec!["sh".into(), "-c".into(), run.command],
+            command,
             cwd: Some(run.cwd),
             run: Some(run.name),
             env: run.env,
@@ -152,6 +158,7 @@ impl Core {
     pub(crate) fn stop(&mut self, name: &str, cwd: Option<PathBuf>) -> Result<PaneId> {
         let root = project(self.folder(cwd, None));
         let pane = self.run_pane(name, &root).with_context(|| format!("{name} does not run"))?;
+        self.tests_stopped(pane);
         let terminal = self.terminal(pane)?;
         terminal.pty.write(*b"\x03");
         let (run, core) = (terminal.run, self.messages.clone());

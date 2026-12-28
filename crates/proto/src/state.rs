@@ -138,6 +138,7 @@ pub enum PaneContent {
         path: PathBuf,
     },
     Debug,
+    Tests,
     /// The databases of the project.
     Database {
         /// The one that shows, by its name; the first without one.
@@ -175,6 +176,7 @@ impl PaneContent {
             Self::Notes { .. } => Kind::Notes,
             Self::Canvas { .. } => Kind::Canvas,
             Self::Debug => Kind::Debug,
+            Self::Tests => Kind::Tests,
             Self::Database { .. } => Kind::Database,
             Self::Review { .. } => Kind::Review,
             Self::Proposal { .. } => Kind::Proposal,

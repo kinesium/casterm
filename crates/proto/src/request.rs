@@ -16,6 +16,7 @@ use serde_json::Value;
 use crate::agent::Report;
 use crate::debugger::Exceptions;
 use crate::terminal::Colors;
+use crate::testing::Tests;
 use crate::{Location, PaneContent, PaneId, SessionId, Side, TabId};
 
 /// What a new pane shows.
@@ -66,6 +67,7 @@ pub enum Kind {
     Notes,
     Canvas,
     Debug,
+    Tests,
     Database,
     // Requests of their own open these two.
     #[value(hide = true)]
@@ -794,6 +796,55 @@ pub enum Request {
         cwd: Option<PathBuf>,
     },
 
+    /// The project's tests, with what became of each the last time it ran.
+    Tests {
+        /// Only those with this in their names or in their file's.
+        #[serde(default)]
+        like: Option<String>,
+        /// Only those that failed.
+        #[arg(long)]
+        #[serde(default)]
+        failed: bool,
+        /// A folder of the project; yours without one.
+        #[arg(long)]
+        #[serde(default)]
+        cwd: Option<PathBuf>,
+    },
+    /// Runs tests with what the project has for that, beside its other runs, and answers with those that fail.
+    Test {
+        /// Files and folders, such as `src/cart.test.ts`, or `src/cart.test.ts:12` for the test at a line; all of the
+        /// project's without any.
+        #[serde(default)]
+        at: Vec<String>,
+        /// Those that failed last.
+        #[arg(long, conflicts_with_all = ["at", "again"])]
+        #[serde(default)]
+        failed: bool,
+        /// Those that ran last.
+        #[arg(long, conflicts_with = "at")]
+        #[serde(default)]
+        again: bool,
+        /// Starts them under the debugger, as `debug start` does with a command.
+        #[arg(long)]
+        #[serde(default)]
+        debug: bool,
+        /// A folder of the project; yours without one.
+        #[arg(long)]
+        #[serde(default)]
+        cwd: Option<PathBuf>,
+        /// Tests by their names, as a window knows them.
+        #[arg(skip)]
+        #[serde(default)]
+        tests: Vec<Tests>,
+        /// The agent's pane; none where the user runs them.
+        #[arg(skip)]
+        #[serde(default)]
+        pane: Option<PaneId>,
+    },
+    /// Has it told what became of a project's tests, for a window that shows them.
+    #[command(skip)]
+    Tested { cwd: PathBuf },
+
     /// Debugs a program of the project, one at a time, which the user sees too. What lets it go on answers at its next
     /// stop.
     Debug {
@@ -1025,6 +1076,11 @@ impl Request {
             *background = true;
         }
         self
+    }
+
+    /// Runs some tests of the project at a root for the user, or has them start under the debugger.
+    pub fn test(root: PathBuf, tests: Vec<Tests>, debug: bool) -> Self {
+        Self::Test { at: Vec::new(), failed: false, again: false, debug, cwd: Some(root), tests, pane: None }
     }
 
     pub fn open_session(path: PathBuf) -> Self {

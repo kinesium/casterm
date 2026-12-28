@@ -22,8 +22,7 @@ impl Folder {
         if own.is_dir() && own != paths::home() {
             return Self { path: own };
         }
-        let name = root.file_name().map_or_else(|| "root".into(), |name| name.to_string_lossy().into_owned());
-        Self { path: paths::home().join("projects").join(format!("{name}-{:08x}", mark(&root))) }
+        Self { path: paths::home().join("projects").join(name_of(&root)) }
     }
 
     pub fn board(&self) -> PathBuf {
@@ -44,7 +43,13 @@ impl Folder {
     }
 }
 
-/// Tells projects with the same name apart by their paths (FNV-1a). Rust's own hashes may change with its versions, and
+/// A name for what is kept of a folder among others: its own, and what tells it from those that are called the same.
+pub fn name_of(folder: &Path) -> String {
+    let name = folder.file_name().map_or_else(|| "root".into(), |name| name.to_string_lossy().into_owned());
+    format!("{name}-{:08x}", mark(folder))
+}
+
+/// Tells folders with the same name apart by their paths (FNV-1a). Rust's own hashes may change with its versions, and
 /// then a project's papers would not be found any more.
 fn mark(root: &Path) -> u32 {
     let bytes = root.as_os_str().as_bytes();

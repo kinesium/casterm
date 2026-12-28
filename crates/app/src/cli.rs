@@ -72,10 +72,19 @@ fn skill(install: bool) -> Result<()> {
 
 fn ask(request: Request) -> Result<()> {
     let is_last = request == Request::Shutdown;
+    let runs_tests = matches!(request, Request::Test { debug: false, .. });
     // Whose answer goes to a program was asked by one, such as an agent, which takes nobody's keyboard or view.
     let request = if std::io::stdout().is_terminal() { request } else { request.in_background() };
     match Connection::open_or_start(&paths::socket())?.ask(in_this_folder(request)?) {
-        Ok(answer) => print(&answer),
+        Ok(answer) => {
+            print(&answer)?;
+            let count = |outcome: &str| answer[outcome].as_u64().unwrap_or(0);
+            // For what comes after it in a shell, only where they pass.
+            if runs_tests && (count("failed") > 0 || count("passed") + count("skipped") == 0) {
+                std::process::exit(1);
+            }
+            Ok(())
+        }
         // A daemon that is gone before its answer arrives has ended as well.
         Err(_) if is_last => Ok(()),
         Err(error) => Err(error),
@@ -103,6 +112,7 @@ pub fn in_this_folder(mut request: Request) -> Result<Request> {
         | Request::Run { cwd, .. }
         | Request::StopRun { cwd, .. }
         | Request::Symbols { cwd, .. }
+        | Request::Tests { cwd, .. }
         | Request::Variables { cwd, .. }
         | Request::Note { cwd, .. } => whole(cwd.get_or_insert_default()),
         Request::Board { paper }
@@ -122,7 +132,7 @@ pub fn in_this_folder(mut request: Request) -> Result<Request> {
         | Request::Rename { symbol, .. } => whole(&mut symbol.path),
         Request::Diagnostics { paths, .. } => paths.iter_mut().for_each(whole),
         Request::Propose { path, text, .. } => [path, text].into_iter().for_each(whole),
-        Request::Database { cwd, pane, .. } => {
+        Request::Database { cwd, pane, .. } | Request::Test { cwd, pane, .. } => {
             whole(cwd.get_or_insert_default());
             *pane = own_pane();
         }

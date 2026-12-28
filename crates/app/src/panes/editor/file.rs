@@ -5,6 +5,7 @@ use std::rc::Rc;
 use std::time::Duration;
 
 use casterm_lang::Language;
+use casterm_lang::testing::Test;
 use casterm_lang::text::{self, Form};
 use casterm_proto::debugger::DebuggerState;
 use casterm_proto::location::Selection;
@@ -18,7 +19,7 @@ use gpui_kit::*;
 
 use super::EditorPane;
 use super::intelligence::Intelligence;
-use super::marks::{Change, DebugMarks, changes};
+use super::marks::{Change, DebugMarks, Marks, changes};
 use super::places;
 use crate::window::hub::Hub;
 
@@ -27,8 +28,9 @@ pub struct OpenFile {
     /// Where it is, as people read it.
     pub folder: SharedString,
     pub content: Content,
-    /// Saves it once the user pauses.
+    /// Saves it once the user pauses, and looks for the tests in it.
     pub saving: Task<()>,
+    pub looking: Task<()>,
     _watch: Task<()>,
     _followed: Option<[Subscription; 2]>,
 }
@@ -53,7 +55,14 @@ pub struct TextFile {
     /// Whether a Markdown file shows as a document.
     pub preview: bool,
     pub problems: (usize, usize),
-    debug: LineDecorationCollection,
+    /// What the language servers found, and what went wrong with tests at their lines.
+    found: Vec<lsp_types::Diagnostic>,
+    pub failures: Vec<lsp_types::Diagnostic>,
+    /// The tests in the text as it was a moment ago, and where their project starts.
+    pub tests: Rc<Vec<Test>>,
+    pub root: PathBuf,
+    pub marks: Marks,
+    shown_marks: LineDecorationCollection,
     changes: GutterDecorationCollection,
     _changes: Task<()>,
 }
@@ -99,15 +108,16 @@ impl OpenFile {
             Ok(read) => Content::Text(Box::new(TextFile::new(path, read, window, cx))),
             Err(why) => Content::Unreadable(why.into()),
         };
-        let (saving, watch) = (Task::ready(()), Self::watch(path, window, cx));
+        let (saving, looking, watch) = (Task::ready(()), Task::ready(()), Self::watch(path, window, cx));
         let folder = path.parent().map(place_of).unwrap_or_default().into();
-        let mut file = Self { path: path.to_owned(), folder, content, saving, _watch: watch, _followed: None };
+        let mut file = Self { path: path.to_owned(), folder, content, saving, looking, _watch: watch, _followed: None };
         let own = path.to_owned();
         file._followed = file.text().map(|text| {
             let typed = cx.subscribe_in(&text.editor, window, move |pane, _, event: &InputEvent, window, cx| {
                 if matches!(event, InputEvent::Change) {
                     pane.with_text(&own, cx, |text, cx| text.changed(cx));
                     pane.save_soon(&own, window, cx);
+                    pane.look_for_tests(&own, cx);
                 }
             });
             [typed, cx.observe(&text.editor, |pane, _, cx| pane.tell_location(cx))]
@@ -254,9 +264,9 @@ impl TextFile {
             intelligence.install(&mut editor);
             editor
         });
-        let (debug, changes) = editor.update(cx, |editor, cx| {
+        let (shown_marks, changes) = editor.update(cx, |editor, cx| {
             (
-                editor.create_line_decorations_collection(Rc::new(DebugMarks::default()), cx),
+                editor.create_line_decorations_collection(Rc::new(Marks::default()), cx),
                 editor.create_gutter_decorations_collection(Vec::new(), cx),
             )
         });
@@ -270,7 +280,12 @@ impl TextFile {
             trouble: None,
             preview: false,
             problems: (0, 0),
-            debug,
+            found: Vec::new(),
+            failures: Vec::new(),
+            tests: Rc::default(),
+            root: PathBuf::new(),
+            marks: Marks::default(),
+            shown_marks,
             changes,
             _changes: Task::ready(()),
         };
@@ -302,6 +317,7 @@ impl TextFile {
         let text = self.rope(cx);
         self.dirty = text.len() != self.saved.len() || text != self.saved.as_str();
         self.intelligence.tell(&text, false, cx);
+        self.forget_failures(cx);
     }
 
     /// Writes the text to the file, whatever the file holds.
@@ -383,6 +399,13 @@ impl TextFile {
                 end.character = end.character.max(1);
             }
         }
+        self.found = problems;
+        self.show_all_problems(cx);
+    }
+
+    /// Marks what is wrong with the text, whoever says so.
+    pub fn show_all_problems(&mut self, cx: &mut App) {
+        let mut problems: Vec<_> = self.found.iter().chain(&self.failures).cloned().collect();
         // The editor finds them by where they are, and servers give them in any order.
         problems.sort_by_key(|problem| (problem.range.start, problem.range.end));
         let count = |severity| problems.iter().filter(|it| it.severity == Some(severity)).count();
@@ -402,8 +425,13 @@ impl TextFile {
         });
     }
 
-    pub fn show_debugger(&self, state: &DebuggerState, cx: &mut App) {
-        self.debug.set_provider(Rc::new(DebugMarks::of(&self.intelligence.path, state)), cx);
+    pub fn show_debugger(&mut self, state: &DebuggerState, cx: &mut App) {
+        self.marks.debugger = DebugMarks::of(&self.intelligence.path, state);
+        self.show_marks(cx);
+    }
+
+    pub fn show_marks(&self, cx: &mut App) {
+        self.shown_marks.set_provider(Rc::new(self.marks.clone()), cx);
     }
 
     /// Marks what changed since the last commit.

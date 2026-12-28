@@ -8,6 +8,7 @@ pub mod files;
 mod languages;
 mod launch;
 pub mod runs;
+pub mod testing;
 pub mod text;
 mod tools;
 mod wire;

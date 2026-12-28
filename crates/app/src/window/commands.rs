@@ -49,6 +49,7 @@ pub const ISLAND: &str = "Island";
 pub const BROWSER: &str = "Browser";
 /// The database pane, with what takes the focus in it.
 pub const DATABASE: &str = "Database";
+pub const TESTS: &str = "Tests";
 /// A cell of its rows that is written into, which goes on to the next one with Tab.
 pub const CELL: &str = "Cell";
 const IN_DATABASE: &str = "Database || (Database > Input) || (Database > DataTable)";
@@ -60,6 +61,8 @@ const BUT_TERMINAL: &str = "!Terminal";
 const NOT_THE_KITS: &str = "Terminal || Browser || DataTable";
 /// The editor, with the text in it, which has chords of its own.
 const IN_EDITOR: &str = "CodeEditor || (CodeEditor > Input)";
+/// Where a test is at the cursor, or is the chosen one.
+const TESTED: &str = "CodeEditor || (CodeEditor > Input) || Tests";
 /// Where there is code that is not the user's alone.
 const CODE: &str = "CodeEditor || Diff";
 /// The panes that show changes. A chord that counts everywhere wins over all but the innermost context, so what takes the
@@ -122,6 +125,7 @@ commands! {
     OpenCanvas "open-canvas" "Open canvas" None, ["cmd-shift-y"];
     OpenBrowser "open-browser" "Open browser" None, ["cmd-shift-i"];
     OpenDebugger "open-debugger" "Open debugger" None, ["cmd-shift-u"];
+    OpenTests "open-tests" "Open tests" None, ["cmd-shift-t"];
     OpenDatabases "open-databases" "Open databases" None, ["cmd-shift-s"];
 
     Run "run" "Run…" None, ["cmd-r"];
@@ -131,6 +135,8 @@ commands! {
     DebugInto "debug-into" "Step into" Some(BUT_TERMINAL), ["f7"];
     DebugOut "debug-out" "Step out" Some(BUT_TERMINAL), ["shift-f8"];
     DebugStop "debug-stop" "Stop debugging" None, ["cmd-f2"];
+    RunTestsAgain "run-tests-again" "Run the last tests again" None, ["cmd-alt-r"];
+    RunFailedTests "run-failed-tests" "Run the tests that failed" None, [];
 
     BiggerText "bigger-text" "Bigger text" None, ["cmd-=", "cmd-+"];
     SmallerText "smaller-text" "Smaller text" None, ["cmd--"];
@@ -162,6 +168,8 @@ commands! {
     ToggleBreakpoint "toggle-breakpoint" "Set or remove a breakpoint" Some(IN_EDITOR), ["cmd-f8"];
     BreakpointCondition "breakpoint-condition" "Stop at this line only where something holds" Some(IN_EDITOR), ["cmd-shift-f8"];
     BreakpointLog "breakpoint-log" "Write something at this line instead of stopping" Some(IN_EDITOR), [];
+    RunTest "run-test" "Run this test" Some(TESTED), ["ctrl-shift-r"];
+    DebugTest "debug-test" "Debug this test" Some(TESTED), ["ctrl-shift-d"];
     GoBack "go-back" "Back" Some(IN_EDITOR), ["cmd-["];
     GoForward "go-forward" "Forward" Some(IN_EDITOR), ["cmd-]"];
     NextProblem "next-problem" "Next problem" Some(IN_EDITOR), ["f2"];

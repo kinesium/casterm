@@ -18,6 +18,7 @@ pub mod review;
 pub mod state;
 pub mod stream;
 pub mod terminal;
+pub mod testing;
 
 pub use agent::{Agent, AgentState, Ask};
 pub use event::{Event, Reply};

@@ -118,6 +118,7 @@ impl Core {
         self.state.panes.remove(&pane);
         self.locations.forget(pane);
         self.proposals.remove(&pane);
+        self.tests_closed(pane);
         if let Some(terminal) = self.terminals.remove(&pane) {
             terminal.pty.hang_up();
             self.disk.run(move || drop(std::fs::remove_file(crate::persist::screen_file(pane))));

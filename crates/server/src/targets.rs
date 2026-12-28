@@ -35,6 +35,7 @@ pub(crate) fn content(open: &Open, cwd: &Path) -> Result<PaneContent> {
         Kind::Notes => PaneContent::Notes { path: path.unwrap_or_else(|| folder.notes()) },
         Kind::Canvas => PaneContent::Canvas { path: path.unwrap_or_else(|| folder.canvas()) },
         Kind::Debug => PaneContent::Debug,
+        Kind::Tests => PaneContent::Tests,
         Kind::Database => {
             // A file is one by its path, and any other is by its name.
             let file = path.filter(|path| path.is_file()).map(|path| path.to_string_lossy().into_owned());

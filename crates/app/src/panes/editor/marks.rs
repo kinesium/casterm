@@ -1,4 +1,5 @@
-//! What the gutter shows beside lines: breakpoints, where the debugger stopped, and what changed since the last commit.
+//! What the gutter shows beside lines: breakpoints, where the debugger stopped, what became of tests, and what changed
+//! since the last commit.
 
 use std::ops::Range;
 use std::path::Path;
@@ -9,6 +10,37 @@ use gpui_kit::assets::IconName;
 use gpui_kit::component::ActiveTheme;
 use gpui_kit::component::input::{LineDecoration, LineDecorationProvider};
 use gpui_kit::*;
+
+use crate::panes::testing::Sign;
+
+/// What has a sign beside its line, of which there is room for one.
+#[derive(Clone, Debug, Default)]
+pub struct Marks {
+    pub debugger: DebugMarks,
+    /// The rows with the names of tests, and what became of those.
+    pub tests: Vec<(usize, Option<Sign>)>,
+}
+
+impl LineDecorationProvider for Marks {
+    fn line_decorations(&self, rows: Range<usize>, cx: &App) -> Vec<LineDecoration> {
+        let mut marks = self.debugger.marks(&rows, cx);
+        let tests = self.tests.iter().filter(|(row, _)| rows.contains(row));
+        let tests = tests.filter(|(row, _)| !marks.iter().any(|mark| mark.row() == *row));
+        let tests = tests.map(|(row, sign)| {
+            let not_run = || (IconName::Play, cx.theme().muted_foreground.opacity(0.75));
+            let (icon, color) = sign.map_or_else(not_run, |sign| (sign.icon(), sign.color(cx)));
+            LineDecoration::new(*row).with_gutter_icon(icon.path(), color)
+        });
+        let tests: Vec<LineDecoration> = tests.collect();
+        marks.extend(tests);
+        marks.sort_by_key(LineDecoration::row);
+        marks
+    }
+
+    fn has_gutter_icons(&self) -> bool {
+        true
+    }
+}
 
 /// Breakpoints and the stopped line of one file, by rows from 0.
 #[derive(Clone, Debug, Default, PartialEq)]
@@ -56,10 +88,8 @@ impl DebugMarks {
         let stopped = places.find(|(file, _)| *file == path).map(|(_, line)| row(line));
         Self { breakpoints, stopped }
     }
-}
 
-impl LineDecorationProvider for DebugMarks {
-    fn line_decorations(&self, rows: Range<usize>, cx: &App) -> Vec<LineDecoration> {
+    fn marks(&self, rows: &Range<usize>, cx: &App) -> Vec<LineDecoration> {
         let theme = cx.theme();
         let mut marks: Vec<LineDecoration> = self
             .breakpoints
@@ -82,13 +112,8 @@ impl LineDecorationProvider for DebugMarks {
                     .with_background(theme.warning.opacity(0.2))
                     .with_gutter_icon(IconName::ArrowRight.path(), theme.warning),
             );
-            marks.sort_by_key(|mark| mark.row());
         }
         marks
-    }
-
-    fn has_gutter_icons(&self) -> bool {
-        true
     }
 }
 

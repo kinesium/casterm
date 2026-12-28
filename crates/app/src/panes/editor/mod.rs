@@ -8,6 +8,7 @@ mod intelligence;
 mod marks;
 mod menu;
 mod places;
+mod testing;
 
 use std::path::{Path, PathBuf};
 use std::rc::Rc;
@@ -118,6 +119,9 @@ impl EditorPane {
             _location: Task::ready(()),
             _subscriptions: subscriptions,
         };
+        for path in editor.files.iter().map(|file| file.path.clone()).collect::<Vec<_>>() {
+            editor.look_for_tests(&path, cx);
+        }
         editor.show(path, window, cx);
         editor
     }
@@ -134,6 +138,7 @@ impl EditorPane {
         self.active = self.position(path).unwrap_or_else(|| {
             let after = (self.active + 1).min(self.files.len());
             self.files.insert(after, OpenFile::open(path, window, cx));
+            self.look_for_tests(path, cx);
             after
         });
         self.tell_shown(cx);
@@ -198,16 +203,22 @@ impl EditorPane {
                 self.tell_location(cx);
             }
             HubEvent::Connected => {
-                for text in self.files.iter().filter_map(OpenFile::text) {
+                for text in self.files.iter_mut().filter_map(OpenFile::text_mut) {
                     text.intelligence.tell(&text.rope(cx), false, cx);
+                    text.show_tests(cx);
                 }
                 self.location = None;
                 self.tell_location(cx);
             }
             HubEvent::Daemon(Event::Debugger(state)) => {
-                for text in self.files.iter().filter_map(OpenFile::text) {
+                for text in self.files.iter_mut().filter_map(OpenFile::text_mut) {
                     text.show_debugger(state, cx);
                 }
+            }
+            HubEvent::Daemon(Event::Tests(tests)) => {
+                let texts = self.files.iter_mut().filter_map(OpenFile::text_mut);
+                texts.filter(|text| text.root == tests.root).for_each(|text| text.show_tests(cx));
+                cx.notify();
             }
             _ => {}
         }
@@ -411,15 +422,19 @@ impl EditorPane {
         self.remember(cx);
     }
 
-    /// Sets a breakpoint by a click beside its line.
+    /// Runs a test by a click on its sign, and sets a breakpoint by one anywhere else beside a line.
     fn mouse_down(&mut self, event: &MouseDownEvent, window: &mut Window, cx: &mut Context<Self>) {
         let Some(text) = self.text() else { return };
-        let hit = text.editor.read(cx).hit_test(event.position);
-        let Some(line) = hit.and_then(line_beside) else { return };
+        let Some(hit) = text.editor.read(cx).hit_test(event.position) else { return };
+        let is_on_sign = matches!(hit.area, InputHitArea::Gutter { column: Some(GutterColumn::Icons), .. });
+        let Some(line) = line_beside(hit) else { return };
         match event.button {
             MouseButton::Left => {
-                text.toggle_breakpoint(line, cx);
                 cx.stop_propagation();
+                match text.test_at_sign(line, cx).filter(|_| is_on_sign).map(|test| test.names.clone()) {
+                    Some(names) => self.run_tests(names, false, window, cx),
+                    None => text.toggle_breakpoint(line, cx),
+                }
             }
             // What its menu does is about the line of the cursor.
             MouseButton::Right => text.reveal(line, window, cx),
@@ -660,6 +675,8 @@ impl Render for EditorPane {
             .on_action(cx.listener(Self::breakpoint_at_cursor))
             .on_action(cx.listener(Self::breakpoint_condition))
             .on_action(cx.listener(Self::breakpoint_log))
+            .on_action(cx.listener(Self::run_test))
+            .on_action(cx.listener(Self::debug_test))
             // Closes the file, and the pane with the last one.
             .on_action(cx.listener(|this, _: &ClosePane, window, cx| {
                 if let Some(path) = this.files.get(this.active).map(|file| file.path.clone()) {

@@ -1,5 +1,6 @@
 //! The menus of the editor: on the text, and on the line numbers beside it.
 
+use casterm_lang::testing::at_line;
 use casterm_proto::debugger::Breakpoint;
 use gpui_kit::component::input::{ToggleCodeActions, default_context_menu};
 use gpui_kit::component::native_menu::NativeMenu;
@@ -12,10 +13,21 @@ use crate::window::hub::Hub;
 
 /// The menu for wherever a text is clicked. All of it is about the cursor, which goes there first.
 pub fn on(text: &TextFile) -> impl Fn(NativeMenu, &mut Window, &mut App) -> NativeMenu + use<> {
-    let (editor, path) = (text.editor.clone(), text.intelligence.path.clone());
+    let (editor, path, tests) = (text.editor.clone(), text.intelligence.path.clone(), text.tests.clone());
     move |menu, _, cx| {
         let editor = editor.read(cx);
-        if let Some(line) = editor.context_menu_hit().and_then(line_beside) {
+        let line = editor.cursor_position().line + 1;
+        let menu = match at_line(&tests, line) {
+            Some(test) => {
+                let name = short(test.names.last().map(String::as_str).unwrap_or_default());
+                menu.menu(format!("Run {name}"), RunTest.boxed_clone())
+                    .menu(format!("Debug {name}"), DebugTest.boxed_clone())
+                    .separator()
+            }
+            None if !tests.is_empty() => menu.menu("Run the tests in this file", RunTest.boxed_clone()).separator(),
+            None => menu,
+        };
+        if editor.context_menu_hit().and_then(line_beside).is_some() {
             let breakpoints = &Hub::of(cx).read(cx).debugger.breakpoints;
             return on_line(menu, breakpoints.iter().find(|it| it.path == path && it.line == line));
         }
@@ -31,6 +43,15 @@ pub fn on(text: &TextFile) -> impl Fn(NativeMenu, &mut Window, &mut App) -> Nati
             .separator();
         // The kit's own begins with what is above when it is told of code.
         default_context_menu(menu, can.code_editor(false))
+    }
+}
+
+/// A name that is not wider than a menu should be.
+fn short(name: &str) -> String {
+    const LONGEST: usize = 40;
+    match name.char_indices().nth(LONGEST) {
+        Some((at, _)) => format!("{}…", &name[..at]),
+        None => name.to_owned(),
     }
 }
 

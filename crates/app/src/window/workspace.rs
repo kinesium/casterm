@@ -5,6 +5,7 @@ use std::time::{Duration, Instant};
 
 use casterm_proto::debugger::Program;
 use casterm_proto::request::{Browse, Debugging, Kind, NewAgent as StartAgent, NewReview, Open};
+use casterm_proto::testing::{Outcome, TestState};
 use casterm_proto::{Ask, Event, Pane, PaneId, Request, Session, SessionId, Side, State, Tab, TabId, paths};
 use gpui_kit::component::notification::Notification;
 use gpui_kit::component::{ActiveTheme, WindowExt};
@@ -196,6 +197,7 @@ impl Workspace {
             }
             HubEvent::Daemon(Event::Folder { path }) => self.show_folder(path.clone(), cx),
             HubEvent::Debugging { program, starts } => self.debugging(program, *starts, cx),
+            HubEvent::Tested(tests) => self.tested(tests, window, cx),
             HubEvent::Choose { title, places } => {
                 self.find(Mode::Places { title, places: places.clone() }, window, cx);
             }
@@ -274,6 +276,46 @@ impl Workspace {
                 self.say(note, cx);
             }
         }
+    }
+
+    /// Runs the tests of the session's project that ran last, or those of them that failed.
+    fn run_tests(&mut self, failed: bool, window: &mut Window, cx: &mut Context<Self>) {
+        let state = state(cx);
+        let Some(root) = self.here(&state, cx).map(|(session, _)| session.root.clone()) else { return };
+        self.save(&|_| true, window, cx);
+        let (at, tests) = (Vec::new(), Vec::new());
+        let cwd = Some(root);
+        request(Request::Test { at, failed, again: !failed, debug: false, cwd, tests, pane: None }, cx);
+    }
+
+    /// Tells how the tests went that the user had run, unless they see it already.
+    fn tested(&self, tests: &TestState, window: &mut Window, cx: &mut Context<Self>) {
+        let Some(went) = tests.went.as_ref().filter(|went| !went.by_agent) else { return };
+        let mut failed = tests.results.iter().filter(|test| test.outcome == Outcome::Failed);
+        let words = match (failed.next(), went.failed) {
+            (Some(test), 1) if went.passed == 0 => {
+                let message = test.message.as_deref().and_then(|message| message.lines().next()).unwrap_or_default();
+                let name = test.names.last().map(String::as_str).unwrap_or_default();
+                [name, " failed: ", message].concat().trim_end_matches(": ").to_owned()
+            }
+            _ => went.words(),
+        };
+        tell_elsewhere(&words, "", window, cx, |_, _| ());
+        let state = state(cx);
+        let shown = self.here(&state, cx).map(|(_, tab)| tab.layout.panes()).unwrap_or_default();
+        if shown.iter().any(|pane| state.panes[pane].content.kind() == Kind::Tests) {
+            return;
+        }
+        let (pane, ran) = (went.pane, went.passed + went.failed + went.skipped > 0);
+        let note = if went.failed > 0 || !ran { Note::failure(words) } else { Note::done(words) };
+        self.say(
+            note.offering("Show", move |window, cx| match ran {
+                true => window.dispatch_action(OpenTests.boxed_clone(), cx),
+                // What is wrong is among what they wrote.
+                false => windows::go_to(pane, cx),
+            }),
+            cx,
+        );
     }
 
     /// Has the debugger do something with the program of the session.
@@ -632,12 +674,15 @@ impl Workspace {
             OpenCanvas => |this, _window, cx| this.open_tool(Kind::Canvas, cx);
             OpenBrowser => |this, _window, cx| this.open_tool(Kind::Browser, cx);
             OpenDebugger => |this, _window, cx| this.open_tool(Kind::Debug, cx);
+            OpenTests => |this, _window, cx| this.open_tool(Kind::Tests, cx);
             OpenDatabases => |this, _window, cx| this.open_tool(Kind::Database, cx);
             DebugContinue => |this, _window, cx| this.debug(Debugging::Continue, cx);
             DebugOver => |this, _window, cx| this.debug(Debugging::Over, cx);
             DebugInto => |this, _window, cx| this.debug(Debugging::Into, cx);
             DebugOut => |this, _window, cx| this.debug(Debugging::Out, cx);
             DebugStop => |this, _window, cx| this.debug(Debugging::Stop, cx);
+            RunTestsAgain => |this, window, cx| this.run_tests(false, window, cx);
+            RunFailedTests => |this, window, cx| this.run_tests(true, window, cx);
 
             BiggerText => |_this, _window, cx| TextScale::change(1, cx);
             SmallerText => |_this, _window, cx| TextScale::change(-1, cx);

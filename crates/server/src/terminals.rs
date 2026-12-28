@@ -369,6 +369,7 @@ impl Core {
 
     fn exited(&mut self, id: PaneId, code: i32) {
         self.settle_waits_on_exit(id, code);
+        self.tests_ended(id, code);
         let Some(pane) = self.state.panes.get_mut(&id) else { return };
         let PaneContent::Terminal { command, run, .. } = &pane.content else { return };
         if command.is_empty() || code == 0 && run.is_none() {

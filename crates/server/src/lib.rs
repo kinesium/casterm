@@ -26,6 +26,7 @@ mod socket;
 mod targets;
 mod teaching;
 mod terminals;
+mod testing;
 mod waits;
 mod web;
 mod workspace;

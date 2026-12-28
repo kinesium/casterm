@@ -14,6 +14,7 @@ use serde_json::{Value, json};
 use crate::core::{Answer, Core};
 use crate::runs::project;
 use crate::terminals::Terminal;
+use crate::testing::Which;
 
 enum Outcome {
     Now(Result<Value>),
@@ -72,7 +73,7 @@ impl Core {
                 now(Err::<(), _>(anyhow!("no such pane")))
             }
             Request::Close { pane } => now(self.pane_or_focused(pane).map(|pane| self.close_pane(pane))),
-            Request::Restart { pane } => now(self.restart(pane)),
+            Request::Restart { pane } => now(self.restart(pane).map(|()| self.tests_run_again(pane))),
             Request::Clear { pane } => now(self.terminal(pane).map(Terminal::clear_to_prompt)),
             Request::Focus { pane } => now(self.arrange(|state| state.focus(pane))),
             Request::Zoom { pane } => {
@@ -162,6 +163,17 @@ impl Core {
             Request::Runs { cwd } => later(self.runs(cwd)),
             Request::Run { name, cwd } => later(self.start(name, cwd)),
             Request::StopRun { name, cwd } => now(self.stop(&name, cwd).map(|_| ())),
+
+            Request::Tests { like, failed, cwd } => later(self.tests(cwd, like, failed)),
+            Request::Test { at, failed, again, debug, cwd, tests, pane } => {
+                let which = match (failed, again) {
+                    (true, _) => Which::Failed,
+                    (_, true) => Which::Again,
+                    _ => Which::These { at, tests },
+                };
+                later(self.test(cwd, pane, which, debug))
+            }
+            Request::Tested { cwd } => later(self.tell_tests(cwd)),
 
             Request::Debug { cwd, pane, action } => later(self.debug(cwd, pane, action)),
             Request::Variables { cwd, reference } => {

@@ -1151,6 +1151,7 @@ dependencies = [
  "libc",
  "notify",
  "regex",
+ "roxmltree",
  "serde",
  "serde_json",
  "similar",
@@ -1158,6 +1159,12 @@ dependencies = [
  "thiserror 2.0.23",
  "tokio",
  "toml 1.2.3+spec-1.1.0",
+ "tree-sitter",
+ "tree-sitter-c-sharp",
+ "tree-sitter-go",
+ "tree-sitter-python",
+ "tree-sitter-rust",
+ "tree-sitter-typescript",
  "url",
 ]
 

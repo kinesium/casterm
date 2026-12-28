@@ -9,6 +9,7 @@ use serde_json::{Map, Value, json};
 
 use crate::database::Asked;
 use crate::debugger::DebuggerState;
+use crate::testing::TestState;
 use crate::{Location, PaneId, Request, State};
 
 #[derive(Clone, Debug, Serialize, Deserialize)]
@@ -85,6 +86,8 @@ pub enum Event {
         install: Option<String>,
     },
     Debugger(DebuggerState),
+    /// Which of a project's tests run, and what became of each the last time.
+    Tests(TestState),
     /// What agents asked the databases of any project, the last one at the end.
     Asked(Vec<Asked>),
     /// Remote control moved to Tailscale's address by itself, so a phone needs the new code.

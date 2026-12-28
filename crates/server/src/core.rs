@@ -26,6 +26,7 @@ use crate::pty::FromProgram;
 use crate::remote::Listening;
 use crate::reviews::Proposal;
 use crate::terminals::{DEFAULT_SIZE, Terminal, Viewer};
+use crate::testing::Testing;
 use crate::waits::Wait;
 
 pub(crate) type Answer = oneshot::Sender<Result<Value, String>>;
@@ -88,6 +89,7 @@ pub(crate) struct Core {
     pub languages: Languages,
     pub debugger: Debugger,
     pub queries: Queries,
+    pub testing: Testing,
     /// Where other devices reach this daemon, while the state says that they may.
     pub remote: Option<Listening>,
     pub locations: Locations,
@@ -133,6 +135,7 @@ impl Core {
             languages,
             debugger,
             queries: Queries::default(),
+            testing: Testing::default(),
             remote: None,
             locations: Locations::default(),
             proposals: HashMap::new(),
@@ -168,6 +171,9 @@ impl Core {
                 if subscriber.agent.is_none() {
                     let _ = subscriber.events.send(Event::State(self.state.clone()));
                     let _ = subscriber.events.send(Event::Asked(self.queries.asked.clone()));
+                    for state in self.testing.states() {
+                        let _ = subscriber.events.send(Event::Tests(state.clone()));
+                    }
                 }
                 self.subscribers.push(subscriber);
                 self.tell_locations();

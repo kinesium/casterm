@@ -204,7 +204,7 @@ impl Core {
     }
 
     /// Some words, and under them the last of what a pane's terminal shows.
-    fn with_screen(&self, pane: PaneId, words: String) -> String {
+    pub(crate) fn with_screen(&self, pane: PaneId, words: String) -> String {
         let is_whole = self.terminals.get(&pane).is_some_and(|terminal| terminal.engine.full_screen());
         let screen = self.screen(pane).unwrap_or_default();
         let lines: Vec<&str> = screen.lines().collect();

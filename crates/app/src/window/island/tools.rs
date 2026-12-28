@@ -9,6 +9,12 @@ use crate::panes::TOOLS;
 use crate::window::commands::ISLAND;
 use crate::window::theme::ActiveTones;
 
+/// How many tools are side by side, and how wide each is.
+const IN_A_ROW: usize = TOOLS.len().div_ceil(2);
+const TILE: f32 = 76.0;
+const BETWEEN: f32 = 2.0;
+const ASIDE: f32 = 7.0;
+
 impl Island {
     /// Shows the tools, or lets go of them again.
     pub fn show_tools(&mut self, window: &mut Window, cx: &mut Context<Self>) {
@@ -29,8 +35,13 @@ impl Island {
         let Keystroke { key, modifiers, .. } = &event.keystroke;
         let mut step = |by: usize| *chosen = (*chosen + by) % TOOLS.len();
         match key.as_str() {
-            "right" | "down" => step(1),
-            "left" | "up" => step(TOOLS.len() - 1),
+            "right" => step(1),
+            "left" => step(TOOLS.len() - 1),
+            "down" | "up" => {
+                let below = (*chosen + IN_A_ROW) % (2 * IN_A_ROW);
+                // The second row may be shorter.
+                *chosen = below.min(TOOLS.len() - 1);
+            }
             "enter" => {
                 let chosen = *chosen;
                 self.open_tool(chosen, window, cx);
@@ -52,7 +63,7 @@ impl Island {
             v_flex()
                 .id(tool.name)
                 .relative()
-                .w(px(76.0))
+                .w(px(TILE))
                 .h(px(72.0))
                 .items_center()
                 .justify_center()
@@ -87,8 +98,10 @@ impl Island {
             .key_context(ISLAND)
             .track_focus(&self.focus)
             .on_key_down(cx.listener(Self::key_in_tools))
-            .gap(px(2.0))
-            .p(px(7.0))
+            .flex_wrap()
+            .w(px(IN_A_ROW as f32 * (TILE + BETWEEN) - BETWEEN + 2.0 * ASIDE))
+            .gap(px(BETWEEN))
+            .p(px(ASIDE))
             .children(tiles.collect::<Vec<_>>())
     }
 }

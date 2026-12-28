@@ -1,10 +1,10 @@
 //! The window's side of the daemon: its state, kept current, and requests with their answers. Every view reaches it
 //! through the functions here.
 
-use std::collections::{BTreeMap, HashMap};
+use std::collections::{BTreeMap, HashMap, HashSet};
 use std::fmt::Display;
 use std::io::BufRead;
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 use std::rc::Rc;
 use std::time::{Duration, Instant};
 
@@ -13,6 +13,7 @@ use casterm_proto::client::{Connection, exchange, write_line};
 use casterm_proto::database::Asked;
 use casterm_proto::debugger::{DebuggerState, Program};
 use casterm_proto::event::{Envelope, protocol};
+use casterm_proto::testing::TestState;
 use casterm_proto::{Event, PaneId, Reply, Request, State, paths};
 use futures::channel::oneshot;
 use gpui_kit::*;
@@ -29,6 +30,9 @@ pub struct Hub {
     pub debugger: Rc<DebuggerState>,
     /// What agents asked the databases.
     pub queries: Rc<Vec<Asked>>,
+    /// What became of the tests of each project, by where it starts, and which of them the daemon was asked about.
+    tests: HashMap<PathBuf, Rc<TestState>>,
+    tests_asked: HashSet<PathBuf>,
     /// What each language server that is not ready does.
     pub servers: BTreeMap<String, ServerState>,
     /// A line to show in a file whose editor may still be opening.
@@ -66,6 +70,8 @@ pub enum HubEvent {
         program: Program,
         starts: bool,
     },
+    /// The tests of a project have run.
+    Tested(Rc<TestState>),
     /// The user is to choose one of some places.
     Choose {
         title: &'static str,
@@ -120,6 +126,16 @@ pub fn focus(pane: PaneId, cx: &mut App) {
             cx.notify();
         }
     });
+}
+
+/// What became of the tests of the project at a root. The daemon is asked for it once, and it changes as they run.
+pub fn tests_of(root: &Path, cx: &mut App) -> Option<Rc<TestState>> {
+    Hub::of(cx).update(cx, |hub, _| {
+        if hub.tests_asked.insert(root.to_owned()) {
+            hub.send(Request::Tested { cwd: root.to_owned() });
+        }
+        hub.tests.get(root).cloned()
+    })
 }
 
 /// Tells the user what happened.
@@ -212,6 +228,8 @@ impl Hub {
             knows_state: false,
             debugger: Rc::default(),
             queries: Rc::default(),
+            tests: HashMap::new(),
+            tests_asked: HashSet::new(),
             servers: BTreeMap::new(),
             reveal: None,
             lost_since: None,
@@ -246,6 +264,7 @@ impl Hub {
         match message {
             FromDaemon::Connected => {
                 self.lost_since = None;
+                self.tests_asked.clear();
                 cx.emit(HubEvent::Connected);
             }
             FromDaemon::Newer => cx.emit(HubEvent::Outdated),
@@ -290,6 +309,13 @@ impl Hub {
                 }
             }
             Event::Asked(asked) => self.queries = Rc::new(asked.clone()),
+            Event::Tests(tests) => {
+                let tests = Rc::new(tests.clone());
+                let before = self.tests.insert(tests.root.clone(), tests.clone());
+                if before.is_some_and(|before| !before.running.is_empty()) && tests.running.is_empty() {
+                    cx.emit(HubEvent::Tested(tests));
+                }
+            }
             Event::Reveal { path, line } => self.reveal = Some((path.clone(), *line)),
             Event::LanguageServer { name, languages, status: Some(status), install } => {
                 let state =

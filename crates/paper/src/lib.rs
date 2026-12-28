@@ -8,4 +8,4 @@ pub mod canvas;
 mod folder;
 pub mod notes;
 
-pub use folder::Folder;
+pub use folder::{Folder, name_of};

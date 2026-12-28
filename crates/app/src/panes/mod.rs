@@ -14,6 +14,7 @@ mod patch;
 mod proposal;
 mod review;
 pub mod terminal;
+pub mod testing;
 
 use std::cell::Cell;
 use std::rc::Rc;
@@ -38,7 +39,7 @@ pub struct Tool {
     pub command: fn() -> Box<dyn Action>,
 }
 
-pub const TOOLS: [Tool; 10] = [
+pub const TOOLS: [Tool; 11] = [
     Tool {
         kind: Some(Kind::Terminal),
         name: "Terminal",
@@ -91,6 +92,13 @@ pub const TOOLS: [Tool; 10] = [
         command: || Box::new(OpenDebugger),
     },
     Tool {
+        kind: Some(Kind::Tests),
+        name: "Tests",
+        icon: IconName::FlaskConical,
+        letter: 'e',
+        command: || Box::new(OpenTests),
+    },
+    Tool {
         kind: Some(Kind::Database),
         name: "Databases",
         icon: IconName::Database,
@@ -116,7 +124,9 @@ fn tool_of(kind: Kind) -> Option<&'static Tool> {
 /// What a pane without an agent is called: a tool by its name, and anything else by what it shows.
 pub fn name(pane: &Pane) -> SharedString {
     match pane.content.kind() {
-        kind @ (Kind::Git | Kind::Board | Kind::Notes | Kind::Debug) => tool_of(kind).map(|tool| tool.name.into()),
+        kind @ (Kind::Git | Kind::Board | Kind::Notes | Kind::Debug | Kind::Tests) => {
+            tool_of(kind).map(|tool| tool.name.into())
+        }
         _ => None,
     }
     .unwrap_or_else(|| pane.title.clone().into())
@@ -197,6 +207,9 @@ impl PaneView {
                 Self::of(cx.new(|cx| proposal::ProposalPane::new(id, path, text, root, window, cx)), content, cx)
             }
             PaneContent::Debug => Self::of(cx.new(|cx| debugger::DebuggerPane::new(id, window, cx)), content, cx),
+            PaneContent::Tests => {
+                Self::of(cx.new(|cx| testing::TestsPane::new(id, project(), window, cx)), content, cx)
+            }
             PaneContent::Database { .. } => {
                 let left = if let Some(Left::Rows(left)) = left { Some(*left) } else { None };
                 let database = cx.new(|cx| database::DatabasePane::new(id, project(), &content, left, window, cx));
