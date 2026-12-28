@@ -30,6 +30,8 @@ pub struct ChecksView {
     /// The one that is looked at, by its place, and one of its steps.
     chosen: usize,
     step: usize,
+    /// Whether the user chose it, or it is only the most urgent.
+    is_wanted: bool,
     /// What was read of it.
     job: Option<Job>,
     log: Option<Shown>,
@@ -49,6 +51,14 @@ struct Job {
     lines: Option<Result<Vec<Vec<LogLine>>, String>>,
 }
 
+impl Job {
+    /// Whether there is nothing more to come. A log is there some moments after its job is over.
+    fn is_whole(&self, check: &Check) -> bool {
+        let is_past = || look::since(check.ended).is_none_or(|since| since > LOGGED_WITHIN);
+        self.state.is_over() && (matches!(self.lines, Some(Ok(_))) || is_past())
+    }
+}
+
 /// The lines of a step in an editor, where they can be searched and copied.
 struct Shown {
     /// The check and the step they are of.
@@ -59,6 +69,8 @@ struct Shown {
 /// In less than this there is no room for the list beside the log.
 const NARROW: Pixels = px(620.0);
 const ROW: Pixels = px(27.0);
+/// Within how many seconds after a job there is a log of it, if there ever is.
+const LOGGED_WITHIN: u64 = 300;
 /// How much of a log an agent is sent, which can ask for the rest.
 const TOLD_LINES: usize = 60;
 const TOLD: usize = 6000;
@@ -72,6 +84,7 @@ impl ChecksView {
             checks,
             chosen: 0,
             step: 0,
+            is_wanted: false,
             job: None,
             log: None,
             is_narrow: false,
@@ -87,7 +100,7 @@ impl ChecksView {
     pub fn follow(&mut self, checks: Vec<Check>, cx: &mut Context<Self>) {
         let is_same = |a: &Check, b: &Check| a.name == b.name && a.of == b.of;
         let chosen = self.checks.get(self.chosen).and_then(|was| checks.iter().position(|it| is_same(was, it)));
-        self.chosen = chosen.unwrap_or(0);
+        self.chosen = chosen.filter(|_| self.is_wanted).unwrap_or(0);
         self.checks = checks;
         self.read(cx);
         cx.notify();
@@ -110,11 +123,12 @@ impl ChecksView {
     /// Reads the steps of the check that is looked at, and its log once it is over.
     fn read(&mut self, cx: &mut Context<Self>) {
         let Some(check) = self.check().cloned() else { return };
-        let known = self.job.as_ref().filter(|job| job.id == check.id);
-        if known.is_some_and(|job| job.state == check.state && job.state.is_over()) {
+        let known = self.job.as_ref().filter(|job| job.id == check.id && job.state == check.state);
+        if known.is_some_and(|job| job.is_whole(&check)) {
             return;
         }
-        if known.is_none() {
+        let is_known = known.is_some();
+        if !is_known {
             (self.job, self.log, self.step) = (None, None, 0);
         }
         let Some(number) = check.job else { return };
@@ -128,7 +142,9 @@ impl ChecksView {
                 this.job = Some(job);
                 // Where it went wrong, or how far it is.
                 let urgent = steps.iter().position(|step| step.state.is_bad() || step.state == CheckState::Runs);
-                this.step = urgent.unwrap_or(this.step).min(steps.len().saturating_sub(1));
+                if let Some(urgent) = urgent.filter(|_| !is_known) {
+                    this.step = urgent;
+                }
                 cx.notify();
             });
             if known.is_err() || !state.is_over() || state == CheckState::Skipped {
@@ -145,6 +161,7 @@ impl ChecksView {
     }
 
     fn choose(&mut self, check: usize, cx: &mut Context<Self>) {
+        self.is_wanted = true;
         if self.chosen != check {
             self.chosen = check;
             self.read(cx);

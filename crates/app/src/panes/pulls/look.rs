@@ -45,9 +45,17 @@ pub fn of_opinion(state: OpinionState, cx: &App) -> Option<Icon> {
     }
 }
 
+fn now() -> u64 {
+    std::time::UNIX_EPOCH.elapsed().unwrap_or_default().as_secs()
+}
+
+/// How many seconds ago something was.
+pub fn since(time: Option<u64>) -> Option<u64> {
+    Some(now().saturating_sub(time?))
+}
+
 /// How long something took, or takes so far.
 pub fn took(started: Option<u64>, ended: Option<u64>) -> Option<String> {
-    let now = || std::time::UNIX_EPOCH.elapsed().unwrap_or_default().as_secs();
     let seconds = ended.unwrap_or_else(now).checked_sub(started?)?;
     Some(match seconds {
         0..60 => format!("{seconds} s"),

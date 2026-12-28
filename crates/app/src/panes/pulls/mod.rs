@@ -128,11 +128,11 @@ impl PullsPane {
                 InputEvent::PressEnter { .. } => this.search(cx),
                 _ => {}
             }),
-            cx.on_focus(&focus, window, |this, _, cx| {
+            cx.on_focus(&focus, window, |this, window, cx| match (&this.trouble, &this.github) {
                 // They may just have signed in.
-                if this.trouble.is_some() {
-                    this.load(cx);
-                }
+                (Some(_), None) => this.find_repository(window, cx),
+                (Some(_), Some(_)) => this.load(cx),
+                _ => {}
             }),
         ];
         let this = cx.weak_entity();

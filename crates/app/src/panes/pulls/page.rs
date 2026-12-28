@@ -6,7 +6,7 @@ use std::path::PathBuf;
 use std::rc::Rc;
 
 use casterm_git::github::{
-    self, Decision, GitHub, MergeState, Method, Page, Pull, PullState, Trouble, Verdict, When, Words,
+    self, CheckState, Decision, GitHub, MergeState, Method, Page, Pull, PullState, Trouble, Verdict, When, Words,
 };
 use casterm_proto::request::NewReview;
 use casterm_proto::{PaneId, Request};
@@ -256,8 +256,8 @@ impl PullPage {
         self.checkout = checkout;
         self.lay_out(&page.pull);
         self.page = Some(Rc::new(page));
-        if ran && !self.runs() {
-            let checks = self.page.iter().flat_map(|page| page.pull.checks.clone()).collect::<Vec<_>>();
+        let checks = self.page.as_ref().map(|page| page.pull.checks.clone()).unwrap_or_default();
+        if ran && github::worst(&checks).is_some_and(CheckState::is_over) {
             checked(self.pane, &format!("#{}", self.number), &checks, cx);
         }
         if self.view == View::Changes {
@@ -377,16 +377,19 @@ impl PullPage {
             Verdict::Approve => "Approving",
             Verdict::AskForChanges => "Asking for changes",
         };
-        let window = window.window_handle();
+        let (window, sent) = (window.window_handle(), body.clone());
         let work = move |github: &GitHub, pull: &Pull| match verdict {
             // With nothing about lines it is a comment like any other.
             Verdict::Comment if unsent == 0 => github.comment(&pull.id, &body),
             verdict => github.review(pull, verdict, &body),
         };
         self.act(doing, cx, work, move |this, cx| {
-            let _ = window.update(cx, |_, window, cx| {
-                this.said.update(cx, |said, cx| said.set_value("", window, cx));
-            });
+            // What was written meanwhile is not sent.
+            if this.said.read(cx).value().trim() == sent {
+                let _ = window.update(cx, |_, window, cx| {
+                    this.said.update(cx, |said, cx| said.set_value("", window, cx));
+                });
+            }
         });
     }
 

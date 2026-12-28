@@ -362,14 +362,21 @@ impl PullPage {
         if body.is_empty() {
             return;
         }
-        let sent = about.clone();
+        let sent = (about.clone(), body.clone());
         let work = move |github: &GitHub, pull: &Pull| -> Result<(), Trouble> {
             match &about {
                 About::Lines(lines) => github.comment_on(pull, lines, &body, in_review),
                 About::Thread(thread) => github.reply(pull, thread, &body),
             }
         };
-        self.act("Sending", cx, work, move |this, cx| this.drop_writing(&sent, cx));
+        self.act("Sending", cx, work, move |this, cx| {
+            let (about, sent) = &sent;
+            let there = this.writings.iter().find(|writing| writing.about == *about);
+            // What was written meanwhile is not sent.
+            if there.is_some_and(|there| there.text.read(cx).value().trim() == sent) {
+                this.drop_writing(about, cx);
+            }
+        });
     }
 
     pub fn render_writing(&self, writing: &Writing, cx: &mut Context<Self>) -> impl IntoElement + use<> {
