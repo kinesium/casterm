@@ -5,6 +5,7 @@ use std::path::{Path, PathBuf};
 use std::process::{Command, Stdio};
 
 use anyhow::{Context, Result, bail};
+use casterm_proto::environment;
 
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Repo {
@@ -21,6 +22,13 @@ const SETTINGS: [&str; 7] = [
     "diff.srcPrefix=a/",
     "diff.dstPrefix=b/",
 ];
+
+/// A program of the user's, with the variables it has in their shell, such as where a hook's tools are.
+pub(crate) fn program(name: &str) -> Command {
+    let mut program = Command::new(name);
+    program.envs(environment::of_user().iter().map(|(name, value)| (name, value)));
+    program
+}
 
 impl Repo {
     pub fn at(path: &Path) -> Result<Self> {
@@ -40,7 +48,7 @@ impl Repo {
     /// Runs git and gives what it printed, byte for byte. With an index of its own, it leaves the user's alone and takes
     /// paths as they are, without wildcards.
     pub(crate) fn output(&self, arguments: &[&str], input: Option<&[u8]>, index: Option<&Path>) -> Result<Vec<u8>> {
-        let mut git = Command::new("git");
+        let mut git = program("git");
         // Reading must not hold the lock an agent's own git is waiting for.
         git.arg("--no-optional-locks");
         for setting in SETTINGS {

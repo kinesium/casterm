@@ -13,5 +13,8 @@ workspace = true
 
 [dependencies]
 anyhow.workspace = true
+casterm-proto.workspace = true
+serde.workspace = true
+serde_json.workspace = true
 similar.workspace = true
 tempfile.workspace = true

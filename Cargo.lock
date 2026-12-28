@@ -1135,6 +1135,9 @@ name = "casterm-git"
 version = "0.1.0"
 dependencies = [
  "anyhow",
+ "casterm-proto",
+ "serde",
+ "serde_json",
  "similar",
  "tempfile",
 ]

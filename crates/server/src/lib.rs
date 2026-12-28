@@ -9,7 +9,6 @@ mod core;
 mod databases;
 mod debugging;
 mod disk;
-mod environment;
 mod growing;
 mod locations;
 mod network;
@@ -35,7 +34,7 @@ use std::os::unix::net::UnixListener;
 use std::path::PathBuf;
 
 use anyhow::Result;
-use casterm_proto::paths;
+use casterm_proto::{environment, paths};
 
 use crate::config::Config;
 use crate::core::{Core, Message};
@@ -55,8 +54,10 @@ pub fn serve(handover: Option<PathBuf>) -> Result<()> {
     let listener = match &handover {
         Some(handover) => UnixListener::from(pty::inherited(handover.listener)?),
         None => {
-            // While there is one thread, since a variable another thread reads must not change.
-            environment::adopt();
+            for (name, value) in environment::of_user() {
+                // SAFETY: there is one thread so far, and a variable must not change only while another one may read it.
+                unsafe { std::env::set_var(name, value) };
+            }
             socket::listen(&paths::socket())?
         }
     };

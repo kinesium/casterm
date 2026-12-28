@@ -27,7 +27,7 @@ use std::path::PathBuf;
 use std::time::Duration;
 
 use anyhow::Result;
-use casterm_proto::paths;
+use casterm_proto::{environment, paths};
 use gpui_kit::*;
 
 use self::commands::*;
@@ -44,6 +44,8 @@ const FONTS: [&[u8]; 4] = [
 
 /// Opens the window, on a folder's session when one is given.
 pub fn open(folder: Option<PathBuf>) -> Result<()> {
+    // Read now, as that takes a moment, which the first pane that runs something of the user's would wait for.
+    std::thread::spawn(environment::of_user);
     application().with_assets(gpui_kit::assets::AllAssets).run(move |cx| {
         gpui_kit::init(cx);
         let fonts = FONTS.map(std::borrow::Cow::Borrowed).to_vec();
