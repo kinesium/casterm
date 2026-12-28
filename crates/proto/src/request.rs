@@ -69,6 +69,7 @@ pub enum Kind {
     Debug,
     Tests,
     Database,
+    PullRequests,
     // Requests of their own open these two.
     #[value(hide = true)]
     #[schemars(skip)]

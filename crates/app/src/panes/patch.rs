@@ -19,15 +19,57 @@ pub struct Patch {
     pub files: Vec<FileDiff>,
     pub view: Entity<DiffState>,
     light: InLight,
+    width: Pixels,
+    /// How the user wants it, which otherwise goes by the room there is.
+    mode: Option<DiffMode>,
 }
 
+/// Room for two versions side by side.
+const SIDE_BY_SIDE: Pixels = px(1400.0);
 /// The height of the header the view keeps in sight over the first rows, and that of a row by the size of its text.
 const PINNED: Pixels = px(26.0);
 const ROW: f32 = 1.6;
+/// How many lines are in sight before one that is gone to.
+const BEFORE: usize = 4;
 
 impl Patch {
     pub fn new(light: InLight, cx: &mut App) -> Self {
-        Self { text: String::new(), files: Vec::new(), view: cx.new(|cx| DiffState::new([], cx)), light }
+        let view = cx.new(|cx| DiffState::new([], cx));
+        Self { text: String::new(), files: Vec::new(), view, light, width: px(0.0), mode: None }
+    }
+
+    /// The room there is for it, with what shows beside it.
+    pub fn width(&self) -> Pixels {
+        self.width
+    }
+
+    /// Takes the room there is, and says whether that is another than before.
+    pub fn fit(&mut self, width: Pixels, cx: &mut App) -> bool {
+        let is_other = self.width != width;
+        if is_other {
+            self.width = width;
+            self.follow_mode(cx);
+        }
+        is_other
+    }
+
+    pub fn is_split(&self) -> bool {
+        self.mode() == DiffMode::Split
+    }
+
+    /// Shows both versions side by side, or one below the other, from now on.
+    pub fn split(&mut self, is_split: bool, cx: &mut App) {
+        self.mode = Some(if is_split { DiffMode::Split } else { DiffMode::Unified });
+        self.follow_mode(cx);
+    }
+
+    fn mode(&self) -> DiffMode {
+        self.mode.unwrap_or(if self.width >= SIDE_BY_SIDE { DiffMode::Split } else { DiffMode::Unified })
+    }
+
+    fn follow_mode(&self, cx: &mut App) {
+        let mode = self.mode();
+        self.view.update(cx, |view, cx| view.set_mode(mode, cx));
     }
 
     /// Draws it on the pane, as if it had no surface of its own. The header it keeps in sight needs one.
@@ -45,7 +87,7 @@ impl Patch {
         self.view.update(cx, |view, cx| {
             let first = view.files().first().and_then(|file| file.source_lines().next()).map(|(place, _)| place);
             let top = view.top_visible_line(DiffSide::Modified).filter(|top| Some(top) != first.as_ref());
-            let covered = (PINNED / (cx.theme().mono_font_size * ROW)).ceil() as usize;
+            let covered = covered_rows(cx);
             view.set_files(shown, cx);
             let Some(top) = top else { return };
             if view.files().iter().any(|file| file.path() == top.path()) {
@@ -57,6 +99,16 @@ impl Patch {
             {
                 view.scroll_to_file(&next, cx);
             }
+        });
+    }
+
+    /// Goes to a line, and leaves some before it in sight.
+    pub fn go_to(&self, line: &DiffLinePosition, cx: &mut App) {
+        self.view.update(cx, |view, cx| {
+            let rows = display_rows(&self.files, view);
+            let at = rows.iter().position(|row| row.as_ref() == Some(line));
+            let first = at.and_then(|at| rows[at.saturating_sub(covered_rows(cx) + BEFORE)..].iter().flatten().next());
+            view.scroll_to_line(first.unwrap_or(line).clone(), cx);
         });
     }
 
@@ -125,6 +177,11 @@ impl Patch {
         };
         files.map(row).collect()
     }
+}
+
+/// How many rows the header covers that stays in sight.
+fn covered_rows(cx: &App) -> usize {
+    (PINNED / (cx.theme().mono_font_size * ROW)).ceil() as usize
 }
 
 /// The rows the view draws, with the line in each, but for the headers.

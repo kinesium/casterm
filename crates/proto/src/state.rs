@@ -148,6 +148,12 @@ pub enum PaneContent {
         #[serde(default, skip_serializing_if = "Option::is_none")]
         table: Option<(String, String)>,
     },
+    /// The pull requests of the project's repository.
+    PullRequests {
+        /// The one that shows; all of them without one.
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        number: Option<u64>,
+    },
     /// What changed since a commit, for the user to look through and revert.
     Review {
         base: String,
@@ -178,6 +184,7 @@ impl PaneContent {
             Self::Debug => Kind::Debug,
             Self::Tests => Kind::Tests,
             Self::Database { .. } => Kind::Database,
+            Self::PullRequests { .. } => Kind::PullRequests,
             Self::Review { .. } => Kind::Review,
             Self::Proposal { .. } => Kind::Proposal,
         }

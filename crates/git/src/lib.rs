@@ -20,7 +20,7 @@ pub use diff::{DiffLine, FileDiff, Hunk, Origin, parse_diff};
 pub use graph::{GraphRow, Link, graph};
 pub use log::{Branch, Commit, Refs, Stash};
 pub use review::{Changed, Reverted, Review, Undo};
-pub use run::Repo;
+pub use run::{Destination, Repo};
 pub use status::{Change, ChangeKind, Operation, Status};
 
 /// A checkout's git folder, following the file a worktree has in its place.
@@ -67,6 +67,22 @@ pub fn watched_folders(path: &Path) -> Vec<PathBuf> {
     folders
 }
 
+/// A repository's remotes, each by its name with its address, as its own configuration has them.
+pub fn remotes(path: &Path) -> Vec<(String, String)> {
+    let config = git_folder(path).and_then(|(_, git)| fs::read_to_string(shared_folder(&git)?.join("config")).ok());
+    let (mut remotes, mut remote) = (Vec::new(), None);
+    for line in config.unwrap_or_default().lines().map(str::trim) {
+        if line.starts_with('[') {
+            remote = line.strip_prefix("[remote \"").and_then(|rest| rest.split('"').next()).map(str::to_owned);
+        } else if let (Some(name), Some((key, url))) = (&remote, line.split_once('='))
+            && key.trim() == "url"
+        {
+            remotes.push((name.clone(), url.trim().to_owned()));
+        }
+    }
+    remotes
+}
+
 /// The branch a checkout is on, or the start of its commit when it is on none.
 pub fn branch(path: &Path) -> Option<String> {
     let (_, git) = git_folder(path)?;
@@ -78,14 +94,20 @@ pub fn branch(path: &Path) -> Option<String> {
     })
 }
 
-/// Makes a worktree for a branch beside the repository's main checkout, creating the branch when there is none.
-pub fn add_worktree(from: &Path, branch: &str) -> Result<PathBuf> {
+/// Where a new worktree for a branch goes: beside the repository's main checkout.
+fn worktree_folder(from: &Path, branch: &str) -> Result<PathBuf> {
     let main = main_checkout(from).with_context(|| format!("{} is in no git repository", from.display()))?;
     let name = main.file_name().unwrap_or_default().to_string_lossy();
     let folder = main.with_file_name(format!("{name}-worktrees")).join(branch.replace('/', "-"));
     if folder.exists() {
         bail!("{} exists already", folder.display());
     }
+    Ok(folder)
+}
+
+/// Makes a worktree for a branch, creating the branch when there is none.
+pub fn add_worktree(from: &Path, branch: &str) -> Result<PathBuf> {
+    let folder = worktree_folder(from, branch)?;
     let repo = Repo::at(from)?;
     let target = folder.to_string_lossy();
     if repo.run(&["rev-parse", "--verify", "--quiet", &format!("refs/heads/{branch}")]).is_ok() {

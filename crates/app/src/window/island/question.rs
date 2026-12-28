@@ -1,5 +1,6 @@
 //! What has to be known before something goes on, such as what becomes of text that cannot be saved.
 
+use std::borrow::Cow;
 use std::time::{Duration, Instant};
 
 use gpui_kit::component::h_flex;
@@ -15,7 +16,7 @@ use crate::window::theme::ActiveTones;
 pub struct Question {
     question: SharedString,
     detail: SharedString,
-    choices: &'static [&'static str],
+    choices: Cow<'static, [&'static str]>,
     /// The one Enter takes: the first, until the user goes to another.
     chosen: usize,
     choose: flume::Sender<usize>,
@@ -30,16 +31,16 @@ const LEAVE: &str = "Cancel";
 
 /// Asks the user what to do, and answers with the place of what they chose, or with `None` when they leave everything as
 /// it is. Enter does the first, once the user can have read what they are asked.
-pub fn ask_which<D: Into<SharedString>>(
+pub fn ask_which<D: Into<SharedString>, C: Into<Cow<'static, [&'static str]>>>(
     question: String,
     detail: D,
-    choices: &'static [&'static str],
+    choices: C,
     window: &mut Window,
     cx: &mut App,
-) -> impl Future<Output = Option<usize>> + use<D> {
+) -> impl Future<Output = Option<usize>> + use<D, C> {
     let (choose, chosen) = flume::bounded(1);
     if let Some(island) = super::of(window, cx) {
-        let (question, detail) = (question.into(), detail.into());
+        let (question, detail, choices) = (question.into(), detail.into(), choices.into());
         let question = Question { question, detail, choices, chosen: 0, choose, since: now(cx) };
         island.update(cx, |island, cx| island.open(Opened::Question(question), window, cx));
     }

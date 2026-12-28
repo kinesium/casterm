@@ -175,14 +175,79 @@ impl Repo {
 
     pub fn push(&self, force: bool) -> Result<()> {
         let branch = crate::branch(&self.root).context("no branch to push")?;
-        let has_upstream = self.run(&["rev-parse", "--abbrev-ref", "@{upstream}"]).is_ok();
+        let Destination { remote, is_set, .. } = self.destination(&branch);
         let mut arguments = vec!["push"];
         if force {
             arguments.push("--force-with-lease");
         }
-        if !has_upstream {
-            arguments.extend(["--set-upstream", "origin", &branch]);
+        if !is_set {
+            arguments.extend(["--set-upstream", &remote, &branch]);
         }
         self.run(&arguments).map(drop)
+    }
+
+    /// Where a branch goes as it is pushed. An upstream of another name is where it came from, as `origin/main` is for a
+    /// branch that began there, and so it goes to one of its own name.
+    pub fn destination(&self, branch: &str) -> Destination {
+        let format = "--format=%(push:remotename)%1f%(push:short)%1f%(upstream)";
+        let of = self.run(&["for-each-ref", format, &format!("refs/heads/{branch}")]).unwrap_or_default();
+        let mut of = of.trim_end().split('\u{1f}').map(|field| (!field.is_empty()).then(|| field.to_owned()));
+        let mut field = || of.next().flatten();
+        let (remote, push, upstream) = (field(), field(), field());
+        let remote = remote.unwrap_or_else(|| {
+            let mut names: Vec<String> = crate::remotes(&self.root).into_iter().map(|(name, _)| name).collect();
+            names.sort_by_key(|name| name != "origin");
+            names.into_iter().next().unwrap_or_else(|| "origin".into())
+        });
+        let there = push.and_then(|push| Some(push.strip_prefix(&remote)?.strip_prefix('/')?.to_owned()));
+        let is_set = there.is_some() && upstream.is_some();
+        Destination { branch: there.unwrap_or_else(|| branch.to_owned()), remote, is_set }
+    }
+
+    /// How many commits of the checkout a destination does not have, as far as is known here; none where it is not there.
+    pub fn ahead_of(&self, destination: &Destination) -> Option<usize> {
+        let range = format!("refs/remotes/{}/{}..HEAD", destination.remote, destination.branch);
+        self.run(&["rev-list", "--count", &range]).ok()?.trim().parse().ok()
+    }
+}
+
+/// Where a branch goes as it is pushed.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct Destination {
+    pub remote: String,
+    /// The branch by its name there.
+    pub branch: String,
+    /// Whether git knows of it, and so pushes there by itself.
+    pub(crate) is_set: bool,
+}
+
+#[cfg(test)]
+mod tests {
+    use crate::diff::tests::repository;
+
+    #[test]
+    fn a_branch_that_began_at_another_one_is_pushed_under_its_own_name() {
+        let (_folder, repo) = repository();
+        let remote = tempfile::tempdir().unwrap();
+        let git = |arguments: &[&str]| repo.run(arguments).unwrap();
+        git(&["init", "-q", "--bare", &remote.path().to_string_lossy()]);
+        git(&["remote", "add", "origin", &remote.path().to_string_lossy()]);
+        git(&["config", "push.default", "simple"]);
+        git(&["commit", "-q", "--allow-empty", "-m", "First"]);
+        repo.push(false).unwrap();
+        git(&["switch", "-q", "-c", "fix", "origin/main"]);
+        git(&["commit", "-q", "--allow-empty", "-m", "Second"]);
+
+        let destination = repo.destination("fix");
+        assert_eq!((destination.remote.as_str(), destination.branch.as_str()), ("origin", "fix"));
+        assert_eq!(repo.ahead_of(&destination), None);
+        repo.push(false).unwrap();
+        assert_eq!(repo.ahead_of(&destination), Some(0));
+        assert_eq!(git(&["rev-parse", "--abbrev-ref", "@{upstream}"]).trim(), "origin/fix");
+        assert_eq!(git(&["rev-parse", "origin/main"]), git(&["rev-parse", "HEAD~1"]), "main stays where it is");
+        git(&["commit", "-q", "--allow-empty", "-m", "Third"]);
+        assert_eq!(repo.ahead_of(&repo.destination("fix")), Some(1));
+        repo.push(false).unwrap();
+        assert_eq!(repo.ahead_of(&destination), Some(0));
     }
 }

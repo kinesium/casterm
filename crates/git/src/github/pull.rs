@@ -213,7 +213,11 @@ struct Begun {
 }
 
 impl Pull {
-    /// The review the user has begun and not sent.
+    /// Whether the user has begun a review and not sent it.
+    pub fn has_begun(&self) -> bool {
+        !self.begun.is_empty()
+    }
+
     pub(super) fn begun(&self) -> Option<&str> {
         self.begun.first().map(|review| review.id.as_str())
     }
@@ -312,7 +316,7 @@ pub struct Reviewed {
 #[derive(Clone, Debug, PartialEq, Deserialize)]
 pub struct Thread {
     pub id: String,
-    pub settled: bool,
+    pub resolved: bool,
     /// Whether the lines are others by now.
     pub outdated: bool,
     pub path: String,
@@ -322,7 +326,7 @@ pub struct Thread {
     pub first_line: Option<usize>,
     pub side: Side,
     pub may_reply: bool,
-    pub may_settle: bool,
+    pub may_resolve: bool,
     pub may_reopen: bool,
     #[serde(deserialize_with = "nodes")]
     pub comments: Vec<Comment>,
@@ -359,8 +363,8 @@ const PULL: &str = "id number title body state draft: isDraft url author { login
     begun: reviews(states: PENDING, first: 1) { nodes { id } } \
     comments(last: 100) { nodes { id author { login } body created: createdAt } } \
     reviews(last: 100) { nodes { id author { login } body state sent: submittedAt } } \
-    threads: reviewThreads(last: 100) { nodes { id settled: isResolved outdated: isOutdated path line \
-        first_line: originalLine side: diffSide may_reply: viewerCanReply may_settle: viewerCanResolve \
+    threads: reviewThreads(last: 100) { nodes { id resolved: isResolved outdated: isOutdated path line \
+        first_line: originalLine side: diffSide may_reply: viewerCanReply may_resolve: viewerCanResolve \
         may_reopen: viewerCanUnresolve \
         comments(first: 100) { nodes { id author { login } body created: createdAt hunk: diffHunk state } } } }";
 

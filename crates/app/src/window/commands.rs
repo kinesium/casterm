@@ -120,6 +120,7 @@ commands! {
 
     OpenGit "open-git" "Open git" None, ["cmd-shift-g", "cmd-9"];
     OpenReview "open-review" "Review what changed since the last commit" None, [];
+    OpenPullRequests "open-pull-requests" "Open pull requests and checks" None, ["cmd-shift-h"];
     OpenBoard "open-board" "Open board" None, ["cmd-shift-b"];
     OpenNotes "open-notes" "Open notes" None, ["cmd-shift-m"];
     OpenCanvas "open-canvas" "Open canvas" None, ["cmd-shift-y"];

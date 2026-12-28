@@ -198,6 +198,7 @@ impl Workspace {
             HubEvent::Daemon(Event::Folder { path }) => self.show_folder(path.clone(), cx),
             HubEvent::Debugging { program, starts } => self.debugging(program, *starts, cx),
             HubEvent::Tested(tests) => self.tested(tests, window, cx),
+            HubEvent::Checked { pane, words, is_bad } => self.checked(*pane, words, *is_bad, window, cx),
             HubEvent::Choose { title, places } => {
                 self.find(Mode::Places { title, places: places.clone() }, window, cx);
             }
@@ -322,6 +323,17 @@ impl Workspace {
             }),
             cx,
         );
+    }
+
+    /// Tells how the checks went that ran as the user last looked, unless they still do.
+    fn checked(&self, pane: PaneId, words: &str, is_bad: bool, window: &mut Window, cx: &mut Context<Self>) {
+        tell_elsewhere(words, "", window, cx, move |_, cx| windows::go_to(pane, cx));
+        let state = state(cx);
+        if self.here(&state, cx).is_some_and(|(_, tab)| tab.layout.contains(pane)) {
+            return;
+        }
+        let note = if is_bad { Note::failure(words.to_owned()) } else { Note::done(words.to_owned()) };
+        self.say(note.offering("Show", move |_, cx| windows::go_to(pane, cx)), cx);
     }
 
     /// Has the debugger do something with the program of the session.
@@ -681,6 +693,7 @@ impl Workspace {
             OpenBrowser => |this, _window, cx| this.open_tool(Kind::Browser, cx);
             OpenDebugger => |this, _window, cx| this.open_tool(Kind::Debug, cx);
             OpenTests => |this, _window, cx| this.open_tool(Kind::Tests, cx);
+            OpenPullRequests => |this, _window, cx| this.open_tool(Kind::PullRequests, cx);
             OpenDatabases => |this, _window, cx| this.open_tool(Kind::Database, cx);
             DebugContinue => |this, _window, cx| this.debug(Debugging::Continue, cx);
             DebugOver => |this, _window, cx| this.debug(Debugging::Over, cx);

@@ -17,7 +17,8 @@ const FORMS: [&str; 3] = [".github", "", "docs"];
 impl GitHub {
     /// What a pull request of the checkout's branch into another one starts with.
     pub fn opening(&self, branch: &str, base: &str) -> Opening {
-        let since = format!("{}/{base}..HEAD", self.remote());
+        let remote = super::remote(&self.repo.root, &self.owner, &self.name).unwrap_or_else(|| "origin".into());
+        let since = format!("{remote}/{base}..HEAD");
         let commits = self.repo.commits(&[&since, "--no-merges"]).unwrap_or_default();
         let (title, body) = match commits.as_slice() {
             [commit] => {
@@ -31,18 +32,6 @@ impl GitHub {
         };
         let words = Words { title, body: self.form().unwrap_or(body), base: base.to_owned() };
         Opening { words, commits }
-    }
-
-    /// The remote that is this repository, by the name git has for it.
-    fn remote(&self) -> String {
-        let urls = self.repo.run(&["config", "--get-regexp", r"^remote\..*\.url$"]).unwrap_or_default();
-        let own = format!("{}/{}", self.owner, self.name).to_lowercase();
-        let remote = urls.lines().find_map(|line| {
-            let (key, url) = line.split_once(' ')?;
-            let is_own = url.to_lowercase().trim_end_matches(".git").ends_with(&own);
-            is_own.then(|| key.trim_start_matches("remote.").trim_end_matches(".url").to_owned())
-        });
-        remote.unwrap_or_else(|| "origin".into())
     }
 
     fn form(&self) -> Option<String> {

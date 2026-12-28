@@ -12,6 +12,7 @@ mod inline;
 mod notes;
 mod patch;
 mod proposal;
+pub mod pulls;
 mod review;
 pub mod terminal;
 pub mod testing;
@@ -39,7 +40,7 @@ pub struct Tool {
     pub command: fn() -> Box<dyn Action>,
 }
 
-pub const TOOLS: [Tool; 11] = [
+pub const TOOLS: [Tool; 12] = [
     Tool {
         kind: Some(Kind::Terminal),
         name: "Terminal",
@@ -55,6 +56,13 @@ pub const TOOLS: [Tool; 11] = [
         icon: IconName::FileDiff,
         letter: 'r',
         command: || Box::new(OpenReview),
+    },
+    Tool {
+        kind: Some(Kind::PullRequests),
+        name: "Pull requests",
+        icon: IconName::GitPullRequest,
+        letter: 'p',
+        command: || Box::new(OpenPullRequests),
     },
     Tool {
         kind: Some(Kind::Board),
@@ -209,6 +217,12 @@ impl PaneView {
             PaneContent::Debug => Self::of(cx.new(|cx| debugger::DebuggerPane::new(id, window, cx)), content, cx),
             PaneContent::Tests => {
                 Self::of(cx.new(|cx| testing::TestsPane::new(id, project(), window, cx)), content, cx)
+            }
+            PaneContent::PullRequests { .. } => {
+                let light = InLight::default();
+                let pulls = cx.new(|cx| pulls::PullsPane::new(id, project(), &content, light.clone(), window, cx));
+                let view = Self { light, ..Self::of(pulls.clone(), content, cx) };
+                view.showing(move |content, _, cx| pulls.update(cx, |pulls, cx| pulls.taken_to(content, cx)))
             }
             PaneContent::Database { .. } => {
                 let left = if let Some(Left::Rows(left)) = left { Some(*left) } else { None };

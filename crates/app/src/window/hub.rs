@@ -9,6 +9,7 @@ use std::rc::Rc;
 use std::time::{Duration, Instant};
 
 use anyhow::bail;
+use casterm_git::github::{self, Check, CheckState};
 use casterm_proto::client::{Connection, exchange, write_line};
 use casterm_proto::database::Asked;
 use casterm_proto::debugger::{DebuggerState, Program};
@@ -72,6 +73,12 @@ pub enum HubEvent {
     },
     /// The tests of a project have run.
     Tested(Rc<TestState>),
+    /// The checks that ran of what a pane shows are over.
+    Checked {
+        pane: PaneId,
+        words: String,
+        is_bad: bool,
+    },
     /// The user is to choose one of some places.
     Choose {
         title: &'static str,
@@ -136,6 +143,12 @@ pub fn tests_of(root: &Path, cx: &mut App) -> Option<Rc<TestState>> {
         }
         hub.tests.get(root).cloned()
     })
+}
+
+/// Tells the user what became of the checks of something that a pane shows.
+pub fn checked(pane: PaneId, of: &str, checks: &[Check], cx: &mut App) {
+    let is_bad = github::worst(checks).is_some_and(CheckState::is_bad);
+    emit(HubEvent::Checked { pane, words: format!("{of}: {}", github::words(checks)), is_bad }, cx);
 }
 
 /// Tells the user what happened.

@@ -4,6 +4,7 @@
 use std::path::{Path, PathBuf};
 
 use anyhow::{Context, Result, bail, ensure};
+use casterm_git::github;
 use casterm_paper::Folder;
 use casterm_proto::request::{Kind, Open};
 use casterm_proto::{PaneContent, paths};
@@ -41,6 +42,7 @@ pub(crate) fn content(open: &Open, cwd: &Path) -> Result<PaneContent> {
             let file = path.filter(|path| path.is_file()).map(|path| path.to_string_lossy().into_owned());
             PaneContent::Database { on: file.or_else(|| open.target.clone()), table: None }
         }
+        Kind::PullRequests => PaneContent::PullRequests { number: target.map(pull_request).transpose()? },
         Kind::Review | Kind::Proposal => bail!("`casterm review` and `casterm propose` open these"),
     })
 }
@@ -53,6 +55,8 @@ pub(crate) fn title(content: &PaneContent) -> String {
         PaneContent::Terminal { command, .. } if !command.is_empty() => shell_words(command),
         PaneContent::Editor { path } => file(path),
         PaneContent::Canvas { path } => file(&path.with_extension("")),
+        PaneContent::PullRequests { number: Some(number) } => format!("#{number}"),
+        PaneContent::PullRequests { number: None } => "Pull requests".into(),
         PaneContent::Browser { url } => url.split("//").nth(1).unwrap_or(url).trim_end_matches('/').to_owned(),
         other => other.kind().name(),
     }
@@ -86,6 +90,13 @@ fn file_link(target: &str) -> Option<(String, Option<u32>)> {
     Some((percent_decode_str(link.path()).decode_utf8_lossy().into_owned(), line))
 }
 
+/// The number of a pull request, given as that or by its address.
+fn pull_request(target: &str) -> Result<u64> {
+    let number = target.split("/pull/").last().unwrap_or(target).trim_start_matches('#');
+    let digits = number.split(|c: char| !c.is_ascii_digit()).next().unwrap_or_default();
+    digits.parse().with_context(|| format!("{target} is no pull request; 143 or its address is"))
+}
+
 fn is_address(target: &str) -> bool {
     ["http://", "https://", "file://", "about:", "data:"].iter().any(|scheme| target.starts_with(scheme))
 }
@@ -109,7 +120,7 @@ pub(crate) fn folder(target: &str, cwd: &Path) -> Option<PathBuf> {
 
 fn kind_of(target: &str, cwd: &Path) -> Kind {
     if is_page(target) {
-        return Kind::Browser;
+        return if github::pull_at(target, cwd).is_some() { Kind::PullRequests } else { Kind::Browser };
     }
     let path = cwd.join(paths::expand(target));
     match path.extension().and_then(|extension| extension.to_str()) {
@@ -133,6 +144,19 @@ mod tests {
         assert_eq!(kind_of("src/main.rs", cwd), Kind::Editor);
         assert!(folder("tmp", cwd).is_some_and(|folder| folder.ends_with("tmp")));
         assert!(folder("nowhere", cwd).is_none() && folder("https://a.io", cwd).is_none());
+    }
+
+    #[test]
+    fn a_pull_request_is_opened_by_its_number_or_its_address() {
+        let open =
+            |target: &str| Open { kind: Some(Kind::PullRequests), target: Some(target.into()), ..Open::default() };
+        for target in ["143", "#143", "https://github.com/a/b/pull/143/files"] {
+            let content = content(&open(target), Path::new("/")).unwrap();
+            assert_eq!(content, PaneContent::PullRequests { number: Some(143) }, "{target}");
+        }
+        assert!(content(&open("main"), Path::new("/")).is_err());
+        // One of another repository is a page.
+        assert_eq!(kind_of("https://github.com/a/b/pull/143", Path::new("/")), Kind::Browser);
     }
 
     #[test]

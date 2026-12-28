@@ -11,9 +11,11 @@ mod read;
 
 use std::fmt;
 use std::io::{ErrorKind, Write};
+use std::path::{Path, PathBuf};
 use std::process::Stdio;
 
 use serde::de::DeserializeOwned;
+use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
 
 pub use checks::{Check, CheckState, Step, Tip, words, worst};
@@ -25,8 +27,8 @@ pub use pull::{
 };
 
 use self::read::part;
-use crate::Repo;
 use crate::run::program;
+use crate::{Destination, Repo};
 
 /// A repository on GitHub, or on a GitHub of a company's own, with the checkout gh runs in.
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -74,7 +76,7 @@ pub enum Verdict {
 }
 
 /// The lines a comment is about, by the number of the last and, where there are several, of the first one.
-#[derive(Clone, Debug, PartialEq, Eq)]
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub struct Lines {
     pub path: String,
     pub last: (Side, usize),
@@ -92,7 +94,7 @@ pub enum When {
 }
 
 /// What a pull request says of itself.
-#[derive(Clone, Debug, Default, PartialEq, Eq)]
+#[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
 pub struct Words {
     pub title: String,
     pub body: String,
@@ -191,9 +193,9 @@ impl GitHub {
         self.change("addPullRequestReviewThreadReply", takes, &input, "clientMutationId").map(drop)
     }
 
-    /// Settles a conversation about lines, or opens it again.
-    pub fn settle(&self, thread: &str, is_settled: bool) -> Result<()> {
-        let (name, takes) = match is_settled {
+    /// Resolves a conversation about lines, or opens it again.
+    pub fn resolve(&self, thread: &str, is_resolved: bool) -> Result<()> {
+        let (name, takes) = match is_resolved {
             true => ("resolveReviewThread", "ResolveReviewThreadInput"),
             false => ("unresolveReviewThread", "UnresolveReviewThreadInput"),
         };
@@ -263,16 +265,57 @@ impl GitHub {
         self.on("checkout", number, &[])
     }
 
-    /// Opens a pull request from a branch that is at GitHub, and answers with its number.
-    pub fn open(&self, head: &str, words: &Words, draft: bool) -> Result<u64> {
+    /// The checkout that is on a pull request's branch: this one, or another worktree of the repository.
+    pub fn checkout_of(&self, pull: &Pull) -> Option<PathBuf> {
+        let of = format!("refs/heads/{}", pull.head);
+        let folder = self.repo.run(&["for-each-ref", "--format=%(worktreepath)", &of]).ok()?;
+        let folder = folder.lines().next().filter(|folder| !folder.is_empty())?;
+        Some(PathBuf::from(folder))
+    }
+
+    /// Checks a pull request's branch out in a worktree of its own, or finds the one that has it.
+    pub fn check_out_beside(&self, pull: &Pull) -> Result<PathBuf> {
+        if let Some(there) = self.checkout_of(pull) {
+            return Ok(there);
+        }
+        let said = |error: anyhow::Error| Trouble::Said(format!("{error:#}"));
+        let folder = crate::worktree_folder(&self.repo.root, &pull.head).map_err(said)?;
+        let there = folder.to_string_lossy();
+        self.repo.run(&["worktree", "add", "--detach", &there]).map_err(said)?;
+        let beside = Self { repo: Repo { root: folder.clone() }, ..self.clone() };
+        beside.check_out(pull.number).inspect_err(|_| {
+            let _ = self.repo.run(&["worktree", "remove", "--force", &there]);
+        })?;
+        Ok(folder)
+    }
+
+    /// Opens a pull request from the checkout's branch, which is pushed first as far as GitHub does not have it, and
+    /// answers with its number.
+    pub fn open(&self, branch: &str, words: &Words, draft: bool) -> Result<u64> {
+        let to = self.repo.destination(branch);
+        if self.repo.ahead_of(&to) != Some(0) {
+            self.repo.push(false).map_err(|error| Trouble::Said(format!("{error:#}")))?;
+        }
+        let head = self.head(&to);
         let Words { title, body, base } = words;
-        let mut arguments = vec!["pr", "create", "--head", head, "--base", base, "--title", title, "--body-file", "-"];
+        let mut arguments = vec!["pr", "create", "--head", &head, "--base", base, "--title", title, "--body-file", "-"];
         if draft {
             arguments.push("--draft");
         }
         let said = self.gh(&arguments, Some(body))?;
         let number = said.split_whitespace().rev().find_map(|word| number_in(word, &self.host));
         number.ok_or_else(|| Trouble::Said(format!("gh says no number: {}", said.trim())))
+    }
+
+    /// A branch by the name this repository has for it: one of another repository's comes with whose it is.
+    fn head(&self, at: &Destination) -> String {
+        let remotes = crate::remotes(&self.repo.root);
+        let url = remotes.iter().find(|(name, _)| *name == at.remote).map(|(_, url)| url.trim_end_matches('/'));
+        let owner = url.and_then(|url| url.rsplit(['/', ':']).nth(1));
+        match owner.filter(|owner| !owner.eq_ignore_ascii_case(&self.owner)) {
+            Some(owner) => format!("{owner}:{}", at.branch),
+            None => at.branch.clone(),
+        }
     }
 
     pub fn reword(&self, number: u64, words: &Words) -> Result<()> {
@@ -300,14 +343,25 @@ fn number_in(address: &str, host: &str) -> Option<u64> {
     (parts.next()? == "pull").then(|| parts.next()?.split(['#', '?']).next()?.parse().ok())?
 }
 
-/// The pull request an address is of, if it is one of a repository that is among a checkout's remotes.
-pub fn pull_at(address: &str, checkout: &std::path::Path) -> Option<u64> {
+/// The pull request an address is of, if that is one of the repository that a folder is in.
+pub fn pull_at(address: &str, folder: &Path) -> Option<u64> {
     let (host, path) = address.strip_prefix("https://")?.split_once('/')?;
     let number = number_in(address, host)?;
-    let repository = path.split('/').take(2).collect::<Vec<_>>().join("/").to_lowercase();
-    let remotes = Repo::at(checkout).ok()?.run(&["config", "--get-regexp", r"^remote\..*\.url$"]).ok()?;
-    let is_that = |url: &str| url.trim_end_matches('/').trim_end_matches(".git").to_lowercase().ends_with(&repository);
-    remotes.lines().any(is_that).then_some(number)
+    let (owner, rest) = path.split_once('/')?;
+    let (name, _) = rest.split_once('/')?;
+    remote(folder, owner, name).map(|_| number)
+}
+
+/// The remote of a folder's repository that is another one, by the name it has there. Its address may go through an alias
+/// for the host, so only the end of it counts.
+fn remote(folder: &Path, owner: &str, name: &str) -> Option<String> {
+    let of = format!("{owner}/{name}").to_lowercase();
+    let is_that = |url: &str| {
+        let url = url.trim_end_matches('/').to_lowercase();
+        let before = url.strip_suffix(".git").unwrap_or(&url).strip_suffix(&of);
+        before.is_some_and(|before| before.ends_with(['/', ':']))
+    };
+    crate::remotes(folder).into_iter().find(|(_, url)| is_that(url)).map(|(remote, _)| remote)
 }
 
 fn run(repo: &Repo, arguments: &[&str], input: Option<&str>) -> Result<String> {
@@ -363,7 +417,8 @@ fn trouble(code: Option<i32>, error: &str) -> Trouble {
 
 #[cfg(test)]
 mod tests {
-    use super::{Trouble, number_in, pull_at, trouble};
+    use super::{GitHub, Trouble, number_in, pull_at, trouble};
+    use crate::Destination;
     use crate::diff::tests::repository;
 
     #[test]
@@ -393,6 +448,21 @@ mod tests {
         repo.run(&["remote", "add", "origin", "git@github-personal:todor/shop.git"]).unwrap();
         assert_eq!(at("https://github.com/Todor/shop/pull/7"), Some(7));
         assert_eq!(at("https://github.com/todor/other/pull/7"), None);
+        assert_eq!(at("https://github.com/or/shop/pull/7"), None);
         assert_eq!(at("https://github.com/todor/shop"), None);
+    }
+
+    #[test]
+    fn a_branch_of_a_fork_comes_with_whose_it_is() {
+        let (_folder, repo) = repository();
+        repo.run(&["remote", "add", "up", "https://github.com/shop/shop.git"]).unwrap();
+        repo.run(&["remote", "add", "origin", "git@github.com:todor/shop.git"]).unwrap();
+        let github =
+            GitHub { repo: repo.clone(), host: "github.com".into(), owner: "shop".into(), name: "shop".into() };
+        let head = |remote: &str| {
+            let branch = repo.destination("fix");
+            github.head(&Destination { remote: remote.into(), ..branch })
+        };
+        assert_eq!([head("up"), head("origin")], ["fix", "todor:fix"]);
     }
 }

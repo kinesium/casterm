@@ -317,6 +317,23 @@ pub fn section(title: &'static str, cx: &App) -> Div {
     title.text_color(cx.tones().ink.faint)
 }
 
+/// One of the views a pane has, to go to it.
+pub fn tab(words: &'static str, is_shown: bool, cx: &App) -> Stateful<Div> {
+    let ink = cx.tones().ink;
+    h_flex()
+        .id(words)
+        .role(Role::Tab)
+        .aria_label(words)
+        .flex_none()
+        .h(px(26.0))
+        .px(px(10.0))
+        .gap(px(6.0))
+        .rounded(px(7.0))
+        .text_color(if is_shown { ink.text } else { ink.soft })
+        .choice(is_shown, cx)
+        .child(words)
+}
+
 /// The bar at the top of a pane, with what can be done in it.
 pub fn bar() -> Div {
     h_flex().flex_none().h(px(40.0)).px(px(10.0)).gap(px(6.0))

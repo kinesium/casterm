@@ -9,7 +9,7 @@ use casterm_git::{Changed, FileDiff, Reverted, Review, parse_diff};
 use casterm_proto::{PaneId, Request};
 use gpui_kit::assets::IconName;
 use gpui_kit::base::ElementExt as _;
-use gpui_kit::component::diff::{DiffFile, DiffLineRange, DiffMode, DiffSide};
+use gpui_kit::component::diff::{DiffFile, DiffLineRange, DiffSide};
 use gpui_kit::component::{ActiveTheme, Disableable, Sizable, button::*, h_flex, v_flex};
 use gpui_kit::*;
 
@@ -36,9 +36,6 @@ pub struct ReviewPane {
     empty: Option<SharedString>,
     /// Whether files changed since they were read, which waits until somebody looks.
     stale: bool,
-    width: Pixels,
-    /// How the user wants the diff, which otherwise goes by the room there is.
-    mode: Option<DiffMode>,
     focus: FocusHandle,
     _watch: Option<Task<()>>,
     _load: Task<()>,
@@ -56,9 +53,8 @@ pub struct Done {
 }
 
 const SETTLES: Duration = Duration::from_millis(300);
-/// Room for the files beside their diff, and for two versions of them side by side.
+/// Room for the files beside their diff.
 const WITH_FILES: Pixels = px(820.0);
-const SIDE_BY_SIDE: Pixels = px(1400.0);
 
 impl ReviewPane {
     /// A review in which some things were `reverted` before.
@@ -97,8 +93,6 @@ impl ReviewPane {
             reverted,
             empty: Some("Reading what changed".into()),
             stale: false,
-            width: px(0.0),
-            mode: None,
             focus,
             _watch: watch,
             _load: Task::ready(()),
@@ -233,15 +227,6 @@ impl ReviewPane {
         windows::open(Request::open(&path, line, Some(self.pane)), cx);
     }
 
-    fn mode(&self) -> DiffMode {
-        self.mode.unwrap_or(if self.width >= SIDE_BY_SIDE { DiffMode::Split } else { DiffMode::Unified })
-    }
-
-    fn follow_mode(&self, cx: &mut Context<Self>) {
-        let mode = self.mode();
-        self.patch.view.update(cx, |view, cx| view.set_mode(mode, cx));
-    }
-
     fn render_bar(&self, cx: &mut Context<Self>) -> impl IntoElement + use<> {
         let view = self.patch.view.read(cx);
         let files = view.files();
@@ -253,7 +238,7 @@ impl ReviewPane {
         };
         let left_out = self.left_out.iter().map(|(path, size)| format!("{path} ({} MB)", size >> 20));
         let left_out = left_out.collect::<Vec<_>>().join(", ");
-        let split = self.mode() == DiffMode::Split;
+        let split = self.patch.is_split();
         bar()
             .child(div().flex_none().child(words))
             .child(line_counts(added, removed, cx))
@@ -291,8 +276,7 @@ impl ReviewPane {
                     if split { "One version below the other" } else { "Both versions side by side" },
                 )
                 .on_click(cx.listener(move |this, _, _, cx| {
-                    this.mode = Some(if split { DiffMode::Unified } else { DiffMode::Split });
-                    this.follow_mode(cx);
+                    this.patch.split(!split, cx);
                     cx.notify();
                 })),
             )
@@ -390,7 +374,7 @@ impl Render for ReviewPane {
             self.load(cx);
         }
         let this = cx.weak_entity();
-        let several = self.patch.files.len() > 1 && self.width >= WITH_FILES;
+        let several = self.patch.files.len() > 1 && self.patch.width() >= WITH_FILES;
         let files = several.then(|| {
             v_flex()
                 .id("files")
@@ -417,9 +401,7 @@ impl Render for ReviewPane {
             .on_action(cx.listener(|this, _: &SendToAgent, _, cx| this.patch.tell_agent(this.pane, cx)))
             .on_prepaint(move |bounds, window, cx| {
                 let _ = this.update(cx, |this, cx| {
-                    if this.width != bounds.size.width {
-                        this.width = bounds.size.width;
-                        this.follow_mode(cx);
+                    if this.patch.fit(bounds.size.width, cx) {
                         window.request_animation_frame();
                     }
                 });

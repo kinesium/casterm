@@ -22,8 +22,8 @@ use gpui_kit::*;
 
 use crate::panes::InLight;
 use crate::panes::patch::Patch;
-use crate::ui::{Looks, Pill, bar, icon_button, pill};
-use crate::window::commands::SendToAgent;
+use crate::ui::{Pill, bar, icon_button, pill, tab};
+use crate::window::commands::{OpenPullRequests, SendToAgent};
 use crate::window::hub::{ask_for_text, fail, tell};
 use crate::window::island::{Note, ask_which};
 use crate::window::theme::ActiveTones;
@@ -283,7 +283,12 @@ impl GitPane {
             |repo| repo.push(false),
             |this, cx| {
                 let branch = this.status.branch.as_deref().unwrap_or("The commits");
-                tell(Note::done(format!("Pushed {branch}")), cx);
+                let note = Note::done(format!("Pushed {branch}"));
+                let show = |window: &mut Window, cx: &mut App| {
+                    window.dispatch_action(OpenPullRequests.boxed_clone(), cx);
+                };
+                let is_checked = casterm_git::remotes(&this.repo.root).iter().any(|(_, url)| url.contains("github"));
+                tell(if is_checked { note.offering("See its checks", show) } else { note }, cx);
             },
         );
     }
@@ -291,15 +296,7 @@ impl GitPane {
     fn render_toolbar(&self, cx: &mut Context<Self>) -> impl IntoElement + use<> {
         let tones = *cx.tones();
         let tab = |name: &'static str, view: View, count: usize| {
-            h_flex()
-                .id(name)
-                .h(px(26.0))
-                .px(px(10.0))
-                .gap(px(5.0))
-                .rounded(px(7.0))
-                .text_color(if self.view == view { tones.ink.text } else { tones.ink.soft })
-                .choice(self.view == view, cx)
-                .child(name)
+            tab(name, self.view == view, cx)
                 .children((count > 0).then(|| div().text_color(tones.ink.faint).child(count.to_string())))
                 .on_click(cx.listener(move |this, _, _, cx| this.show_view(view, cx)))
         };

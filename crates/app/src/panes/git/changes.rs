@@ -9,7 +9,7 @@ use gpui_kit::*;
 
 use super::{GitPane, View};
 use crate::panes::patch::{file_name, kind_letter};
-use crate::ui::{Looks, Tick, icon_button, line_counts, nothing, rows, tick};
+use crate::ui::{Looks, Tick, icon_button, line_counts, nothing, rows, tab, tick};
 use crate::window::hub::tell;
 use crate::window::island::Note;
 use crate::window::theme::ActiveTones;
@@ -242,13 +242,7 @@ impl GitPane {
         change.staged.and(change.unstaged)?;
         let side = |words: &'static str, side: bool| {
             let path = path.clone();
-            h_flex()
-                .id(words)
-                .h(px(26.0))
-                .px(px(10.0))
-                .rounded(px(7.0))
-                .choice(side == staged, cx)
-                .child(words)
+            tab(words, side == staged, cx)
                 .on_click(cx.listener(move |this, _, _, cx| this.select(path.clone(), side, cx)))
         };
         Some(
