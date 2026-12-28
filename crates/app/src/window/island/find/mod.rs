@@ -143,7 +143,11 @@ impl Find {
     ) -> Self {
         let given = if let Mode::Text { text, .. } = &mode { text.clone() } else { String::new() };
         let input = cx.new(|cx| InputState::new(window, cx).placeholder(mode.prompt()).default_value(given));
-        input.update(cx, |input, cx| input.focus(window, cx));
+        input.update(cx, |input, cx| {
+            input.focus(window, cx);
+            // What is typed takes the place of what is there, as with any name one changes.
+            input.select_all(window, cx);
+        });
         let events = cx.subscribe_in(&input, window, |this, _, event, window, cx| match event {
             InputEvent::Change => this.typed(cx),
             InputEvent::PressEnter { secondary: true, .. } => this.let_go_on(window, cx),

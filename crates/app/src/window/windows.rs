@@ -632,8 +632,9 @@ mod tests {
     use std::time::Duration;
 
     use casterm_proto::database::{Cell, Column, Database, Engine, RowColumn, Rows, Source, Table};
+    use casterm_proto::debugger::{Breakpoint, DebuggerState};
     use casterm_proto::event::Envelope;
-    use casterm_proto::request::Data;
+    use casterm_proto::request::{Data, Debugging};
     use casterm_proto::{
         Agent, AgentState, Ask, Event, Pane, PaneContent, PaneId, Reply, Request, Session, Side, State, TabId, paths,
     };
@@ -671,6 +672,9 @@ mod tests {
         has_tailscale: bool,
         /// How remote control was turned on.
         turned_on: Vec<Request>,
+        /// Which tests and breakpoints were asked for.
+        tried: Vec<Request>,
+        breakpoints: Vec<Breakpoint>,
     }
 
     impl Desk {
@@ -727,6 +731,8 @@ mod tests {
                 running: HashMap::new(),
                 has_tailscale: false,
                 turned_on: Vec::new(),
+                tried: Vec::new(),
+                breakpoints: Vec::new(),
             };
             desk.tell();
             desk.cx.run_until_parked();
@@ -824,6 +830,15 @@ mod tests {
                     (pane.content, pane.title) = (content, title);
                 }
                 Request::Data { action, .. } => return database(&action),
+                Request::Test { .. } => self.tried.push(request),
+                Request::Debug { action: Debugging::Break { path, line, condition, log }, .. } => {
+                    self.breakpoints.retain(|it| it.line != line);
+                    let words = String::new();
+                    self.breakpoints.push(Breakpoint { path, line, words, condition, log, verified: true });
+                    let state = DebuggerState { breakpoints: self.breakpoints.clone(), ..DebuggerState::default() };
+                    let event = Box::new(Event::Debugger(state));
+                    self.says.send(FromDaemon::Reply(Reply::Event { event })).unwrap();
+                }
                 Request::OpenSession { path, new, .. } => {
                     if let Some(known) = state.sessions.iter().find(|session| !new && session.root == path) {
                         return json!({ "session": known.id });
@@ -1621,6 +1636,67 @@ mod tests {
         desk.activate(0);
         desk.press("cmd-q");
         assert!(desk.within(0, |it, _, cx| it.island.read(cx).is_open()));
+    }
+
+    /// A desk whose user is in an editor on a file with a text.
+    fn at_text(folder: &tempfile::TempDir, name: &str, text: &str) -> (Desk, PathBuf) {
+        let file = folder.path().join(name);
+        std::fs::write(&file, text).unwrap();
+        let mut desk = Desk::new();
+        desk.change(|state| state.panes.get_mut(&120).unwrap().content = PaneContent::Editor { path: file.clone() });
+        desk.press("cmd-2");
+        // Tests are looked for once nobody types.
+        desk.pass(Duration::from_secs(1));
+        (desk, file)
+    }
+
+    #[test]
+    fn a_key_runs_the_test_at_the_cursor_and_another_the_last_ones_again() {
+        let folder = tempfile::tempdir().unwrap();
+        let text = "describe('Cart', () => {\n  it('adds', () => {\n  });\n});\ntest('alone', () => {});\n\n";
+        let (mut desk, file) = at_text(&folder, "cart.test.ts", text);
+        let tried = |desk: &mut Desk| match desk.tried.pop() {
+            Some(Request::Test { tests, debug, again, .. }) => {
+                let names = tests.into_iter().map(|tests| {
+                    assert_eq!(tests.path, file);
+                    tests.names.join(" > ")
+                });
+                (names.collect::<Vec<_>>().join(", "), debug, again)
+            }
+            other => panic!("no test was run, but {other:?}"),
+        };
+        desk.press("ctrl-shift-r");
+        assert_eq!(tried(&mut desk), ("Cart".into(), false, false));
+        desk.press("down down ctrl-shift-d");
+        assert_eq!(tried(&mut desk), ("Cart > adds".into(), true, false));
+        desk.press("down down ctrl-shift-r");
+        assert_eq!(tried(&mut desk), ("alone".into(), false, false));
+        desk.press("down down ctrl-shift-r");
+        assert_eq!(tried(&mut desk), (String::new(), false, false), "outside of any it is the whole file");
+        desk.press("cmd-alt-r");
+        assert_eq!(tried(&mut desk), (String::new(), false, true));
+    }
+
+    #[test]
+    fn a_breakpoint_gets_a_condition_and_a_line_to_write_and_loses_them_again() {
+        let folder = tempfile::tempdir().unwrap();
+        let (mut desk, _) = at_text(&folder, "a.py", "a = 1\nb = 2\n");
+        let has = |desk: &Desk| {
+            let has: Vec<_> =
+                desk.breakpoints.iter().map(|it| (it.line, it.condition.clone(), it.log.clone())).collect();
+            has
+        };
+        desk.press("down cmd-shift-f8");
+        assert!(desk.asks());
+        desk.press("a > 1 enter");
+        assert_eq!(has(&desk), [(2, Some("a>1".into()), None)]);
+        // What is there already is there to be changed, and goes with what is typed instead.
+        desk.press("cmd-shift-f8 right 0 enter");
+        assert_eq!(has(&desk), [(2, Some("a>10".into()), None)]);
+        desk.press("cmd-shift-f8 b enter");
+        assert_eq!(has(&desk), [(2, Some("b".into()), None)]);
+        desk.press("cmd-shift-f8 backspace enter");
+        assert_eq!(has(&desk), [(2, None, None)]);
     }
 
     #[test]
