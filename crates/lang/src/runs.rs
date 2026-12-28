@@ -61,11 +61,7 @@ pub fn find(root: &Path, added: &Path) -> Vec<Run> {
     for file in [root.join(".casterm/runs.toml"), added.join("runs.toml")] {
         runs.extend(own(&file, root));
     }
-    let mut folders = vec![root.to_owned()];
-    if paths::is_project(root) {
-        collect(root, DEPTH, &mut folders);
-    }
-    for folder in folders {
+    for folder in folders(root) {
         let inside = folder.strip_prefix(root).unwrap_or(&folder).to_string_lossy().into_owned();
         let place =
             Place { root, folder: &folder, prefix: if inside.is_empty() { inside } else { format!("{inside}/") } };
@@ -80,6 +76,26 @@ pub fn find(root: &Path, added: &Path) -> Vec<Run> {
     let mut seen = HashSet::new();
     runs.retain(|run| seen.insert(run.name.clone()));
     runs
+}
+
+/// The folders of a project that Compose can start something from, the nearest to its root first.
+pub fn composed(root: &Path) -> Vec<PathBuf> {
+    folders(root).into_iter().filter(|folder| is_composed(folder)).collect()
+}
+
+/// Whether Compose finds a file for itself in a folder.
+fn is_composed(folder: &Path) -> bool {
+    let files = ["compose.yaml", "compose.yml", "docker-compose.yml", "docker-compose.yaml"];
+    files.iter().any(|file| folder.join(file).is_file())
+}
+
+/// The folders of a project that are looked at, the root first.
+fn folders(root: &Path) -> Vec<PathBuf> {
+    let mut folders = vec![root.to_owned()];
+    if paths::is_project(root) {
+        collect(root, DEPTH, &mut folders);
+    }
+    folders
 }
 
 fn collect(folder: &Path, depth: usize, found: &mut Vec<PathBuf>) {
@@ -266,14 +282,10 @@ impl Place<'_> {
         found
     }
 
-    fn compose(&self) -> Vec<Run> {
-        let files = ["compose.yaml", "compose.yml", "docker-compose.yml", "docker-compose.yaml"];
-        files
-            .into_iter()
-            .find(|file| self.folder.join(file).exists())
-            .map(|file| self.run(format!("compose:{}up", self.prefix), format!("docker compose -f {file} up"), None))
-            .into_iter()
-            .collect()
+    fn compose(&self) -> Option<Run> {
+        // Without the name of a file, or Compose leaves out the one that overrides it.
+        let run = || self.run(format!("compose:{}up", self.prefix), "docker compose up".into(), None);
+        is_composed(self.folder).then(run)
     }
 }
 
@@ -296,6 +308,8 @@ mod tests {
         write("api/src/main.rs", "");
         write("web/Web.csproj", r#"<Project Sdk="Microsoft.NET.Sdk.Web"><TargetFramework>net10.0</TargetFramework>"#);
         write("web/Properties/launchSettings.json", "\u{feff}{\"profiles\":{\"https\":{\"commandName\":\"Project\"}}}");
+        write("infra/compose.yaml", "services: {}");
+        write("infra/compose.override.yaml", "services: {}");
         write(".casterm/runs.toml", "[[runs]]\nname = \"all\"\ncommand = \"./all.sh\"\n");
         let runs = find(folder.path(), Path::new("/nowhere"));
         let commands: BTreeMap<&str, &str> = runs.iter().map(|run| (run.name.as_str(), run.command.as_str())).collect();
@@ -304,7 +318,9 @@ mod tests {
         assert_eq!(commands["make:test"], "make test");
         assert_eq!(commands["cargo:api"], "cargo run -p api --bin api");
         assert_eq!(commands["dotnet:Web https"], "dotnet run --launch-profile \"https\"");
-        assert_eq!(commands.len(), 6);
+        assert_eq!(commands["compose:infra/up"], "docker compose up");
+        assert_eq!(commands.len(), 7);
+        assert_eq!(composed(folder.path()), [folder.path().join("infra")]);
     }
 
     #[test]
