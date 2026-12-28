@@ -171,6 +171,18 @@ phone, browser ┘   (WebSocket for these)  └─ state and screens on disk
   They live in the user's `~/.casterm/projects`, or in a project's own `.casterm` folder where it has one, so a repository never gets files nobody asked for.
 - **Git is the user's git.**
   Casterm runs it rather than a library, so hooks, signing, credentials and configuration hold.
+  An app opened from the Finder has none of the variables that the user's shell sets, so what is run for them gets those from their login shell, which is read once.
+- **GitHub is the user's gh**, which is signed in already, so Casterm has no token of its own and keeps nothing of what it reads.
+  The window runs it as it runs git, without the daemon, since nobody but the user looks.
+  What shows is asked with GraphQL, which gives in one answer of about a second what gh's own commands take several for; what changes something goes through those where there is one.
+  What a job wrote comes without a word on its steps, so its lines are told apart by the steps' times and by how the runner begins each.
+- **GitHub tells nobody of what changes there.**
+  So a pane asks again every ten seconds while checks run, also when it is out of view, until it can say how they went, and otherwise once a minute as long as somebody looks at it.
+  A push from the checkout is seen in git's own files, and asked about at once.
+- **What is written about a pull request stays until it is sent.**
+  Comments on lines gather in GitHub's own review, which its website goes on with, and what is not even that is kept in a file for each project.
+- **An upstream of another name is where a branch came from.**
+  A worktree for an agent begins at `origin/main`, which git then takes for its upstream, so such a branch is pushed under its own name.
 - **A change is reverted by its own lines.**
   A review reverts a change where its lines still stand together, whatever else changed since, and never touches the user's index.
   Git's own merge calls it a conflict when another change only touches it, as when one turn of an agent adds a function and the next adds one below it.
@@ -193,7 +205,7 @@ phone, browser ┘   (WebSocket for these)  └─ state and screens on disk
 | --- | --- |
 | `proto` | The state, the requests, the events and the terminal stream, and a client for them |
 | `term` | A terminal without a window, on Ghostty's engine |
-| `git` | The git client |
+| `git` | The git client, and pull requests through gh |
 | `paper` | Boards, notes and canvases |
 | `lang` | Language servers, debug adapters, run configurations and tests |
 | `data` | A project's databases: where they are, what is in them, and SQL |
@@ -251,6 +263,10 @@ Each file starts with what it is, so `head -1` of a folder's files is its table 
 | Which agents are known, and how | `server/src/agents/rules.toml` |
 | How an agent's question and its answers are read, and how one is given | `server/src/agents/questions.rs` |
 | What agents show the user, and what they are told of it | `server/src/reviews.rs` and `server/src/locations.rs` |
+| What is asked of GitHub, and what is done there | `git/src/github`, whose queries call each field by the name it has in the types beside them |
+| How a job's log is told apart by its steps | `git/src/github/log.rs` |
+| How pull requests look, and what can be done with one | `app/src/panes/pulls`, whose `standing` in `page.rs` says what is offered when |
+| How often GitHub is asked again | `fresh.rs` beside it |
 | How reviews read and revert changes | `git/src/review.rs` and `FileDiff::reverted` in `git/src/diff.rs`; the pane, `app/src/panes/review.rs` |
 | Edits agents propose, with the lines they take away | `app/src/panes/proposal.rs` on `inline.rs` |
 | What a terminal understands | `term`; what it looks like and how it takes keys and the mouse, `app/src/panes/terminal` |

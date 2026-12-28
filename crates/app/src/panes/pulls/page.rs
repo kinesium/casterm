@@ -502,34 +502,37 @@ impl PullPage {
         let may_ask = is_open && (page.pull.own || page.rules.may_merge());
         let is_checked_out = self.checkout.is_some();
         type Act = fn(&mut PullPage, &mut Window, &mut Context<PullPage>);
-        Button::new("more").ghost().small().icon(IconName::Ellipsis).dropdown_menu(move |menu, _, _| {
-            let item = |words: &'static str, act: Act| {
-                let this = this.clone();
-                PopupMenuItem::new(words)
-                    .on_click(move |_, window, cx| this.update(cx, |this, cx| act(this, window, cx)))
-            };
-            let (open, copied) = (url.clone(), url.clone());
-            let mut menu = menu
-                .item(PopupMenuItem::new("Open on GitHub").on_click(move |_, _, cx| cx.open_url(&open)))
-                .item(PopupMenuItem::new("Copy its address").on_click(move |_, _, cx| {
-                    cx.write_to_clipboard(ClipboardItem::new_string(copied.clone()));
-                }))
-                .separator();
-            menu = match is_checked_out {
-                true => menu.item(item("Go through it in the review pane", |this, _, cx| this.review(cx))),
-                false => menu.item(item("Check it out…", PullPage::check_out)),
-            };
-            if may_reword {
-                menu = menu.item(item("Edit title and description", PullPage::reword));
-            }
-            if may_ask {
-                menu = menu.item(item("Ask someone to review it…", |this, _, cx| this.ask_someone(cx)));
-            }
-            if may_close {
-                menu = menu.separator().item(item("Close it…", PullPage::close));
-            }
-            menu
-        })
+        Button::new("more").ghost().small().icon(IconName::Ellipsis).dropdown_menu_with_anchor(
+            Anchor::TopRight,
+            move |menu, _, _| {
+                let item = |words: &'static str, act: Act| {
+                    let this = this.clone();
+                    PopupMenuItem::new(words)
+                        .on_click(move |_, window, cx| this.update(cx, |this, cx| act(this, window, cx)))
+                };
+                let (open, copied) = (url.clone(), url.clone());
+                let mut menu = menu
+                    .item(PopupMenuItem::new("Open on GitHub").on_click(move |_, _, cx| cx.open_url(&open)))
+                    .item(PopupMenuItem::new("Copy its address").on_click(move |_, _, cx| {
+                        cx.write_to_clipboard(ClipboardItem::new_string(copied.clone()));
+                    }))
+                    .separator();
+                menu = match is_checked_out {
+                    true => menu.item(item("Go through it in the review pane", |this, _, cx| this.review(cx))),
+                    false => menu.item(item("Check it out…", PullPage::check_out)),
+                };
+                if may_reword {
+                    menu = menu.item(item("Edit title and description", PullPage::reword));
+                }
+                if may_ask {
+                    menu = menu.item(item("Ask someone to review it…", |this, _, cx| this.ask_someone(cx)));
+                }
+                if may_close {
+                    menu = menu.separator().item(item("Close it…", PullPage::close));
+                }
+                menu
+            },
+        )
     }
 
     fn render_bar(&self, cx: &mut Context<Self>) -> impl IntoElement + use<> {
@@ -581,7 +584,7 @@ impl PullPage {
             .text_size(px(12.5))
             .text_color(ink.faint)
             .child(format!("#{} by {}, {}", pull.number, pull.author, look::ago(pull.created)))
-            .child(format!("{} → {}", pull.head, pull.base))
+            .child(div().max_w_full().truncate().child(format!("{} → {}", pull.head, pull.base)))
             .child(line_counts(pull.added, pull.removed, cx))
             .children(labels);
         v_flex()

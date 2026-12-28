@@ -1,7 +1,7 @@
 # Casterm
 
 A native terminal for working with agents.
-Your sessions, tabs and panes live in a daemon, so closing a window ends nothing, and beside the terminals there is what you would otherwise leave them for: an editor, git, tests, a debugger, databases, a browser, a board, notes and a canvas.
+Your sessions, tabs and panes live in a daemon, so closing a window ends nothing, and beside the terminals there is what you would otherwise leave them for: an editor, git, pull requests, tests, a debugger, databases, a browser, a board, notes and a canvas.
 
 It runs any agent CLI, shows which of them work and which wait for you, and works best with [Castro](https://github.com/todor-jovanovski/castro).
 
@@ -19,6 +19,7 @@ It runs any agent CLI, shows which of them work and which wait for you, and work
 - **Every session in view.** ⌘E steps back until all of them are side by side, live, with a glow where someone waits.
 - **An editor** that saves on its own and works on a file together with your agents, with 25 language servers, which it finds or offers to install, formatters, go to definition and implementations, usages, any symbol of the project, rename, and a Markdown preview.
 - **Git** like a desktop client: stage by file, hunk or line, and the history as a graph.
+- **Pull requests** through GitHub's own `gh`: read what they say and change, comment on lines, approve and merge them, and open one from your branch. Their checks show as they run, and what a job wrote that failed goes to an agent with one click.
 - **Reviews** of what an agent changed, in one scroll: revert any change, line or file, and put it back. Agents can also ask before an edit, which you change where it stands before you accept it.
 - **A browser** agents use as you do, **a board** whose cards you can hand to an agent, **notes**, and **a canvas** you and agents both draw on.
 - **Tests** run from their lines, with what became of each beside it and what went wrong where it did, and a pane lists all there are in the project. Vitest, Jest, Playwright, Node, Bun, pytest, .NET, Cargo and Go are known without being set up.
@@ -43,7 +44,7 @@ You need Rust and Xcode's command line tools.
 | ⌘K | Find anything: agents, commands, sessions, files |
 | ⌘E | See every session from above |
 | ⌘\, ⌘⇧E | Show or hide the sessions, the files |
-| ⌘O and a letter | Cast a pane: `g` git, `r` review, `b` board, `n` notes, `c` canvas, `w` web, `d` debugger, `e` tests, `s` databases; `f` shows the files |
+| ⌘O and a letter | Cast a pane: `g` git, `r` review, `p` pull requests, `b` board, `n` notes, `c` canvas, `w` web, `d` debugger, `e` tests, `s` databases; `f` shows the files |
 | ⌘T, ⌘⇧N, ⌘N | New terminal, new agent, new window |
 | ⌘⌥O | New session, at home or in a folder |
 | ⌘D, ⌘⇧D, ⌘W | Split right, split down, close |

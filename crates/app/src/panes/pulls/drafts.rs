@@ -6,7 +6,6 @@ use std::path::{Path, PathBuf};
 use std::time::Duration;
 
 use casterm_git::github::Words;
-use casterm_paper::Folder;
 use casterm_proto::paths;
 use gpui_kit::*;
 use serde::{Deserialize, Serialize};
@@ -51,7 +50,9 @@ const SAVE_AFTER: Duration = Duration::from_millis(500);
 
 impl Drafts {
     pub fn of(root: &Path, cx: &mut App) -> Entity<Self> {
-        let file = Folder::of(root).path().join("pull-requests.json");
+        // Among the user's own files, as a project's folder may be a team's.
+        let of = casterm_git::main_checkout(root).unwrap_or_else(|| root.to_owned());
+        let file = paths::home().join("pull-requests").join(format!("{}.json", casterm_paper::name_of(&of)));
         let kept = std::fs::read(&file).ok().and_then(|kept| serde_json::from_slice(&kept).ok()).unwrap_or_default();
         cx.new(|cx| {
             let quit = cx.on_app_quit(|this: &mut Self, cx| {

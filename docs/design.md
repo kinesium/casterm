@@ -273,6 +273,17 @@ Things change their shape and place rather than come and go, on springs.
   The pane follows them until you choose something yourself.
   One that would change something is above everything else in amber, with its SQL, until you say whether it runs.
 
+## Pull requests
+
+- **What waits for you comes before what is only there**: your branch, then what you are asked to review, then your own, then all others.
+- **How it stands is one line**: whether it can be merged or what it waits for, who thinks what of it, and what you can do about it.
+  Merging asks how, since it cannot be undone, and the way you took last is the first answer.
+- **What you wrote and did not send is blue**, as in databases, and stays until you do.
+- **What is said about lines stands below them**, and in the conversation it comes with the last of them.
+  What is resolved is one line, which opens.
+- **Checks open what failed**: the job, the step and the end of what that wrote.
+  How they went is said in the island, if they ran as you looked and are out of view by then.
+
 ## Answers from elsewhere
 
 An agent can be answered from wherever the user is: in the island, in the sidebar, on the phone, and by ⌘↩.

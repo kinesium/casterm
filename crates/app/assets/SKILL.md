@@ -65,6 +65,7 @@ Casterm knows how to reach the databases the project's files name, so you need n
 ## Show the user something
 
 - `casterm open src/main.rs --line 40` opens a file at a line beside you; it also takes web addresses and `.excalidraw` files, and shows a folder of the project among its files.
+- `casterm open https://github.com/OWNER/NAME/pull/12` shows a pull request of this project's repository in the user's own pane for those, with its changes and checks.
 - `casterm review main` shows what changed since a branch or commit beside you, where the user can revert any of it; `casterm reverted` then says what they did revert, which you should not do again.
 - `casterm location` says where the user is in the editor, for when they mean "this line" or "here".
 - `casterm notify "Ready" --body "The migration is done"` tells the user, wherever they are.
