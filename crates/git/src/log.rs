@@ -58,13 +58,19 @@ impl Repo {
             return Ok(Vec::new());
         }
         let (limit, grep) = (format!("-{limit}"), format!("--grep={search}"));
-        let format = "--format=%H%x1f%P%x1f%an%x1f%ae%x1f%ct%x1f%D%x1f%B";
-        let mut arguments = vec!["log", "-z", "--topo-order", &limit, "--decorate=short", format];
+        let mut arguments = vec!["--topo-order", &limit, "--decorate=short"];
         if !search.is_empty() {
             arguments.extend(["--regexp-ignore-case", &grep]);
         }
-        arguments.extend(["--branches", "--remotes", "--tags", "HEAD", "--"]);
-        Ok(self.run(&arguments)?.split('\0').filter_map(commit).collect())
+        arguments.extend(["--branches", "--remotes", "--tags", "HEAD"]);
+        self.commits(&arguments)
+    }
+
+    /// The commits git's log gives for some arguments.
+    pub(crate) fn commits(&self, arguments: &[&str]) -> Result<Vec<Commit>> {
+        let format = "--format=%H%x1f%P%x1f%an%x1f%ae%x1f%ct%x1f%D%x1f%B";
+        let log = self.run(&[&["log", "-z", format], arguments, &["--"]].concat())?;
+        Ok(log.split('\0').filter_map(commit).collect())
     }
 
     /// Every branch, tag and the last stash with the commit it is on, for telling whether anything moved, and for

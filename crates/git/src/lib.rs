@@ -4,6 +4,7 @@
 //! reads files itself where that saves a process on every prompt.
 
 mod diff;
+pub mod github;
 mod graph;
 mod log;
 mod review;
