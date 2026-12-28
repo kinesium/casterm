@@ -1074,6 +1074,7 @@ dependencies = [
  "anyhow",
  "base64 0.22.1",
  "block2 0.6.2",
+ "casterm-containers",
  "casterm-data",
  "casterm-git",
  "casterm-http",
@@ -1090,6 +1091,7 @@ dependencies = [
  "grep",
  "ignore",
  "image",
+ "jiff 1.1.1",
  "lsp-types",
  "notify",
  "nucleo-matcher",
@@ -1107,6 +1109,19 @@ dependencies = [
  "toml_edit 0.25.22+spec-1.1.0",
  "url",
  "wry",
+]
+
+[[package]]
+name = "casterm-containers"
+version = "0.1.0"
+dependencies = [
+ "casterm-proto",
+ "flume",
+ "jiff 1.1.1",
+ "libc",
+ "serde_json",
+ "tempfile",
+ "url",
 ]
 
 [[package]]

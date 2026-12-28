@@ -1,0 +1,23 @@
+[package]
+name = "casterm-containers"
+description = "What Docker runs and keeps, through the user's own docker command"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+publish.workspace = true
+repository.workspace = true
+
+[lints]
+workspace = true
+
+[dependencies]
+casterm-proto.workspace = true
+flume.workspace = true
+jiff.workspace = true
+libc.workspace = true
+serde_json.workspace = true
+url.workspace = true
+
+[dev-dependencies]
+tempfile.workspace = true
