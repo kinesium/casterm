@@ -141,3 +141,11 @@ impl Island {
             .into_any_element()
     }
 }
+
+#[cfg(test)]
+impl Island {
+    /// What it was told last, while that shows.
+    pub fn last_words(&self) -> Option<SharedString> {
+        self.notes.last().map(|note| note.words.clone())
+    }
+}

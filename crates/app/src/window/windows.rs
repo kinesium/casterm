@@ -678,6 +678,8 @@ mod tests {
         /// Which tests and breakpoints were asked for.
         tried: Vec<Request>,
         breakpoints: Vec<Breakpoint>,
+        /// What language servers say of where any name is defined, or why they cannot.
+        defined: Result<Value, String>,
     }
 
     impl Desk {
@@ -736,6 +738,7 @@ mod tests {
                 turned_on: Vec::new(),
                 tried: Vec::new(),
                 breakpoints: Vec::new(),
+                defined: Ok(Value::Null),
             };
             desk.tell();
             desk.cx.run_until_parked();
@@ -764,6 +767,10 @@ mod tests {
                         Request::OpenSession { path, .. } if path == Path::new("/gone") => {
                             Reply::Error { id, error: "no such folder".into() }
                         }
+                        Request::Lsp { lsp, .. } if lsp == "textDocument/definition" => match self.defined.clone() {
+                            Ok(result) => Reply::Result { id, result },
+                            Err(error) => Reply::Error { id, error },
+                        },
                         request => Reply::Result { id, result: self.act(request) },
                     };
                     if self.state_first {
@@ -904,7 +911,11 @@ mod tests {
         }
 
         fn click(&mut self, at: Point<Pixels>) {
-            VisualTestContext::from_window(self.windows()[0], &self.cx).simulate_click(at, Modifiers::default());
+            self.click_with(Modifiers::default(), at);
+        }
+
+        fn click_with(&mut self, held: Modifiers, at: Point<Pixels>) {
+            VisualTestContext::from_window(self.windows()[0], &self.cx).simulate_click(at, held);
             self.settle();
         }
 
@@ -1729,6 +1740,79 @@ mod tests {
         assert_eq!(tried(&mut desk), (String::new(), false, false), "outside of any it is the whole file");
         desk.press("cmd-alt-r");
         assert_eq!(tried(&mut desk), (String::new(), false, true));
+    }
+
+    #[test]
+    fn a_click_with_command_goes_to_the_definition_of_a_name_in_whatever_file_that_is() {
+        let folder = tempfile::tempdir().unwrap();
+        let (mut desk, file) = at_text(&folder, "popup.cs", "using Core;\n\nclass Popup : Base {}\n");
+        let written = |name: &str, text: &str| {
+            let file = folder.path().join(name);
+            std::fs::write(&file, text).unwrap();
+            file
+        };
+        let base = written("base.cs", "\npartial class Base {}\n");
+        let more = written("more.cs", "partial class Base {}\n");
+        let at = |path: &Path, line: u32| {
+            let place = json!({ "line": line, "character": 14 });
+            json!({ "uri": casterm_lang::uri(path), "range": { "start": place, "end": place } })
+        };
+        let is_at = |desk: &mut Desk| desk.editor(0, 120).read_with(&desk.cx, |editor, cx| editor.is_at(cx));
+        // The pointer rests on the name already, as it does when one goes from name to name.
+        let click = |desk: &mut Desk, word: &str| {
+            let word = desk.editor(0, 120).read_with(&desk.cx, |editor, cx| editor.bounds_of(word, cx));
+            let command = desk.cx.update(|cx| Modifiers::secondary_key(cx));
+            desk.click_with(command, word.center());
+        };
+
+        desk.defined = Ok(json!([at(&base, 1)]));
+        click(&mut desk, "Base");
+        assert_eq!(is_at(&mut desk), (base.clone(), 2));
+        desk.press("cmd-[");
+        assert_eq!(is_at(&mut desk), (file.clone(), 3), "the way back is to the name that was clicked");
+
+        desk.defined = Ok(json!([at(&base, 1), at(&more, 0)]));
+        click(&mut desk, "Base");
+        assert!(desk.asks(), "which of its parts is the user's to say");
+        desk.press("escape");
+
+        for (defined, says) in [
+            (Ok(json!([])), "No definition of Base is known"),
+            (Err("roslyn did not load Core.csproj".to_owned()), "roslyn did not load Core.csproj"),
+        ] {
+            desk.defined = defined;
+            click(&mut desk, "Base");
+            let said = desk.within(0, |it, _, cx| it.island.read(cx).last_words());
+            assert_eq!(said.as_deref(), Some(says));
+            assert_eq!(is_at(&mut desk), (file.clone(), 3));
+        }
+    }
+
+    #[test]
+    fn a_file_that_nobody_may_write_is_only_read_and_still_follows_the_disk() {
+        let folder = tempfile::tempdir().unwrap();
+        let (mut desk, file) = at_text(&folder, "a.cs", "one\n");
+        let allow = |is_only_read: bool| {
+            let mut rights = std::fs::metadata(&file).unwrap().permissions();
+            rights.set_readonly(is_only_read);
+            std::fs::set_permissions(&file, rights).unwrap();
+        };
+        let text = |desk: &mut Desk| {
+            let texts = desk.editor(0, 120).read_with(&desk.cx, |editor, cx| editor.texts(cx));
+            texts.into_iter().map(|(_, text, is_unsaved)| (text, is_unsaved)).next().unwrap()
+        };
+        // To save looks at the disk first, as the editor does whenever that changes.
+        allow(true);
+        desk.press("cmd-s x");
+        assert_eq!(text(&mut desk), ("one\n".into(), false));
+        allow(false);
+        std::fs::write(&file, "two\n").unwrap();
+        allow(true);
+        desk.press("cmd-s x");
+        assert_eq!(text(&mut desk), ("two\n".into(), false));
+        allow(false);
+        desk.press("cmd-s cmd-up x");
+        assert_eq!(text(&mut desk).0, "xtwo\n");
     }
 
     #[test]

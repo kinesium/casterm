@@ -52,6 +52,8 @@ pub struct TextFile {
     pub dirty: bool,
     /// Whether the file is on disk, as a new one is not until it is saved.
     on_disk: bool,
+    /// Whether nobody may write it, as what a language server wrote of a package.
+    pub is_only_read: bool,
     pub trouble: Option<Trouble>,
     /// Whether a Markdown file shows as a document.
     pub preview: bool,
@@ -283,6 +285,7 @@ impl TextFile {
             form,
             dirty: false,
             on_disk: path.exists(),
+            is_only_read: false,
             trouble: None,
             preview: false,
             problems: (0, 0),
@@ -298,11 +301,18 @@ impl TextFile {
             _changes: Task::ready(()),
         };
         file.last = file.rope(cx);
+        file.follow_rights();
         file.intelligence.tell(&file.last, false, cx);
         file.refresh_changes(cx);
         file.read_requests(cx);
         file.show_debugger(&Hub::of(cx).read(cx).debugger.clone(), cx);
         file
+    }
+
+    /// Lets the user change the text only if the file can be written.
+    fn follow_rights(&mut self) {
+        let file = std::fs::metadata(&self.intelligence.path);
+        self.is_only_read = file.is_ok_and(|file| file.permissions().readonly());
     }
 
     pub fn rope(&self, cx: &App) -> ropey::Rope {
@@ -363,6 +373,7 @@ impl TextFile {
             self.trouble = self.on_disk.then_some(Trouble::Gone);
             return;
         }
+        self.follow_rights();
         let Ok((text, form)) = read(&self.intelligence.path) else { return };
         if text == self.saved {
             self.form = form;
@@ -393,7 +404,11 @@ impl TextFile {
     /// Puts another text in, changing only what differs.
     pub fn replace(&self, new: &str, window: &mut Window, cx: &mut App) {
         let changes = text::changes(&self.value(cx), &self.form.lines(new.to_owned()));
-        self.editor.update(cx, |editor, cx| super::edits::change(editor, changes, window, cx));
+        self.editor.update(cx, |editor, cx| {
+            // It is only the user who may not change it, as the editor is told again when it is drawn.
+            editor.set_readonly(false, cx);
+            super::edits::change(editor, changes, window, cx);
+        });
     }
 
     pub fn reveal(&self, line: u32, window: &mut Window, cx: &mut App) {

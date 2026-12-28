@@ -446,10 +446,25 @@ impl EditorPane {
         self.remember(cx);
     }
 
-    /// Runs a test by a click on its sign, and sets a breakpoint by one anywhere else beside a line.
+    /// Runs a test by a click on its sign, and sets a breakpoint by one anywhere else beside a line. A click with ⌘ goes to
+    /// the definition of what it is on.
     fn mouse_down(&mut self, event: &MouseDownEvent, window: &mut Window, cx: &mut Context<Self>) {
         let Some(text) = self.text() else { return };
         let Some(hit) = text.editor.read(cx).hit_test(event.position) else { return };
+        if let InputHitArea::Text { offset, .. } = hit.area
+            && event.button == MouseButton::Left
+            && event.modifiers.secondary(cx)
+            && !event.modifiers.alt
+        {
+            // The editor itself knows only of files it shows, and of a name only once the pointer moved over it.
+            cx.stop_propagation();
+            text.editor.update(cx, |editor, cx| editor.set_selected_range(offset..offset, cx));
+            self.focus_text(window, cx);
+            if self.text().is_some_and(|text| !text.word_at_cursor(cx).is_empty()) {
+                self.go_to_definition(&GoToDefinition, window, cx);
+            }
+            return;
+        }
         let is_on_sign = matches!(hit.area, InputHitArea::Gutter { column: Some(GutterColumn::Icons), .. });
         let Some(line) = line_beside(hit) else { return };
         match event.button {
@@ -550,6 +565,11 @@ impl EditorPane {
             .px(px(7.0))
             .gap_2()
             .child(files)
+            .children(
+                self.text()
+                    .is_some_and(|text| text.is_only_read)
+                    .then(|| div().flex_none().text_xs().text_color(cx.tones().ink.faint).child("Read only")),
+            )
             .children(self.render_environment(cx))
             .children(self.render_servers(cx))
             .children(count(IconName::CircleX, errors, cx.theme().danger))
@@ -568,13 +588,17 @@ impl EditorPane {
         Some(choose_environment("environment", folder, &names, &exchanges, self.pane))
     }
 
-    /// What the language servers of the shown file do that are not ready, and how to get one that is missing.
-    fn render_servers(&self, cx: &mut Context<Self>) -> Vec<AnyElement> {
+    /// The language servers of the shown file that are not ready.
+    fn servers(&self, cx: &App) -> Vec<(String, ServerState)> {
         let language = self.files.get(self.active).and_then(|file| Language::of(&file.path)).map(|(name, _)| name);
         let servers = &Hub::of(cx).read(cx).servers;
         let of_file =
             servers.iter().filter(|(_, server)| server.languages.iter().any(|it| Some(it.as_str()) == language));
-        let of_file: Vec<_> = of_file.map(|(name, server)| (name.clone(), server.clone())).collect();
+        of_file.map(|(name, server)| (name.clone(), server.clone())).collect()
+    }
+
+    /// What the language servers of the shown file do that are not ready, and how to get one that is missing.
+    fn render_servers(&self, cx: &mut Context<Self>) -> Vec<AnyElement> {
         let (pane, faint) = (self.pane, cx.tones().ink.faint);
         let render = |(name, server): (String, ServerState)| match server.install {
             Some(install) => pill(SharedString::from(name.clone()), format!("Install {name}"), Pill::Soft)
@@ -588,7 +612,7 @@ impl EditorPane {
                 .child(format!("{name}: {}", server.status))
                 .into_any_element(),
         };
-        of_file.into_iter().map(render).collect()
+        self.servers(cx).into_iter().map(render).collect()
     }
 
     /// Says why the shown file is not saved, with the ways out.
@@ -632,6 +656,7 @@ impl EditorPane {
                 .child(
                     Editor::new(&text.editor)
                         .context_menu(menu::on(text))
+                        .readonly(text.is_only_read)
                         .h_full()
                         .appearance(false)
                         .bordered(false)
@@ -671,6 +696,19 @@ impl EditorPane {
     pub fn texts(&self, cx: &App) -> Vec<(PathBuf, String, bool)> {
         let texts = self.files.iter().filter_map(|file| Some((file.path.clone(), file.text()?)));
         texts.map(|(path, text)| (path, text.value(cx), text.dirty)).collect()
+    }
+
+    /// The file that shows, and the line the cursor is on.
+    pub fn is_at(&self, cx: &App) -> (PathBuf, u32) {
+        let text = self.text().expect("a text");
+        (text.intelligence.path.clone(), text.place(cx).0)
+    }
+
+    /// Where a word of the text is in the window.
+    pub fn bounds_of(&self, word: &str, cx: &App) -> Bounds<Pixels> {
+        let text = self.text().expect("a text");
+        let start = text.value(cx).find(word).expect("the word");
+        text.editor.read(cx).range_to_bounds(&(start..start + word.len())).expect("the word in view")
     }
 }
 

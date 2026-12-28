@@ -25,7 +25,7 @@ impl EditorPane {
             return self.go_to(&path, line, window, cx);
         }
         self.go_to_one_of("textDocument/definition", window, cx, |this, places, window, cx| match places.len() {
-            0 => {}
+            0 => this.tell_nothing_known("definition", cx),
             // On the definition itself, what the user wants is where it is used.
             1 => this.find_usages(&FindUsages, window, cx),
             _ => choose("Definitions", places, cx),
@@ -33,10 +33,23 @@ impl EditorPane {
     }
 
     pub fn go_to_implementation(&mut self, _: &GoToImplementation, window: &mut Window, cx: &mut Context<Self>) {
-        self.go_to_one_of("textDocument/implementation", window, cx, |_, places, _, cx| match places.len() {
-            0 | 1 => tell(Note::new("Nothing else implements it"), cx),
+        self.go_to_one_of("textDocument/implementation", window, cx, |this, places, _, cx| match places.len() {
+            0 => this.tell_nothing_known("implementation", cx),
+            1 => tell(Note::new("Nothing else implements it"), cx),
             _ => choose("Implementations", places, cx),
         });
+    }
+
+    /// Tells the user that no language server knows something of what is at the cursor, and what one still does that may be
+    /// why.
+    fn tell_nothing_known(&self, what: &str, cx: &mut App) {
+        let word = self.text().map(|text| text.word_at_cursor(cx)).filter(|word| !word.is_empty());
+        let of = word.map_or_else(|| "here".into(), |word| format!("of {word}"));
+        let words = match self.servers(cx).into_iter().find(|(_, server)| server.install.is_none()) {
+            Some((name, server)) => format!("No {what} {of} is known yet. {name}: {}", server.status),
+            None => format!("No {what} {of} is known"),
+        };
+        tell(Note::new(words), cx);
     }
 
     /// Goes to the one place a language server gives for what is at the cursor. Several, none, and one where the cursor is
@@ -53,7 +66,13 @@ impl EditorPane {
         let asked = text.intelligence.ask::<GotoDefinitionResponse>(method, params, cx);
         let (own, here) = (text.intelligence.path.clone(), text.place(cx).0);
         cx.spawn_in(window, async move |this, cx| {
-            let answer = asked.await.ok().flatten();
+            let answer = match asked.await {
+                Ok(answer) => answer,
+                Err(error) => {
+                    let _ = cx.update(|_, cx| fail(error, cx));
+                    return;
+                }
+            };
             let places = cx.background_spawn(async move { places(answer.map(locations).unwrap_or_default()) }).await;
             let _ = this.update_in(cx, |this, window, cx| match places.as_slice() {
                 [one] if one.path != own || one.line != here => this.go_to(&one.path, one.line, window, cx),
@@ -69,7 +88,10 @@ impl EditorPane {
         params["context"] = json!({ "includeDeclaration": false });
         let asked = text.intelligence.ask::<Vec<Location>>("textDocument/references", params, cx);
         cx.spawn(async move |_, cx| {
-            let locations = asked.await.ok().flatten().unwrap_or_default();
+            let locations = match asked.await {
+                Ok(locations) => locations.unwrap_or_default(),
+                Err(error) => return cx.update(|cx| fail(error, cx)),
+            };
             let places = cx.background_spawn(async move { places(locations) }).await;
             cx.update(|cx| choose("Usages", places, cx));
         })
