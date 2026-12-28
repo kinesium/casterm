@@ -249,6 +249,18 @@ Things change their shape and place rather than come and go, on springs.
 - What the user types is there at once.
 - With the system's reduced motion nothing moves, and the lights do not breathe.
 
+## Tests
+
+- **A test has its sign beside its line.**
+  It says that the test can be run, that it runs, or what became of it, and a click runs it again.
+  A group and a file are as bad as the worst that is in them.
+  A breakpoint in the same line has the place, since a line has one.
+- **What went wrong stands where it did**, under the line that says so, until the text is another one.
+- **The list opens what failed**, and leaves the rest closed.
+  A test that was tried with several values has each of them below it.
+- **How it went is said in the island**, unless the list is in view.
+  What an agent runs is only its own news.
+
 ## Databases
 
 - **Nothing changes in a database unseen.**

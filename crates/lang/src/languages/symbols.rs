@@ -72,10 +72,17 @@ pub fn read(answer: &Value, root: &Path) -> Vec<Symbol> {
         let line = symbol["location"]["range"]["start"]["line"].as_u64().unwrap_or(0) as u32 + 1;
         // Some write a function with its parameters.
         let name = symbol["name"].as_str()?.split('(').next().unwrap_or_default().trim().to_owned();
-        let within = symbol["containerName"].as_str().unwrap_or_default().to_owned();
+        let within = container(symbol["containerName"].as_str().unwrap_or_default()).to_owned();
         Some(Symbol { name, within, kind: kind(symbol["kind"].as_u64()?), path, line })
     };
     answer.as_array().into_iter().flatten().filter_map(symbol).collect()
+}
+
+/// What something is in, without what Roslyn says besides: `in Cart (project Shop (net10.0))`.
+fn container(written: &str) -> &str {
+    let within = written.strip_prefix("in ").unwrap_or(written);
+    let within = within.split(" (project ").next().unwrap_or(within);
+    if within.starts_with("project ") { "" } else { within }
 }
 
 /// What LSP's numbers mean.
@@ -121,8 +128,14 @@ fn rank(kind: &str) -> u8 {
     }
 }
 
-/// Puts what several servers found in one order, by how much a name is what was asked for.
-pub fn told(mut symbols: Vec<Symbol>, asked: &str, root: &Path) -> Symbols {
+/// Puts what several servers found in one order, by how much a name is what was asked for, and says why others found
+/// nothing.
+pub fn told<'a>(
+    mut symbols: Vec<Symbol>,
+    asked: &str,
+    root: &Path,
+    failed: impl Iterator<Item = &'a anyhow::Error>,
+) -> Symbols {
     let (within, asked) = parts(asked);
     let (within, lower) = (within.to_lowercase(), asked.to_lowercase());
     let is_there = |symbol: &Symbol| symbol.within.to_lowercase().contains(&within);
@@ -148,7 +161,11 @@ pub fn told(mut symbols: Vec<Symbol>, asked: &str, root: &Path) -> Symbols {
     if symbols.len() > LISTED {
         lines.push(format!("and {} more", symbols.len() - LISTED));
     }
-    let text = if lines.is_empty() { "Nothing is called that".into() } else { lines.join("\n") };
+    if lines.is_empty() {
+        lines.push("Nothing is called that".into());
+    }
+    lines.extend(failed.map(|error| format!("Not everything was looked at: {error:#}")));
+    let text = lines.join("\n");
     Symbols { text, symbols }
 }
 
@@ -173,7 +190,8 @@ mod tests {
             symbol("total", "src/cart.ts", 30),
             json!({ "name": "total", "kind": 12, "location": { "uri": "file:///shop/src/tax.ts" } }),
         ]);
-        let found = told(read(&answer, Path::new("/shop")), "Cart.total", Path::new("/shop"));
+        let missing = anyhow::anyhow!("gopls is not installed");
+        let found = told(read(&answer, Path::new("/shop")), "Cart.total", Path::new("/shop"), [&missing].into_iter());
         let lines: Vec<&str> = found.text.lines().collect();
         assert_eq!(
             lines,
@@ -182,8 +200,16 @@ mod tests {
                 "src/cart.ts:5: method Total in Cart",
                 "src/cart.ts:3: method totals in Cart",
                 "src/cart.ts:9: method subtotal in Cart",
+                "Not everything was looked at: gopls is not installed",
             ]
         );
+    }
+
+    #[test]
+    fn a_container_is_only_its_name() {
+        assert_eq!(container("in Cart (project Shop (net10.0))"), "Cart");
+        assert_eq!(container("project Shop (net10.0)"), "");
+        assert_eq!(container("Cart"), "Cart");
     }
 
     #[test]

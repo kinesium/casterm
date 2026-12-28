@@ -90,6 +90,17 @@ phone, browser ┘   (WebSocket for these)  └─ state and screens on disk
   Breakpoints are by file and count for every program.
   Of two starts the last one counts, also while the first is still being built, and what was debugged in a session ends with it.
   Any command starts under the debugger that its first word tells, as tests are what agents debug most.
+- **Tests are found in the text, and run by what the project has for them.**
+  No runner lists its tests without running their files, and no language server knows them, so they are read from the syntax trees with which the editor colors the same text.
+  That takes 50 ms for this repository, and holds while the text is in the middle of a change.
+  A command is made for what is wanted as one would type it, and is shown as that, though it is told to write a report as well.
+  Runners name their tests in ways of their own, so a report's names are looked for among those that are written: a title may be what became of one with a row of a table in it.
+  Some run more than they were told to and count the rest as skipped, so only what was asked for is believed.
+  A test that was to run and is in no report has no result any more, rather than the one from before.
+- **Tests run once in a project**, in a run among its others, for the reason a project debugs one program: of two starts the last one counts.
+  Agents get no tool of their own for tests, as they have the project's command; `casterm test` is there for those who would have to look for it.
+- **A breakpoint belongs to a line and not to its number.**
+  It moves as lines come and go above it in an editor, and is found again by what its line says in a file that changed while nobody had it open, as agents do.
 - **A project's own files say how its databases are reached.**
   They name them already, for the project's own programs, so nothing has to be set up, and what changes there counts at once.
   An address names a service of a Compose file as the containers know it, so it is turned into the port it has on this computer.
@@ -184,7 +195,7 @@ phone, browser ┘   (WebSocket for these)  └─ state and screens on disk
 | `term` | A terminal without a window, on Ghostty's engine |
 | `git` | The git client |
 | `paper` | Boards, notes and canvases |
-| `lang` | Language servers, debug adapters and run configurations |
+| `lang` | Language servers, debug adapters, run configurations and tests |
 | `data` | A project's databases: where they are, what is in them, and SQL |
 | `server` | The daemon |
 | `app` | The window, the command line and the MCP server |
@@ -227,6 +238,11 @@ Each file starts with what it is, so `head -1` of a folder's files is its table 
 | Saving, and what happens as a file changes on disk | `save` and `follow_disk` in `app/src/panes/editor` |
 | When a server has loaded, what it is told of files, and how it says what is wrong | `progress.rs`, `server.rs` and `problems.rs` in `lang/src/languages` |
 | What a project can run | `lang/src/runs.rs` |
+| What a test looks like in a language | `lang/src/testing/found.rs` |
+| Which runner a file's tests are for, and its commands | `lang/src/testing/commands.rs`; how its report is read, `reports.rs`, and how its tests are told apart, `places.rs`, beside it |
+| When tests run, and what is kept of them | `server/src/testing.rs` |
+| How tests look | `app/src/panes/testing`, whose signs the editor has too; what the editor does with them, `testing.rs` in `app/src/panes/editor` |
+| What a click beside a line does, and the editor's menus | `mouse_down` and `menu.rs` in `app/src/panes/editor` |
 | Which files name databases, and how | `data/src/found.rs`; what an address may look like, `address.rs` beside it |
 | What a kind of database does | `postgres.rs` and `sqlite.rs` in `data/src`; another kind is one more of them |
 | What is offered while someone writes SQL | `data/src/complete.rs` |

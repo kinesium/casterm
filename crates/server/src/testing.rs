@@ -3,6 +3,7 @@
 use std::collections::{BTreeMap, HashMap};
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
+use std::time::{SystemTime, UNIX_EPOCH};
 
 use anyhow::{Context, Result, bail, ensure};
 use casterm_lang::runs::Run;
@@ -54,6 +55,8 @@ pub(crate) enum Which {
 struct Plan {
     asked: Vec<Tests>,
     jobs: Vec<Job>,
+    /// The folder with the reports of all of them, for as long as they are read.
+    reports: PathBuf,
     by_agent: bool,
 }
 
@@ -249,9 +252,11 @@ impl Core {
                     Self::then(&core, last).await?.context("no tests ran here yet")?
                 }
             };
-            let reports = std::env::temp_dir().join("casterm-tests").join(name_of(&root));
-            let (within, wanted) = (root.clone(), asked.clone());
-            let mut jobs = spawn_blocking(move || testing::jobs(&within, &wanted, &reports)).await??;
+            // A folder for each run, as the one before may still be writing its own.
+            let since = SystemTime::now().duration_since(UNIX_EPOCH).unwrap_or_default().as_millis();
+            let reports = std::env::temp_dir().join("casterm-tests").join(format!("{}-{since}", name_of(&root)));
+            let (within, wanted, into) = (root.clone(), asked.clone(), reports.clone());
+            let mut jobs = spawn_blocking(move || testing::jobs(&within, &wanted, &into)).await??;
             if debug {
                 let Some(job) = jobs.pop().filter(|_| jobs.is_empty()) else {
                     bail!("these tests take several commands, of which one is debugged at a time")
@@ -259,7 +264,7 @@ impl Core {
                 let action = Debugging::Start { name: None, command: job.debugged };
                 return Self::then(&core, move |core| core.debug(Some(job.cwd), agent, action)).await?.await;
             }
-            let plan = Plan { asked, jobs, by_agent: agent.is_some() };
+            let plan = Plan { asked, jobs, reports, by_agent: agent.is_some() };
             let ended = Self::then(&core, move |core| core.start_tests(plan, &root)).await??;
             Ok(ended.await?)
         }
@@ -304,7 +309,11 @@ impl Core {
         let (turn, core) = (known.turn, self.messages.clone());
         self.runtime.spawn(async move {
             let ran = plan.clone();
-            let read = move || ran.jobs.iter().flat_map(|job| testing::read(job, &ran.asked)).collect::<Vec<_>>();
+            let read = move || {
+                let results = ran.jobs.iter().flat_map(|job| testing::read(job, &ran.asked)).collect::<Vec<_>>();
+                let _ = std::fs::remove_dir_all(&ran.reports);
+                results
+            };
             let results = spawn_blocking(read).await.unwrap_or_default();
             Self::then(&core, move |core| core.tests_went(pane, turn, code, &plan, results)).await
         });

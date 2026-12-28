@@ -159,8 +159,7 @@ impl Core {
                 later(async move {
                     languages.tell(&path, saved).await;
                     if saved {
-                        // What runs may load the file again as it changes, as a server under development does.
-                        debugger.tell_breakpoints(&path).await?;
+                        debugger.saved(&path).await;
                     }
                     Ok(())
                 })

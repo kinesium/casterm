@@ -1,7 +1,7 @@
 # Casterm
 
 A native terminal for working with agents.
-Your sessions, tabs and panes live in a daemon, so closing a window ends nothing, and beside the terminals there is what you would otherwise leave them for: an editor, git, a browser, a board, notes, a canvas and a debugger.
+Your sessions, tabs and panes live in a daemon, so closing a window ends nothing, and beside the terminals there is what you would otherwise leave them for: an editor, git, tests, a debugger, databases, a browser, a board, notes and a canvas.
 
 It runs any agent CLI, shows which of them work and which wait for you, and works best with [Castro](https://github.com/todor-jovanovski/castro).
 
@@ -17,11 +17,12 @@ It runs any agent CLI, shows which of them work and which wait for you, and work
 - **Agents at a glance.** Claude Code, Codex, Castro, omp, pi, OpenCode, Gemini and more: what each does, and one key (⌘J) to the one that waits for you.
 - **Questions that come to you.** When an agent asks, its question is at the top of the window with its answers, and ⌘↩ gives the first one from wherever you are.
 - **Every session in view.** ⌘E steps back until all of them are side by side, live, with a glow where someone waits.
-- **An editor** that saves on its own and works on a file together with your agents, with 25 language servers, which it finds or offers to install, formatters, go to definition, usages, rename, breakpoints and a Markdown preview.
+- **An editor** that saves on its own and works on a file together with your agents, with 25 language servers, which it finds or offers to install, formatters, go to definition and implementations, usages, any symbol of the project, rename, and a Markdown preview.
 - **Git** like a desktop client: stage by file, hunk or line, and the history as a graph.
 - **Reviews** of what an agent changed, in one scroll: revert any change, line or file, and put it back. Agents can also ask before an edit, which you change where it stands before you accept it.
 - **A browser** agents use as you do, **a board** whose cards you can hand to an agent, **notes**, and **a canvas** you and agents both draw on.
-- **Run and debug** what the project says it can run: npm, Cargo, .NET, Go, Python, Make, just and Compose.
+- **Tests** run from their lines, with what became of each beside it and what went wrong where it did, and a pane lists all there are in the project. Vitest, Jest, Playwright, Node, Bun, pytest, .NET, Cargo and Go are known without being set up.
+- **Run and debug** what the project says it can run: npm, Cargo, .NET, Go, Python, Make, just and Compose. Breakpoints may hold only where something is so, or write a line instead of stopping.
 - **Databases** that the project names in `.env`, Compose, Drizzle, Prisma, Supabase or `appsettings.json`: look through Postgres and SQLite, write SQL with completion, and change rows once you have seen the SQL. Agents may look too, and ask you before they change anything.
 - **Every tool is your agents' too.** They click through your app in the browser pane, stop a failing test in the debugger and look at its values, start servers and answer other terminals, with nothing to set up. You see all of it beside them, and it never takes your keyboard.
 - **Your phone** as a remote: read, answer and start agents from anywhere, over [Tailscale](https://tailscale.com), an encrypted network of your own devices. See [Your phone](#your-phone).
@@ -42,17 +43,19 @@ You need Rust and Xcode's command line tools.
 | ⌘K | Find anything: agents, commands, sessions, files |
 | ⌘E | See every session from above |
 | ⌘\, ⌘⇧E | Show or hide the sessions, the files |
-| ⌘O and a letter | Cast a pane: `g` git, `r` review, `b` board, `n` notes, `c` canvas, `w` web, `d` debugger, `s` databases; `f` shows the files |
+| ⌘O and a letter | Cast a pane: `g` git, `r` review, `b` board, `n` notes, `c` canvas, `w` web, `d` debugger, `e` tests, `s` databases; `f` shows the files |
 | ⌘T, ⌘⇧N, ⌘N | New terminal, new agent, new window |
 | ⌘⌥O | New session, at home or in a folder |
 | ⌘D, ⌘⇧D, ⌘W | Split right, split down, close |
 | ⌘⌥ and arrows | Go to the pane beside |
 | ⌘J | Go to the agent that waits for you |
-| ⌘P, ⌘⇧F | Go to file, find in files |
-| ⌘B, ⌥F7, ⇧F6 | Go to definition, usages, rename |
+| ⌘P, ⌘⇧P, ⌘⇧F | Go to file, go to symbol in the project, find in files |
+| ⌘B, ⌘⌥B, ⌥F7, ⇧F6 | Go to definition, to implementations, usages, rename |
 | ⌘↩ | Let the agent that asks go on, and in an editor or a diff send the selection to the agent |
 | F7, ⌘⌥Z, ⌘Z | In a review: next change, revert the selected lines, put back what you reverted last |
 | ⌘R, ⌘⇧R, F7 to F9 | Run, debug, and step |
+| ⌃⇧R, ⌃⇧D, ⌘⌥R | Run the test at the cursor, debug it, run the last ones again |
+| ⌘F8, ⌘⇧F8 | Set or remove a breakpoint, and say where it stops |
 | ⌘Q, ⌘⌥Q | Quit and leave every program running, or end them too |
 
 Find anything lists every command with its keys, and `[keys]` in the settings (⌘,) changes them.

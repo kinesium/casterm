@@ -3,6 +3,7 @@
 
 mod commands;
 mod found;
+mod places;
 mod reports;
 
 pub use commands::{Job, REPORT, jobs};

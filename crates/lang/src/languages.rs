@@ -376,13 +376,18 @@ impl Languages {
     }
 
     async fn find_symbols(&self, root: &Path, name: &str, wait: Option<Duration>) -> Result<Symbols> {
+        // One that is missing leaves out its languages, and one that still loads would leave out what nobody knows of.
+        let mut failed = Vec::new();
         if let Some(wait) = wait {
             let (languages, folder) = (self.clone(), root.to_owned());
             let files =
                 tokio::task::spawn_blocking(move || symbols::files_to_start(&folder, &languages.0.rules)).await?;
             ensure!(!files.is_empty(), "no language server here knows the symbols of a whole project");
             for loaded in join_all(files.iter().map(|file| self.loaded(file, wait))).await {
-                loaded?;
+                match loaded {
+                    Err(error) if error.is::<Loading>() => return Err(error),
+                    loaded => failed.extend(loaded.err()),
+                }
             }
         }
         let is_near = |server: &&Arc<Server>| {
@@ -395,7 +400,7 @@ impl Languages {
             self.tell_texts(server, None);
             server.ask("workspace/symbol", json!({ "query": symbols::parts(name).1 })).await
         });
-        let (mut found, mut failed) = (Vec::new(), Vec::new());
+        let mut found = Vec::new();
         for answer in join_all(answers).await {
             match answer {
                 Ok(answer) => found.extend(symbols::read(&answer, root)),
@@ -404,7 +409,7 @@ impl Languages {
         }
         match failed.pop() {
             Some(error) if found.is_empty() => Err(error),
-            _ => Ok(symbols::told(found, name, root)),
+            error => Ok(symbols::told(found, name, root, failed.iter().chain(&error))),
         }
     }
 

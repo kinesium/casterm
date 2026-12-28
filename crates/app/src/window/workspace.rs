@@ -300,16 +300,22 @@ impl Workspace {
             }
             _ => went.words(),
         };
-        tell_elsewhere(&words, "", window, cx, |_, _| ());
         let state = state(cx);
-        let shown = self.here(&state, cx).map(|(_, tab)| tab.layout.panes()).unwrap_or_default();
-        if shown.iter().any(|pane| state.panes[pane].content.kind() == Kind::Tests) {
+        let here = self.here(&state, cx);
+        let root = &tests.root;
+        let is_here = here.is_some_and(|(it, _)| it.root.starts_with(root) || root.starts_with(&it.root));
+        let project = root.file_name().unwrap_or_default().to_string_lossy();
+        let words = if is_here { words } else { format!("{project}: {words}") };
+        tell_elsewhere(&words, "", window, cx, |_, _| ());
+        let shown = here.map(|(_, tab)| tab.layout.panes()).unwrap_or_default();
+        if is_here && shown.iter().any(|pane| state.panes[pane].content.kind() == Kind::Tests) {
             return;
         }
-        let (pane, ran) = (went.pane, went.passed + went.failed + went.skipped > 0);
+        let ran = went.passed + went.failed + went.skipped > 0 && !went.is_partial;
+        let (pane, lists) = (went.pane, is_here && ran);
         let note = if went.failed > 0 || !ran { Note::failure(words) } else { Note::done(words) };
         self.say(
-            note.offering("Show", move |window, cx| match ran {
+            note.offering("Show", move |window, cx| match lists {
                 true => window.dispatch_action(OpenTests.boxed_clone(), cx),
                 // What is wrong is among what they wrote.
                 false => windows::go_to(pane, cx),

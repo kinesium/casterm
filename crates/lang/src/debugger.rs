@@ -622,28 +622,30 @@ impl Debugger {
             return;
         }
         let says: Vec<&str> = now.lines().map(str::trim).collect();
-        let place = |it: &Breakpoint| {
-            let row = it.line.saturating_sub(1) as usize;
-            match before {
-                Some(before) => text::moved(before, now, &[row])[0],
-                None if says.get(row) == Some(&it.words.as_str()) => row,
-                None => {
-                    let alike = (0..says.len()).filter(|at| says[*at] == it.words);
-                    alike.min_by_key(|at| at.abs_diff(row)).unwrap_or(row)
-                }
+        let found_again = |it: &Breakpoint, row: usize| {
+            if says.get(row) == Some(&it.words.as_str()) {
+                return row;
             }
+            let alike = (0..says.len()).filter(|at| says[*at] == it.words);
+            alike.min_by_key(|at| at.abs_diff(row)).unwrap_or(row)
         };
         self.0.state.send_if_modified(|state| {
-            let before = state.breakpoints.clone();
-            for breakpoint in state.breakpoints.iter_mut().filter(|it| own(it)) {
-                let row = place(breakpoint).min(says.len().saturating_sub(1));
+            let known = state.breakpoints.clone();
+            let mut mine: Vec<&mut Breakpoint> = state.breakpoints.iter_mut().filter(|it| own(it)).collect();
+            let rows: Vec<usize> = mine.iter().map(|it| it.line.saturating_sub(1) as usize).collect();
+            let places = match before {
+                Some(before) => text::moved(before, now, &rows),
+                None => mine.iter().zip(rows).map(|(it, row)| found_again(it, row)).collect(),
+            };
+            for (breakpoint, row) in mine.iter_mut().zip(places) {
+                let row = row.min(says.len().saturating_sub(1));
                 breakpoint.line = row as u32 + 1;
                 says.get(row).copied().unwrap_or_default().clone_into(&mut breakpoint.words);
             }
             // Of those whose lines became one, one remains.
             let mut lines = BTreeSet::new();
             state.breakpoints.retain(|it| lines.insert((it.path.clone(), it.line)));
-            state.breakpoints != before
+            state.breakpoints != known
         });
     }
 
@@ -667,8 +669,16 @@ impl Debugger {
         sessions.iter().flat_map(|session| lock(&session.connections).clone()).collect()
     }
 
-    /// Tells the programs that run where the breakpoints of a file are.
-    pub async fn tell_breakpoints(&self, path: &Path) -> Result<()> {
+    /// Tells the programs that run where the breakpoints of a file are that was saved, which they may load again, as a
+    /// server under development does.
+    pub async fn saved(&self, path: &Path) {
+        let has_any = self.0.state.borrow().breakpoints.iter().any(|it| it.path == path);
+        if has_any && let Err(error) = self.tell_breakpoints(path).await {
+            eprintln!("the breakpoints in {} are where they were: {error:#}", path.display());
+        }
+    }
+
+    async fn tell_breakpoints(&self, path: &Path) -> Result<()> {
         for connection in self.connections() {
             self.set_breakpoints(&connection, path).await?;
         }

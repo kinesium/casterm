@@ -1,5 +1,6 @@
-//! Reading what became of tests, from the reports of what ran them, and finding each of them in its file.
+//! Reading what became of tests, from the reports of what ran them.
 
+use std::collections::HashSet;
 use std::path::{Path, PathBuf};
 use std::sync::LazyLock;
 use std::time::{SystemTime, UNIX_EPOCH};
@@ -9,20 +10,21 @@ use regex::Regex;
 use roxmltree::{Document, Node};
 use serde_json::Value;
 
-use super::commands::{Job, REPORT, Runner, Target, Unit, full_name, pattern_of};
-use super::found::Test;
+use super::commands::{Job, REPORT, Runner};
+use super::places::Places;
 
 /// What a report says of one test.
 #[derive(Debug, PartialEq)]
-struct Said {
+pub struct Said {
     /// Its file, where the report names that, or else its class, its package or its program.
-    place: String,
-    names: Vec<String>,
+    pub place: String,
+    /// None where nothing in it ran, as when it does not compile.
+    pub names: Vec<String>,
     /// Its arguments, where the report has them apart from its name.
-    case: Option<String>,
-    outcome: Outcome,
-    took: Option<u64>,
-    message: Option<String>,
+    pub case: Option<String>,
+    pub outcome: Outcome,
+    pub took: Option<u64>,
+    pub message: Option<String>,
 }
 
 /// As much of a message as anyone reads.
@@ -40,8 +42,9 @@ pub fn read(job: &Job, asked: &[Tests]) -> Vec<Tested> {
         Runner::Cargo => report(job).map(|text| cargo(&plain(&text))),
         Runner::Go => report(job).map(|text| go(&plain(&text))),
     };
+    let places = Places::of(job);
     let tested = said.unwrap_or_default().into_iter().filter_map(|said| {
-        let (path, names, case) = place(job, &said)?;
+        let (path, names, case) = places.find(&said)?;
         let file = path.file_name()?.to_str()?;
         let line = said.message.as_deref().and_then(|message| line_in(message, file));
         let Said { outcome, took, message, .. } = said;
@@ -51,7 +54,7 @@ pub fn read(job: &Job, asked: &[Tests]) -> Vec<Tested> {
     let mut tested: Vec<Tested> =
         tested.filter(|test| asked.iter().any(|tests| tests.hear_of(&test.path, &test.names))).collect();
     // One that has others in it, as Go's have, says no more than those do.
-    let has_cases: Vec<_> =
+    let has_cases: HashSet<_> =
         tested.iter().filter(|it| it.case.is_some()).map(|it| (it.path.clone(), it.names.clone())).collect();
     tested.retain(|it| {
         it.case.is_some() || it.message.is_some() || !has_cases.contains(&(it.path.clone(), it.names.clone()))
@@ -86,84 +89,6 @@ fn shortened(message: String) -> String {
 fn line_in(message: &str, file: &str) -> Option<u32> {
     let place = format!(r#"{}(?::line |", line |[:(])(\d+)"#, regex::escape(file));
     Regex::new(&place).ok()?.captures(message)?[1].parse().ok()
-}
-
-/// Where a test is that a report names: its file, its names there, and which of several cases it is.
-fn place(job: &Job, said: &Said) -> Option<(PathBuf, Vec<String>, Option<String>)> {
-    let of = |path: &Path, test: &Test, case| (path.to_owned(), test.names.clone(), case);
-    let tests = || job.files.iter().flat_map(|(path, tests)| tests.iter().map(move |test| (path, test)));
-    let tests = || tests().filter(|(_, test)| !test.is_group);
-    match job.runner {
-        Runner::Dotnet => {
-            let name = format!("{}.{}", said.place, said.names.concat());
-            let found = tests().find(|(_, test)| full_name(test) == name);
-            let known = found.map(|(path, test)| of(path, test, said.case.clone()));
-            // It is from a class that this one is made of.
-            known
-                .or_else(|| Some((job.place.clone(), vec![said.place.clone(), said.names.concat()], said.case.clone())))
-        }
-        Runner::Cargo => {
-            let same = |a: &str, b: &str| a.replace('-', "_") == b.replace('-', "_");
-            let is_it = |path: &Path, test: &Test| {
-                let Some(unit) = Unit::of(path) else { return false };
-                let is_programs = match &unit.target {
-                    Target::Program(name) | Target::Test(name) | Target::Example(name) => same(name, &said.place),
-                    Target::Library => same(&unit.package, &said.place),
-                    Target::Either => true,
-                };
-                is_programs && unit.module.iter().chain(&test.names).eq(&said.names)
-            };
-            let found = tests().filter(|(_, test)| said.names.ends_with(&test.names));
-            let found = found.collect::<Vec<_>>().into_iter().find(|(path, test)| is_it(path, test));
-            // It is what a macro wrote.
-            found.map(|(path, test)| of(path, test, None)).or_else(|| {
-                let names = [std::slice::from_ref(&said.place), &said.names].concat();
-                Some((job.cwd.join("Cargo.toml"), names, None))
-            })
-        }
-        Runner::Go => {
-            let is_there = |path: &Path| {
-                let folder = path.parent().and_then(|folder| folder.strip_prefix(&job.cwd).ok());
-                folder.is_some_and(|folder| folder.as_os_str().is_empty() || Path::new(&said.place).ends_with(folder))
-            };
-            let Some((own, within)) = said.names.split_first() else {
-                // The package does not compile, and what is wrong names a file.
-                let words = said.message.as_deref().unwrap_or_default();
-                let mut files: Vec<&PathBuf> = job.files.keys().filter(|path| is_there(path)).collect();
-                files
-                    .sort_by_key(|path| !path.file_name().is_some_and(|name| words.contains(&*name.to_string_lossy())));
-                return Some(((*files.first()?).clone(), Vec::new(), None));
-            };
-            let mut found = tests().filter(|(path, test)| test.names[0] == *own && is_there(path));
-            // Of folders whose names end alike the longest is meant.
-            let (path, test) = found.by_ref().max_by_key(|(path, _)| path.components().count())?;
-            Some(of(path, test, (!within.is_empty()).then(|| within.join("/"))))
-        }
-        _ => {
-            let path = job.cwd.join(&said.place);
-            let whole = path.canonicalize().unwrap_or(path);
-            let (path, tests) = job.files.iter().find(|(path, _)| path.canonicalize().is_ok_and(|it| it == whole))?;
-            if said.names.is_empty() {
-                return Some((path.clone(), Vec::new(), None));
-            }
-            let is_it = |test: &&Test| {
-                let titles = || test.names.iter().zip(&said.names);
-                let is_same = titles().all(|(written, name)| written == name);
-                !test.is_group && test.names.len() == said.names.len() && (is_same || titles().all(|(a, b)| fits(a, b)))
-            };
-            let Some(test) = tests.iter().find(is_it) else {
-                // Nobody wrote it down as it is, such as one that a loop makes.
-                return Some((path.clone(), said.names.clone(), said.case.clone()));
-            };
-            let title = said.names.last().filter(|title| test.names.last() != Some(*title));
-            Some(of(path, test, said.case.clone().or(title.cloned())))
-        }
-    }
-}
-
-/// Whether a title may be what became of one with something put into it.
-fn fits(written: &str, title: &str) -> bool {
-    Regex::new(&format!("(?s)^{}$", pattern_of(written))).is_ok_and(|pattern| pattern.is_match(title))
 }
 
 /// What Vitest and Jest say, which is the same.
