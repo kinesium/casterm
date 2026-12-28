@@ -56,6 +56,11 @@ pub fn around(path: &Path) -> impl Iterator<Item = &Path> {
     })
 }
 
+/// Whether a file is in a repository, as what a package manager or a language server wrote is not.
+pub fn is_in_repository(path: &Path) -> bool {
+    path.ancestors().skip(1).any(|folder| folder.join(".git").exists())
+}
+
 /// The folder of the project a file is in: the nearest that holds the first of some markers, or else the second and so
 /// on. Each names a file, or several as good as each other with `|` between them, as [`holds`] takes them.
 pub fn root_with(file: &Path, markers: &[String]) -> Option<PathBuf> {

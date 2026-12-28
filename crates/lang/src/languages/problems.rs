@@ -8,7 +8,7 @@ use anyhow::{Result, bail};
 use serde_json::{Value, json};
 use tokio::time::Instant;
 
-use super::server::{Server, path_of, uri};
+use super::server::{Server, path_of};
 use crate::wire::lock;
 
 /// What a server said is wrong with a file, as LSP describes it.
@@ -53,7 +53,7 @@ impl Server {
     }
 
     pub(super) async fn ask_for_problems(&self, path: &Path) -> Result<Vec<Value>> {
-        let report = self.ask("textDocument/diagnostic", json!({ "textDocument": { "uri": uri(path) } })).await?;
+        let report = self.ask("textDocument/diagnostic", json!({ "textDocument": { "uri": self.uri(path) } })).await?;
         let problems = report["items"].as_array().cloned().unwrap_or_default();
         self.find(path, |found| found.asked.clone_from(&problems));
         Ok(problems)

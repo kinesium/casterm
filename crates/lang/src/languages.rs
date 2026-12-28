@@ -4,11 +4,14 @@
 mod answers;
 mod disk;
 mod edits;
+mod led;
 mod problems;
 mod progress;
 mod roslyn;
 mod server;
 mod symbols;
+#[cfg(test)]
+mod tests_with_roslyn;
 
 use std::collections::{BTreeMap, HashMap, HashSet};
 use std::path::{Path, PathBuf};
@@ -110,12 +113,20 @@ struct Inner {
     running: Mutex<HashMap<(String, PathBuf), Arc<Server>>>,
     /// Texts that editors hold, saved or not.
     held: Mutex<HashMap<PathBuf, Arc<str>>>,
+    /// Files of nobody's project, by the server that led to them, which knows them.
+    led: Mutex<HashMap<PathBuf, (String, PathBuf)>>,
+    /// What Roslyn loads for each project whose files were asked about, as it takes git to find that.
+    targets: Mutex<HashMap<PathBuf, PathBuf>>,
     /// Servers that were said to be missing.
     missing: Mutex<HashSet<String>>,
     /// Takes what servers say without being asked.
     news: UnboundedSender<Event>,
 }
 
+/// What is answered with places.
+const GIVE_PLACES: [&str; 3] = ["textDocument/definition", "textDocument/implementation", "textDocument/references"];
+/// What else is asked of one symbol, and has an answer if the server knows that.
+const TELL_OF_ONE: [&str; 2] = ["textDocument/hover", "textDocument/rename"];
 const FORMAT_WITHIN: Duration = Duration::from_secs(20);
 /// How long a server that nobody needs keeps running, since the larger ones take gigabytes.
 const IDLE: Duration = Duration::from_secs(30 * 60);
@@ -133,6 +144,8 @@ impl Languages {
             rules,
             running: Mutex::default(),
             held: Mutex::default(),
+            led: Mutex::default(),
+            targets: Mutex::default(),
             missing: Mutex::default(),
             news,
         }))
@@ -203,6 +216,10 @@ impl Languages {
     async fn servers(&self, path: &Path) -> Result<Vec<Arc<Server>>> {
         let (language, _) =
             Language::of(path).with_context(|| format!("it is not known which language {} is in", path.display()))?;
+        if let Some(server) = self.that_led_to(path) {
+            return Ok(vec![server]);
+        }
+        ensure!(!led::is_written(path), "only the language server that wrote {} knew it, and it ended", path.display());
         let (mut servers, mut problems) = (Vec::new(), Vec::new());
         for rule in self.0.rules.iter().filter(|rule| rule.languages.iter().any(|it| it == language)) {
             match self.server(rule, path).await {
@@ -222,7 +239,7 @@ impl Languages {
     /// What a rule's server would be started for to know a file, unless it has nothing to do with it.
     async fn project(&self, rule: &ServerRule, path: &Path) -> Option<Project> {
         if rule.tool.name == "roslyn"
-            && let Some(target) = roslyn::target(path, &self.targets()).await
+            && let Some(target) = self.target(path).await
         {
             return Some(Project { folder: target.parent()?.to_owned(), whole: true, target: Some(target) });
         }
@@ -232,6 +249,22 @@ impl Languages {
         // Without its project, a server such as Tailwind's has nothing to say about a file.
         let folder = rule.tool.install().and(path.parent())?.to_owned();
         Some(Project { folder, whole: false, target: None })
+    }
+
+    /// What Roslyn loads to know a C# file. It stays the same one for as long as that is loaded, unless a solution that
+    /// holds the file's project is loaded too.
+    async fn target(&self, path: &Path) -> Option<PathBuf> {
+        let (project, loaded) = (roslyn::project(path)?, self.loaded_targets());
+        if let Some(solution) = roslyn::loaded_with(&project, &loaded) {
+            return Some(solution);
+        }
+        let known = lock(&self.0.targets).get(&project).filter(|target| loaded.contains(target)).cloned();
+        if known.is_some() {
+            return known;
+        }
+        let target = roslyn::target(project.clone(), &loaded).await;
+        lock(&self.0.targets).insert(project, target.clone());
+        Some(target)
     }
 
     /// The server a rule gives a file, unless it has nothing to do with it.
@@ -262,7 +295,7 @@ impl Languages {
     }
 
     /// The solutions and projects that are loaded.
-    fn targets(&self) -> Vec<PathBuf> {
+    fn loaded_targets(&self) -> Vec<PathBuf> {
         let running = lock(&self.0.running);
         running
             .values()
@@ -306,14 +339,26 @@ impl Languages {
         let mut last = Value::Null;
         for server in servers.iter().filter(|server| server.can(method)) {
             self.tell_texts(server, Some(path));
-            let answer = server.ask(method, params.clone()).await?;
+            let mut params = params.clone();
+            if let Some(document) = params.get_mut("textDocument") {
+                document["uri"] = server.uri(path).into();
+            }
+            let mut answer = server.ask(method, params).await?;
             let empty = answer.is_null() || answer.as_array().is_some_and(Vec::is_empty);
             if !empty {
+                if GIVE_PLACES.contains(&method) {
+                    self.lead(server, &mut answer).await;
+                }
                 return Ok(answer);
             }
             last = answer;
         }
-        Ok(last)
+        // Of a project that did not load, that nothing is found says nothing.
+        if GIVE_PLACES.contains(&method) || TELL_OF_ONE.contains(&method) {
+            servers.iter().find_map(|server| server.unloaded(path)).map_or(Ok(last), |why| Err(anyhow!(why)))
+        } else {
+            Ok(last)
+        }
     }
 
     /// The servers for a file, once they have loaded its project.
@@ -393,7 +438,9 @@ impl Languages {
         let is_near = |server: &&Arc<Server>| {
             let folder = &server.project.folder;
             let knows = server.project.whole && server.can("workspace/symbol") && server.has_loaded();
-            knows && (folder.starts_with(root) || root.starts_with(folder))
+            let holds = |solution: &PathBuf| roslyn::reaches(solution, root);
+            let is_near = folder.starts_with(root) || root.starts_with(folder);
+            knows && (is_near || server.project.target.as_ref().is_some_and(holds))
         };
         let servers: Vec<_> = lock(&self.0.running).values().filter(is_near).cloned().collect();
         let answers = servers.iter().map(async |server| {
@@ -479,6 +526,7 @@ impl Languages {
                 Ok((found, looked)) => {
                     problems.extend(answers::problems(&text, &found));
                     notes.extend((!looked).then(|| format!("{} said nothing about it", server.name)));
+                    notes.extend(server.unloaded(path).map(|why| format!("{why}, so there may be more")));
                 }
                 Err(error) => failed.push(error),
             }

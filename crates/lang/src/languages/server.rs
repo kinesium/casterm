@@ -19,7 +19,7 @@ use url::Url;
 
 use super::problems::Found;
 use super::progress::{Progress, QUIET};
-use super::{Language, ServerRule, disk, edits};
+use super::{Language, ServerRule, disk, edits, roslyn};
 use crate::wire::{self, Peer, lock};
 
 /// What a server is started for.
@@ -51,6 +51,10 @@ pub struct Server {
     started_at: Instant,
     ended_at: OnceLock<Instant>,
     settings: Value,
+    /// What it calls the files that were written for it, as they are of texts without one.
+    names: Mutex<HashMap<PathBuf, String>>,
+    /// The projects it could not load, and why.
+    unloaded: Mutex<HashMap<PathBuf, String>>,
     news: UnboundedSender<Event>,
     /// Sees the project's files change.
     watcher: Mutex<Option<RecommendedWatcher>>,
@@ -115,8 +119,10 @@ impl Server {
         news: UnboundedSender<Event>,
     ) -> Result<Arc<Self>> {
         let name = &rule.tool.name;
+        let variable = if name == "roslyn" { roslyn::variable()? } else { None };
         let mut child = Command::new(program)
             .args(&rule.tool.command[1..])
+            .envs(variable)
             .current_dir(&project.folder)
             .stdin(Stdio::piped())
             .stdout(Stdio::piped())
@@ -144,6 +150,8 @@ impl Server {
             started_at: Instant::now(),
             ended_at: OnceLock::new(),
             settings: rule.settings.clone().unwrap_or(json!({})),
+            names: Mutex::default(),
+            unloaded: Mutex::default(),
             news,
             watcher: Mutex::default(),
         });
@@ -212,7 +220,9 @@ impl Server {
         self.tell("workspace/didChangeConfiguration", json!({ "settings": self.settings }));
         match target {
             Some(project) if project.extension().is_some_and(|ending| ending == "csproj") => {
-                self.tell("project/open", json!({ "projects": [uri(project)] }));
+                let projects = roslyn::with_references(project);
+                let projects: Vec<String> = projects.iter().map(|project| uri(project)).collect();
+                self.tell("project/open", json!({ "projects": projects }));
             }
             Some(solution) => self.tell("solution/open", json!({ "solution": uri(solution) })),
             None => {}
@@ -348,6 +358,39 @@ impl Server {
         self.peer.tell(json!({ "jsonrpc": "2.0", "method": method, "params": params }));
     }
 
+    /// The text of what the server names without there being a file of it, such as source that is generated.
+    pub async fn content(&self, uri: &str) -> Option<String> {
+        let (scheme, _) = uri.split_once(':')?;
+        let has = {
+            let abilities = lock(&self.abilities);
+            let schemes = abilities["workspace"]["textDocumentContent"]["schemes"].as_array();
+            schemes.is_some_and(|schemes| schemes.iter().any(|it| it == scheme))
+        };
+        if !has {
+            return None;
+        }
+        let answer = self.ask("workspace/textDocumentContent", json!({ "uri": uri })).await.ok()?;
+        answer["text"].as_str().map(str::to_owned)
+    }
+
+    /// Takes note that a file was written of what the server has another name for.
+    pub fn name(&self, path: &Path, uri: &str) {
+        lock(&self.names).insert(path.to_owned(), uri.to_owned());
+    }
+
+    /// A file as this server names it.
+    pub fn uri(&self, path: &Path) -> String {
+        lock(&self.names).get(path).cloned().unwrap_or_else(|| uri(path))
+    }
+
+    /// Why the server knows nothing of the project a file is in, if it could not load that.
+    pub fn unloaded(&self, path: &Path) -> Option<String> {
+        let unloaded = lock(&self.unloaded);
+        let project = (!unloaded.is_empty()).then_some(path).and_then(roslyn::project)?;
+        let why = unloaded.get(&project)?;
+        Some(format!("{} did not load {}: {why}", self.name, project.file_name()?.display()))
+    }
+
     /// Whether the server says it can do what a method asks. What it says nothing about is worth a try.
     pub fn can(&self, method: &str) -> bool {
         let ability = match method {
@@ -410,6 +453,11 @@ impl Server {
     fn hear(self: &Arc<Self>, method: &str, params: &Value) {
         match method {
             "textDocument/publishDiagnostics" => self.hear_problems(params),
+            "window/logMessage" => match params["message"].as_str().and_then(roslyn::load) {
+                Some((project, Some(why))) => drop(lock(&self.unloaded).insert(project, why)),
+                Some((project, None)) => drop(lock(&self.unloaded).remove(&project)),
+                None => {}
+            },
             "$/progress" => self.follow(|progress| progress.told(params)),
             "experimental/serverStatus" => {
                 self.follow(|progress| progress.loaded(params["quiescent"].as_bool().unwrap_or(true)));
@@ -478,13 +526,13 @@ impl Server {
             Some(known) => {
                 let change = if takes_parts { edits::change(&known.text, text) } else { json!({ "text": text }) };
                 *known = Document { version: known.version + 1, text: text.to_owned(), told, file };
-                let document = json!({ "uri": uri(path), "version": known.version });
+                let document = json!({ "uri": self.uri(path), "version": known.version });
                 self.tell("textDocument/didChange", json!({ "textDocument": document, "contentChanges": [change] }));
                 known
             }
             None => {
                 let Some((language, _)) = Language::of(path) else { return false };
-                let document = json!({ "uri": uri(path), "languageId": language, "version": 0, "text": text });
+                let document = json!({ "uri": self.uri(path), "languageId": language, "version": 0, "text": text });
                 self.tell("textDocument/didOpen", json!({ "textDocument": document }));
                 let new = Document { version: 0, text: text.to_owned(), told, file };
                 documents.entry(path.to_owned()).or_insert(new)
@@ -501,12 +549,12 @@ impl Server {
     }
 
     pub fn saved(&self, path: &Path) {
-        self.tell("textDocument/didSave", json!({ "textDocument": { "uri": uri(path) } }));
+        self.tell("textDocument/didSave", json!({ "textDocument": { "uri": self.uri(path) } }));
     }
 
     pub fn close(&self, path: &Path) {
         if lock(&self.documents).remove(path).is_some() {
-            self.tell("textDocument/didClose", json!({ "textDocument": { "uri": uri(path) } }));
+            self.tell("textDocument/didClose", json!({ "textDocument": { "uri": self.uri(path) } }));
         }
     }
 
@@ -559,6 +607,7 @@ fn abilities_of_client() -> Value {
             "workspaceEdit": { "documentChanges": true },
             "symbol": {},
             "diagnostics": { "refreshSupport": true },
+            "textDocumentContent": {},
         },
         "textDocument": {
             "synchronization": { "didSave": true },
