@@ -8,8 +8,7 @@ use casterm_lang::Language;
 use casterm_lang::text::{self, Form};
 use casterm_proto::debugger::DebuggerState;
 use casterm_proto::location::Selection;
-use casterm_proto::request::Debugging;
-use casterm_proto::{Location, Request, paths};
+use casterm_proto::{Location, paths};
 use gpui_kit::component::ActiveTheme;
 use gpui_kit::component::input::{
     EditorState, GutterColumn, GutterDecoration, GutterDecorationCollection, InputEvent, LineDecorationCollection,
@@ -21,7 +20,7 @@ use super::EditorPane;
 use super::intelligence::Intelligence;
 use super::marks::{Change, DebugMarks, changes};
 use super::places;
-use crate::window::hub::{Hub, request};
+use crate::window::hub::Hub;
 
 pub struct OpenFile {
     pub path: PathBuf,
@@ -467,17 +466,5 @@ impl TextFile {
     pub fn place(&self, cx: &App) -> (u32, String) {
         let editor = self.editor.read(cx);
         (editor.cursor_position().line + 1, editor.selected_value().to_string())
-    }
-
-    pub fn toggle_breakpoint(&self, line: u32, cx: &mut App) {
-        let path = self.intelligence.path.clone();
-        let state = Hub::of(cx).read(cx).debugger.clone();
-        let is_there = state.breakpoints.iter().any(|it| it.path == path && it.line == line);
-        let action = if is_there {
-            Debugging::Clear { path, line }
-        } else {
-            Debugging::Break { path, line, condition: None, log: None }
-        };
-        request(Request::Debug { cwd: None, pane: None, action }, cx);
     }
 }

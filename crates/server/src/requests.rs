@@ -12,6 +12,7 @@ use serde::Serialize;
 use serde_json::{Value, json};
 
 use crate::core::{Answer, Core};
+use crate::runs::project;
 use crate::terminals::Terminal;
 
 enum Outcome {
@@ -123,8 +124,16 @@ impl Core {
             Request::Definition { symbol, patience } => {
                 later(async move { languages.definition(&symbol, patience.time()).await })
             }
+            Request::Implementations { symbol, patience } => {
+                later(async move { languages.implementations(&symbol, patience.time()).await })
+            }
             Request::Usages { symbol, patience } => {
                 later(async move { languages.usages(&symbol, patience.time()).await })
+            }
+            Request::Symbols { name, cwd, ready, patience } => {
+                let folder = self.folder(cwd, None);
+                let wait = (!ready).then(|| patience.time());
+                later(async move { languages.symbols(&project(folder), &name, wait).await })
             }
             Request::Hover { symbol, patience } => {
                 later(async move { languages.hover(&symbol, patience.time()).await })

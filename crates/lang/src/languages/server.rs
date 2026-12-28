@@ -262,6 +262,11 @@ impl Server {
         }
     }
 
+    /// Whether it knows its project by now.
+    pub fn has_loaded(&self) -> bool {
+        self.progress.borrow().loading().is_none()
+    }
+
     pub fn has_ended(&self) -> bool {
         self.ended_at.get().is_some()
     }
@@ -347,6 +352,7 @@ impl Server {
     pub fn can(&self, method: &str) -> bool {
         let ability = match method {
             "textDocument/definition" => "definitionProvider",
+            "textDocument/implementation" => "implementationProvider",
             "textDocument/references" => "referencesProvider",
             "textDocument/hover" => "hoverProvider",
             "textDocument/completion" => "completionProvider",
@@ -356,6 +362,7 @@ impl Server {
             "textDocument/codeAction" => "codeActionProvider",
             "textDocument/documentSymbol" => "documentSymbolProvider",
             "textDocument/inlayHint" => "inlayHintProvider",
+            "workspace/symbol" => "workspaceSymbolProvider",
             _ => return !self.has_ended(),
         };
         !self.has_ended() && !matches!(lock(&self.abilities)[ability], Value::Null | Value::Bool(false))
@@ -559,6 +566,7 @@ fn abilities_of_client() -> Value {
             "diagnostic": {},
             "hover": { "contentFormat": formats },
             "definition": { "linkSupport": true },
+            "implementation": { "linkSupport": true },
             "references": {},
             "rename": { "prepareSupport": false },
             "formatting": {},

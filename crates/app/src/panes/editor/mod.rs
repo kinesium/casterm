@@ -1,10 +1,12 @@
 //! The editor pane: files as tabs in it, with what their language servers, the debugger and git know about them.
 
 mod actions;
+mod breakpoints;
 mod edits;
 mod file;
 mod intelligence;
 mod marks;
+mod menu;
 mod places;
 
 use std::path::{Path, PathBuf};
@@ -14,7 +16,7 @@ use std::time::Duration;
 use casterm_lang::Language;
 use casterm_proto::{Event, Location, PaneContent, PaneId, Request};
 use gpui_kit::assets::IconName;
-use gpui_kit::component::input::{Editor, GutterColumn, InputHitArea};
+use gpui_kit::component::input::{Editor, GutterColumn, InputHit, InputHitArea};
 use gpui_kit::component::text::TextView;
 use gpui_kit::component::{ActiveTheme, Icon, Sizable, button::*, h_flex, v_flex};
 use gpui_kit::prelude::FluentBuilder;
@@ -410,15 +412,18 @@ impl EditorPane {
     }
 
     /// Sets a breakpoint by a click beside its line.
-    fn mouse_down(&mut self, event: &MouseDownEvent, _: &mut Window, cx: &mut Context<Self>) {
+    fn mouse_down(&mut self, event: &MouseDownEvent, window: &mut Window, cx: &mut Context<Self>) {
         let Some(text) = self.text() else { return };
         let hit = text.editor.read(cx).hit_test(event.position);
-        if let Some(hit) = hit
-            && let InputHitArea::Gutter { column: Some(GutterColumn::Icons | GutterColumn::LineNumbers), .. } = hit.area
-            && let Some(row) = hit.row
-        {
-            text.toggle_breakpoint(row as u32 + 1, cx);
-            cx.stop_propagation();
+        let Some(line) = hit.and_then(line_beside) else { return };
+        match event.button {
+            MouseButton::Left => {
+                text.toggle_breakpoint(line, cx);
+                cx.stop_propagation();
+            }
+            // What its menu does is about the line of the cursor.
+            MouseButton::Right => text.reveal(line, window, cx),
+            _ => {}
         }
     }
 
@@ -571,6 +576,7 @@ impl EditorPane {
                 .capture_any_mouse_down(cx.listener(Self::mouse_down))
                 .child(
                     Editor::new(&text.editor)
+                        .context_menu(menu::on(text))
                         .h_full()
                         .appearance(false)
                         .bordered(false)
@@ -589,6 +595,14 @@ impl EditorPane {
             Content::Unreadable(why) => nothing(why.clone(), cx).into_any_element(),
         }
     }
+}
+
+/// The line, from 1, that a place in the gutter is beside.
+fn line_beside(hit: InputHit) -> Option<u32> {
+    let InputHitArea::Gutter { column: Some(GutterColumn::Icons | GutterColumn::LineNumbers), .. } = hit.area else {
+        return None;
+    };
+    hit.row.map(|row| row as u32 + 1)
 }
 
 #[cfg(test)]
@@ -630,6 +644,7 @@ impl Render for EditorPane {
             .key_context(EDITOR)
             .track_focus(&self.focus)
             .on_action(cx.listener(Self::go_to_definition))
+            .on_action(cx.listener(Self::go_to_implementation))
             .on_action(cx.listener(Self::find_usages))
             .on_action(cx.listener(Self::go_to_symbol))
             .on_action(cx.listener(Self::rename_symbol))
@@ -642,11 +657,9 @@ impl Render for EditorPane {
             .on_action(cx.listener(|this, _: &TogglePreview, window, cx| this.toggle_preview(window, cx)))
             .on_action(cx.listener(|this, _: &GoBack, window, cx| this.go(-1, window, cx)))
             .on_action(cx.listener(|this, _: &GoForward, window, cx| this.go(1, window, cx)))
-            .on_action(cx.listener(|this, _: &ToggleBreakpoint, _, cx| {
-                if let Some(text) = this.text() {
-                    text.toggle_breakpoint(text.place(cx).0, cx);
-                }
-            }))
+            .on_action(cx.listener(Self::breakpoint_at_cursor))
+            .on_action(cx.listener(Self::breakpoint_condition))
+            .on_action(cx.listener(Self::breakpoint_log))
             // Closes the file, and the pane with the last one.
             .on_action(cx.listener(|this, _: &ClosePane, window, cx| {
                 if let Some(path) = this.files.get(this.active).map(|file| file.path.clone()) {

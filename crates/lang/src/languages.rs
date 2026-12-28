@@ -8,6 +8,7 @@ mod problems;
 mod progress;
 mod roslyn;
 mod server;
+mod symbols;
 
 use std::collections::{BTreeMap, HashMap, HashSet};
 use std::path::{Path, PathBuf};
@@ -29,6 +30,7 @@ use self::answers::CheckedFile;
 use self::progress::Progress;
 use self::server::{Ended, Loading, Project, Server};
 pub use self::server::{path_of, uri};
+use self::symbols::Symbols;
 use crate::text;
 use crate::tools::{self, Tool};
 use crate::wire::lock;
@@ -83,6 +85,9 @@ pub struct ServerRule {
     languages: Vec<String>,
     #[serde(default)]
     roots: Vec<String>,
+    /// Whether it is started to find a symbol of its project.
+    #[serde(default)]
+    symbols: bool,
     /// What the server gets when it asks for its settings.
     #[serde(default)]
     settings: Option<Value>,
@@ -184,12 +189,14 @@ impl Languages {
     }
 
     /// Brings a server up to date with what editors hold, with the files it has open, and with one it is asked about.
-    fn tell_texts(&self, server: &Arc<Server>, path: &Path) {
-        for (path, text) in lock(&self.0.held).iter().filter(|(held, _)| *held == path || server.knows(held)) {
+    fn tell_texts(&self, server: &Arc<Server>, path: Option<&Path>) {
+        let held = lock(&self.0.held);
+        for (path, text) in held.iter().filter(|(held, _)| Some(held.as_path()) == path || server.knows(held)) {
             server.text(path, text);
         }
+        drop(held);
         server.open().iter().for_each(|path| server.read(path));
-        server.read(path);
+        path.into_iter().for_each(|path| server.read(path));
     }
 
     /// The servers for a file, starting those that do not run, or why there are none.
@@ -298,7 +305,7 @@ impl Languages {
     async fn ask_each(&self, servers: &[Arc<Server>], path: &Path, method: &str, params: &Value) -> Result<Value> {
         let mut last = Value::Null;
         for server in servers.iter().filter(|server| server.can(method)) {
-            self.tell_texts(server, path);
+            self.tell_texts(server, Some(path));
             let answer = server.ask(method, params.clone()).await?;
             let empty = answer.is_null() || answer.as_array().is_some_and(Vec::is_empty);
             if !empty {
@@ -316,7 +323,7 @@ impl Languages {
         for server in &servers {
             server.wait(until, Progress::starting).await?;
             // Many load a project only once they are shown a file of it.
-            self.tell_texts(server, path);
+            self.tell_texts(server, Some(path));
             server.wait(until, Progress::loading).await?;
         }
         Ok(servers)
@@ -349,10 +356,56 @@ impl Languages {
         answered(found.map(|found| answers::places(&found, |path| self.text(path))))
     }
 
+    /// What implements an interface, a trait or a method, or takes the place of one.
+    pub async fn implementations(&self, symbol: &Symbol, wait: Duration) -> Result<Value> {
+        let more = json!({});
+        let found = twice(|| self.ask_about(symbol, wait, "textDocument/implementation", &more)).await;
+        answered(found.map(|found| answers::places(&found, |path| self.text(path))))
+    }
+
     pub async fn usages(&self, symbol: &Symbol, wait: Duration) -> Result<Value> {
         let more = json!({ "context": { "includeDeclaration": false } });
         let found = twice(|| self.ask_about(symbol, wait, "textDocument/references", &more)).await;
         answered(found.map(|found| answers::places(&found, |path| self.text(path))))
+    }
+
+    /// What has a name in a project, or one close to it. Without a time to wait, only the servers that know the project
+    /// already are asked, as while someone types; with one, those that would are started.
+    pub async fn symbols(&self, root: &Path, name: &str, wait: Option<Duration>) -> Result<Value> {
+        answered(twice(|| self.find_symbols(root, name, wait)).await)
+    }
+
+    async fn find_symbols(&self, root: &Path, name: &str, wait: Option<Duration>) -> Result<Symbols> {
+        if let Some(wait) = wait {
+            let (languages, folder) = (self.clone(), root.to_owned());
+            let files =
+                tokio::task::spawn_blocking(move || symbols::files_to_start(&folder, &languages.0.rules)).await?;
+            ensure!(!files.is_empty(), "no language server here knows the symbols of a whole project");
+            for loaded in join_all(files.iter().map(|file| self.loaded(file, wait))).await {
+                loaded?;
+            }
+        }
+        let is_near = |server: &&Arc<Server>| {
+            let folder = &server.project.folder;
+            let knows = server.project.whole && server.can("workspace/symbol") && server.has_loaded();
+            knows && (folder.starts_with(root) || root.starts_with(folder))
+        };
+        let servers: Vec<_> = lock(&self.0.running).values().filter(is_near).cloned().collect();
+        let answers = servers.iter().map(async |server| {
+            self.tell_texts(server, None);
+            server.ask("workspace/symbol", json!({ "query": symbols::parts(name).1 })).await
+        });
+        let (mut found, mut failed) = (Vec::new(), Vec::new());
+        for answer in join_all(answers).await {
+            match answer {
+                Ok(answer) => found.extend(symbols::read(&answer, root)),
+                Err(error) => failed.push(error),
+            }
+        }
+        match failed.pop() {
+            Some(error) if found.is_empty() => Err(error),
+            _ => Ok(symbols::told(found, name, root)),
+        }
     }
 
     pub async fn hover(&self, symbol: &Symbol, wait: Duration) -> Result<Value> {

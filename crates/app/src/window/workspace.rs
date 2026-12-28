@@ -573,6 +573,7 @@ impl Workspace {
             FindAnything => |this, window, cx| this.find(Mode::Everything, window, cx);
             GoToFile => |this, window, cx| this.find(Mode::Files, window, cx);
             FindInFiles => |this, window, cx| this.find(Mode::Lines, window, cx);
+            GoToProjectSymbol => |this, window, cx| this.find(Mode::Symbols, window, cx);
             Cast => |this, window, cx| this.island.update(cx, |island, cx| island.show_tools(window, cx));
             OpenFolder => |this, window, cx| this.find(Mode::Folders, window, cx);
             Run => |this, window, cx| this.find(Mode::Runs { debug: false }, window, cx);

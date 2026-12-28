@@ -80,6 +80,7 @@ commands! {
     FindAnything "palette" "Find anything" None, ["cmd-k", "cmd-shift-a"];
     GoToFile "go-to-file" "Go to file" None, ["cmd-p", "cmd-shift-o"];
     FindInFiles "find-in-files" "Find in files" None, ["cmd-shift-f"];
+    GoToProjectSymbol "go-to-project-symbol" "Go to symbol in the project" None, ["cmd-shift-p"];
     Cast "cast" "Cast a pane: open anything beside this one" None, ["cmd-o"];
 
     NewWindow "new-window" "New window" None, ["cmd-n"];
@@ -151,6 +152,7 @@ commands! {
 
     Save "save" "Save" Some(IN_EDITOR), ["cmd-s"];
     GoToDefinition "go-to-definition" "Go to definition" Some(IN_EDITOR), ["cmd-b", "f12"];
+    GoToImplementation "go-to-implementation" "Go to implementations" Some(IN_EDITOR), ["cmd-alt-b"];
     FindUsages "find-usages" "Find usages" Some(IN_EDITOR), ["alt-f7", "shift-f12"];
     GoToSymbol "go-to-symbol" "Go to symbol in this file" Some(IN_EDITOR), ["cmd-f12", "cmd-shift-l"];
     GoToLine "go-to-line" "Go to line" Some(IN_EDITOR), ["cmd-l"];
@@ -158,6 +160,8 @@ commands! {
     Format "format" "Format" Some(IN_EDITOR), ["cmd-alt-l"];
     ToggleComment "toggle-comment" "Comment, or uncomment" Some(IN_EDITOR), ["cmd-/"];
     ToggleBreakpoint "toggle-breakpoint" "Set or remove a breakpoint" Some(IN_EDITOR), ["cmd-f8"];
+    BreakpointCondition "breakpoint-condition" "Stop at this line only where something holds" Some(IN_EDITOR), ["cmd-shift-f8"];
+    BreakpointLog "breakpoint-log" "Write something at this line instead of stopping" Some(IN_EDITOR), [];
     GoBack "go-back" "Back" Some(IN_EDITOR), ["cmd-["];
     GoForward "go-forward" "Forward" Some(IN_EDITOR), ["cmd-]"];
     NextProblem "next-problem" "Next problem" Some(IN_EDITOR), ["f2"];

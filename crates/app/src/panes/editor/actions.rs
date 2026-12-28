@@ -16,23 +16,45 @@ use super::edits;
 use super::{EditorPane, file::TextFile};
 use crate::search::Place;
 use crate::window::commands::*;
-use crate::window::hub::{ask, ask_for_text, choose, fail, tell_agent_near};
+use crate::window::hub::{ask, ask_for_text, choose, fail, tell, tell_agent_near};
+use crate::window::island::Note;
 
 impl EditorPane {
     pub fn go_to_definition(&mut self, _: &GoToDefinition, window: &mut Window, cx: &mut Context<Self>) {
+        self.go_to_one_of("textDocument/definition", window, cx, |this, places, window, cx| match places.len() {
+            0 => {}
+            // On the definition itself, what the user wants is where it is used.
+            1 => this.find_usages(&FindUsages, window, cx),
+            _ => choose("Definitions", places, cx),
+        });
+    }
+
+    pub fn go_to_implementation(&mut self, _: &GoToImplementation, window: &mut Window, cx: &mut Context<Self>) {
+        self.go_to_one_of("textDocument/implementation", window, cx, |_, places, _, cx| match places.len() {
+            0 | 1 => tell(Note::new("Nothing else implements it"), cx),
+            _ => choose("Implementations", places, cx),
+        });
+    }
+
+    /// Goes to the one place a language server gives for what is at the cursor. Several, none, and one where the cursor is
+    /// already, are for `or`.
+    fn go_to_one_of(
+        &mut self,
+        method: &'static str,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+        or: impl FnOnce(&mut Self, Vec<Place>, &mut Window, &mut Context<Self>) + 'static,
+    ) {
         let Some(text) = self.text() else { return };
         let params = text.at_cursor(cx);
-        let asked = text.intelligence.ask::<GotoDefinitionResponse>("textDocument/definition", params, cx);
+        let asked = text.intelligence.ask::<GotoDefinitionResponse>(method, params, cx);
         let (own, here) = (text.intelligence.path.clone(), text.place(cx).0);
         cx.spawn_in(window, async move |this, cx| {
             let answer = asked.await.ok().flatten();
             let places = cx.background_spawn(async move { places(answer.map(locations).unwrap_or_default()) }).await;
             let _ = this.update_in(cx, |this, window, cx| match places.as_slice() {
-                [] => {}
-                // On the definition itself, what the user wants is where it is used.
-                [one] if one.path == own && one.line == here => this.find_usages(&FindUsages, window, cx),
-                [one] => this.go_to(&one.path, one.line, window, cx),
-                _ => choose("Definitions", places, cx),
+                [one] if one.path != own || one.line != here => this.go_to(&one.path, one.line, window, cx),
+                _ => or(this, places, window, cx),
             });
         })
         .detach();

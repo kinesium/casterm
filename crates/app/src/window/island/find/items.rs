@@ -2,6 +2,7 @@
 
 use std::path::{Path, PathBuf};
 
+use casterm_lang::files;
 use casterm_proto::request::Kind;
 use casterm_proto::{AgentState, PaneId, Session, SessionId, State, TabId, paths};
 use gpui_kit::assets::IconName;
@@ -90,6 +91,7 @@ fn icon_of(command: &commands::Command) -> IconName {
         "toggle-sessions" | "move-sessions" => IconName::PanelLeft,
         "move-files" => IconName::Folder,
         "find" | "find-in-files" => IconName::Search,
+        "go-to-project-symbol" => IconName::SquareFunction,
         "run" => IconName::Play,
         "debug-run" => IconName::Bug,
         "choose-theme" => IconName::Palette,
@@ -152,7 +154,7 @@ pub fn tabs(state: &State, moved: TabId) -> Vec<Item> {
 }
 
 pub fn files(root: &Path) -> Vec<Item> {
-    let files = search::files(root).into_iter().map(|path| {
+    let files = files::all(root).into_iter().map(|path| {
         let folder = path.parent().map(|folder| folder.display().to_string()).unwrap_or_default();
         Item::new("Files", IconName::File, name(&path), Act::OpenFile(root.join(path), None)).detail(folder)
     });
@@ -240,6 +242,26 @@ fn folder(folder: PathBuf) -> Item {
     let title = folder.file_name().map_or_else(|| "/".into(), |name| name.to_string_lossy().into_owned());
     let within = folder.parent().map(paths::short).unwrap_or_default();
     Item::new("Projects", IconName::FolderOpen, title, Act::OpenSession(folder)).detail(within)
+}
+
+/// The symbols the daemon answered with.
+pub fn symbols(answer: &Value, root: &Path) -> Vec<Item> {
+    let symbols = answer["symbols"].as_array().into_iter().flatten().filter_map(|symbol| {
+        let word = |name: &str| symbol[name].as_str().unwrap_or_default();
+        let (path, line) = (PathBuf::from(symbol["path"].as_str()?), symbol["line"].as_u64()? as u32);
+        let icon = match word("kind") {
+            "function" | "method" | "constructor" => IconName::SquareFunction,
+            "class" | "struct" => IconName::Box,
+            "interface" | "type parameter" => IconName::Shapes,
+            "enum" | "enum member" => IconName::List,
+            "module" | "namespace" | "package" | "file" => IconName::Braces,
+            _ => IconName::Variable,
+        };
+        let place = format!("{}:{line}", path.strip_prefix(root).unwrap_or(&path).display());
+        let detail = [word("within"), &place].into_iter().filter(|it| !it.is_empty()).collect::<Vec<_>>().join(" · ");
+        Some(Item::new("Symbols", icon, word("name").to_owned(), Act::OpenFile(path, Some(line))).detail(detail))
+    });
+    symbols.collect()
 }
 
 /// The run configurations the daemon answered with.

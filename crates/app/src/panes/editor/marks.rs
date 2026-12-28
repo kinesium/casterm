@@ -4,7 +4,7 @@ use std::ops::Range;
 use std::path::Path;
 
 use casterm_git::{Origin, Repo, parse_diff};
-use casterm_proto::debugger::{DebuggerState, Program};
+use casterm_proto::debugger::{Breakpoint, DebuggerState, Program};
 use gpui_kit::assets::IconName;
 use gpui_kit::component::ActiveTheme;
 use gpui_kit::component::input::{LineDecoration, LineDecorationProvider};
@@ -14,15 +14,43 @@ use gpui_kit::*;
 #[derive(Clone, Debug, Default, PartialEq)]
 pub struct DebugMarks {
     /// Each with whether the debugger could set it.
-    breakpoints: Vec<(usize, bool)>,
+    breakpoints: Vec<(usize, Does, bool)>,
     stopped: Option<usize>,
+}
+
+/// What a breakpoint does once a program comes to it.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord)]
+enum Does {
+    Stop,
+    /// Stops where its condition holds.
+    StopWhere,
+    /// Writes something and goes on.
+    Write,
+}
+
+impl Does {
+    fn of(breakpoint: &Breakpoint) -> Self {
+        match breakpoint {
+            Breakpoint { log: Some(_), .. } => Self::Write,
+            Breakpoint { condition: Some(_), .. } => Self::StopWhere,
+            _ => Self::Stop,
+        }
+    }
+
+    fn icon(self) -> IconName {
+        match self {
+            Self::Stop => IconName::CircleDot,
+            Self::StopWhere => IconName::CircleEqual,
+            Self::Write => IconName::Diamond,
+        }
+    }
 }
 
 impl DebugMarks {
     pub fn of(path: &Path, state: &DebuggerState) -> Self {
         let row = |line: u32| line.saturating_sub(1) as usize;
         let own = state.breakpoints.iter().filter(|it| it.path == path);
-        let mut breakpoints: Vec<(usize, bool)> = own.map(|it| (row(it.line), it.verified)).collect();
+        let mut breakpoints: Vec<_> = own.map(|it| (row(it.line), Does::of(it), it.verified)).collect();
         breakpoints.sort_unstable();
         let mut places = state.programs.iter().filter_map(Program::place);
         let stopped = places.find(|(file, _)| *file == path).map(|(_, line)| row(line));
@@ -36,12 +64,16 @@ impl LineDecorationProvider for DebugMarks {
         let mut marks: Vec<LineDecoration> = self
             .breakpoints
             .iter()
-            .filter(|(row, _)| rows.contains(row) && self.stopped != Some(*row))
-            .map(|(row, verified)| {
-                let color = if *verified { theme.danger } else { theme.muted_foreground };
+            .filter(|(row, ..)| rows.contains(row) && self.stopped != Some(*row))
+            .map(|(row, does, verified)| {
+                let color = match does {
+                    _ if !verified => theme.muted_foreground,
+                    Does::Write => theme.info,
+                    Does::Stop | Does::StopWhere => theme.danger,
+                };
                 LineDecoration::new(*row)
                     .with_background(color.opacity(0.09))
-                    .with_gutter_icon(IconName::CircleDot.path(), color)
+                    .with_gutter_icon(does.icon().path(), color)
             })
             .collect();
         if let Some(row) = self.stopped.filter(|row| rows.contains(row)) {

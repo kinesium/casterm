@@ -42,20 +42,25 @@ diff = { files = ["diff", "patch"] }
 
 # Language servers. One runs for each project, whose folder is the nearest with the first of its `roots`, or else with the
 # second and so on; `|` is between files that mark it as well as each other. `install` is the command that installs a
-# server into $TOOLS, and `settings` what it gets when it asks for its own. Several servers for one language all start,
-# and the first that can answers. config.toml adds more under [[servers]].
+# server into $TOOLS, and `settings` what it gets when it asks for its own. `symbols` is true for one that is started to
+# find something by its name in the whole project. Several servers for one language all start, and the first that can
+# answers. config.toml adds more under [[servers]].
 [[servers]]
 name = "rust-analyzer"
 languages = ["rust"]
 command = ["rust-analyzer"]
 roots = ["Cargo.lock", "Cargo.toml"]
+symbols = true
 install = "rustup component add rust-analyzer"
+# Functions and constants among the symbols of a project too, where it only gives types otherwise.
+settings = { workspace.symbol.search = { kind = "all_symbols", limit = 256 } }
 
 [[servers]]
 name = "vtsls"
 languages = ["typescript", "typescriptreact", "javascript", "javascriptreact", "vue"]
 command = ["vtsls", "--stdio"]
 roots = ["package-lock.json|yarn.lock|pnpm-lock.yaml|bun.lock|bun.lockb", "package.json|tsconfig.json|jsconfig.json"]
+symbols = true
 install = "npm install --prefix $TOOLS @vtsls/language-server typescript"
 # A project's own TypeScript where it has one, and one process: the second that answers while the first one loads a
 # project knows only the open file. It watches the disk itself, which it leaves to VS Code otherwise.
@@ -68,6 +73,7 @@ name = "basedpyright"
 languages = ["python"]
 command = ["basedpyright-langserver", "--stdio"]
 roots = ["pyrightconfig.json", "pyproject.toml|setup.py|setup.cfg|requirements.txt|Pipfile"]
+symbols = true
 install = "npm install --prefix $TOOLS basedpyright"
 
 [[servers]]
@@ -81,6 +87,7 @@ name = "roslyn"
 languages = ["csharp", "razor"]
 command = ["roslyn-language-server", "--stdio"]
 roots = ["*.sln|*.slnx", "*.csproj"]
+symbols = true
 install = "dotnet tool install --global roslyn-language-server --prerelease"
 
 [[servers]]
@@ -88,6 +95,7 @@ name = "gopls"
 languages = ["go"]
 command = ["gopls"]
 roots = ["go.work", "go.mod"]
+symbols = true
 install = "go install golang.org/x/tools/gopls@latest"
 
 [[servers]]
@@ -95,42 +103,49 @@ name = "clangd"
 languages = ["c", "cpp"]
 command = ["clangd"]
 roots = ["compile_commands.json|compile_flags.txt|.clangd", ".git", "CMakeLists.txt|Makefile"]
+symbols = true
 
 [[servers]]
 name = "sourcekit-lsp"
 languages = ["swift"]
 command = ["sourcekit-lsp"]
 roots = ["buildServer.json", "Package.swift"]
+symbols = true
 
 [[servers]]
 name = "jdtls"
 languages = ["java"]
 command = ["jdtls"]
 roots = ["settings.gradle|settings.gradle.kts|gradlew|mvnw", "pom.xml|build.gradle|build.gradle.kts"]
+symbols = true
 
 [[servers]]
 name = "kotlin-lsp"
 languages = ["kotlin"]
 command = ["kotlin-lsp", "--stdio"]
 roots = ["settings.gradle|settings.gradle.kts|gradlew|mvnw", "pom.xml|build.gradle|build.gradle.kts"]
+symbols = true
 
 [[servers]]
 name = "lua-language-server"
 languages = ["lua"]
 command = ["lua-language-server"]
 roots = [".luarc.json|.luarc.jsonc", ".git"]
+symbols = true
 
 [[servers]]
 name = "zls"
 languages = ["zig"]
 command = ["zls"]
 roots = ["build.zig"]
+symbols = true
 
 [[servers]]
 name = "ruby-lsp"
 languages = ["ruby"]
 command = ["ruby-lsp"]
 roots = ["Gemfile"]
+symbols = true
 install = "gem install ruby-lsp"
 
 [[servers]]
@@ -138,6 +153,7 @@ name = "intelephense"
 languages = ["php"]
 command = ["intelephense", "--stdio"]
 roots = ["composer.json"]
+symbols = true
 install = "npm install --prefix $TOOLS intelephense"
 
 [[servers]]

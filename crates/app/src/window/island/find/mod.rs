@@ -8,7 +8,7 @@ use std::path::{Path, PathBuf};
 use std::sync::Arc;
 use std::time::Duration;
 
-use casterm_proto::request::Debugging;
+use casterm_proto::request::{Debugging, Patience};
 use casterm_proto::{PaneId, Request, Side, TabId, paths};
 use gpui_kit::assets::IconName;
 use gpui_kit::component::input::{Input, InputEvent, InputState};
@@ -23,7 +23,7 @@ use crate::search::{self, Named, Place};
 use crate::ui::{keys, rows};
 use crate::window::commands::{COMMANDS, ISLAND};
 use crate::window::config::{self, Config};
-use crate::window::hub::{TakesText, ask, fail, request, state};
+use crate::window::hub::{Hub, TakesText, ask, fail, request, state};
 use crate::window::theme::{self, ActiveTones};
 use crate::window::{agents, windows};
 
@@ -33,6 +33,8 @@ pub enum Mode {
     Files,
     /// Finds lines in the project's files.
     Lines,
+    /// Finds symbols of the project by their names, which its language servers know.
+    Symbols,
     /// Some places to choose from.
     Places {
         title: &'static str,
@@ -63,6 +65,10 @@ pub struct Find {
     items: Arc<Vec<Item>>,
     /// How many of them are offered before anything is typed.
     offered: usize,
+    /// How many of them there are without the symbols, which come after them for what is typed.
+    known: usize,
+    /// Why the language servers found nothing.
+    trouble: Option<SharedString>,
     /// The items that match, the best first, and what the list shows of them: with titles between groups.
     shown: Vec<usize>,
     list: Vec<Row>,
@@ -78,6 +84,7 @@ pub struct Find {
     beside: Option<PaneId>,
     loading: bool,
     _load: Task<()>,
+    _symbols: Task<()>,
     _filter: Task<()>,
     _look: Task<()>,
     _events: Subscription,
@@ -150,6 +157,8 @@ impl Find {
             input,
             items: Arc::default(),
             offered: 0,
+            known: 0,
+            trouble: None,
             shown: Vec::new(),
             list: Vec::new(),
             chosen: 0,
@@ -160,6 +169,7 @@ impl Find {
             beside,
             loading: false,
             _load: Task::ready(()),
+            _symbols: Task::ready(()),
             _filter: Task::ready(()),
             _look: Task::ready(()),
             _events: events,
@@ -193,7 +203,7 @@ impl Find {
                 let runs = ask(Request::Runs { cwd: self.folder(cx) }, cx);
                 self.load_from(cx, async move { runs.await.map(|answer| items::runs(&answer)).unwrap_or_default() });
             }
-            Mode::Lines | Mode::Text { .. } => {}
+            Mode::Lines | Mode::Symbols | Mode::Text { .. } => {}
         }
     }
 
@@ -224,8 +234,17 @@ impl Find {
         self.loading = false;
     }
 
-    fn set_items(&mut self, items: Vec<Item>, cx: &mut Context<Self>) {
+    fn set_items(&mut self, mut items: Vec<Item>, cx: &mut Context<Self>) {
+        let symbols = self.items[self.known..].iter().cloned();
+        self.known = items.len();
+        items.extend(symbols);
         self.items = Arc::new(items);
+        self.filter(cx);
+    }
+
+    fn set_symbols(&mut self, symbols: Vec<Item>, cx: &mut Context<Self>) {
+        let known = self.items[..self.known].iter().cloned();
+        self.items = Arc::new(known.chain(symbols).collect());
         self.filter(cx);
     }
 
@@ -238,6 +257,11 @@ impl Find {
         self.chosen = 0;
         match self.mode {
             Mode::Lines => self.find_lines(query, cx),
+            Mode::Symbols => self.find_symbols(query, cx),
+            Mode::Everything => {
+                self.find_symbols(query, cx);
+                self.filter(cx);
+            }
             Mode::Folders if is_path(&query) => {
                 self.stop_loading();
                 self.set_items(items::typed_folders(&query), cx);
@@ -259,10 +283,40 @@ impl Find {
         });
     }
 
+    /// Asks the language servers of the project, which are started for that only when nothing but symbols is looked for.
+    fn find_symbols(&mut self, query: String, cx: &mut Context<Self>) {
+        let alone = matches!(self.mode, Mode::Symbols);
+        if query.chars().count() < if alone { 1 } else { 2 } {
+            self._symbols = Task::ready(());
+            (self.loading, self.trouble) = (self.loading && !alone, None);
+            return self.set_symbols(Vec::new(), cx);
+        }
+        self.loading |= alone;
+        let (root, patience) = (self.root.clone(), Patience::default());
+        let asked = Request::Symbols { name: query, cwd: Some(root.clone()), ready: !alone, patience };
+        self._symbols = cx.spawn(async move |this, cx| {
+            cx.background_executor().timer(SEARCH_AFTER).await;
+            let answer = loop {
+                let answer = cx.update(|cx| ask(asked.clone(), cx)).await;
+                // It has waited as long as it may, and the servers are not done.
+                if !answer.as_ref().is_ok_and(|answer| answer["loading"].is_string()) {
+                    break answer;
+                }
+            };
+            let _ = this.update(cx, |this, cx| {
+                if alone {
+                    (this.loading, this.trouble) = (false, answer.as_ref().err().map(|error| error.clone().into()));
+                }
+                this.set_symbols(answer.map(|answer| items::symbols(&answer, &root)).unwrap_or_default(), cx);
+            });
+        });
+        cx.notify();
+    }
+
     /// Whether the items are what was typed already, as lines and folders by their path are, or nothing was.
     fn is_found(&self, query: &str) -> bool {
         match self.mode {
-            Mode::Lines => true,
+            Mode::Lines | Mode::Symbols => true,
             Mode::Folders => is_path(query) || query.is_empty(),
             _ => query.is_empty(),
         }
@@ -504,7 +558,7 @@ impl Find {
     /// The letters of a title that make it match.
     fn letters(&self, title: &str, cx: &App) -> Vec<std::ops::Range<usize>> {
         let query = self.query(cx);
-        if self.is_found(&query) {
+        if self.is_found(&query) && !matches!(self.mode, Mode::Symbols) {
             return Vec::new();
         }
         let mut letters: Vec<_> = query.split_whitespace().flat_map(|word| search::letters_of(word, title)).collect();
@@ -514,12 +568,20 @@ impl Find {
     }
 
     /// What is said where nothing is found.
-    fn nothing(&self, cx: &App) -> &'static str {
+    fn nothing(&self, cx: &App) -> SharedString {
+        let typed = self.query(cx).chars().count();
         match (self.loading, &self.mode) {
-            (true, _) => "Looking…",
-            (false, Mode::Lines) if self.query(cx).chars().count() < 2 => "Type what to find",
-            (false, Mode::Runs { .. }) => "Nothing to run was found in this project",
-            _ => "Nothing is called that",
+            (true, Mode::Symbols) => {
+                // They load the project first, which may take a while.
+                let servers = Hub::of(cx).read(cx).servers.iter().filter(|(_, server)| server.install.is_none());
+                let doing = servers.map(|(name, server)| format!("{name}: {}", server.status)).next();
+                doing.map_or_else(|| "Looking…".into(), Into::into)
+            }
+            (true, _) => "Looking…".into(),
+            (false, Mode::Lines) if typed < 2 => "Type what to find".into(),
+            (false, Mode::Symbols) if typed == 0 => "Type some of its name".into(),
+            (false, Mode::Runs { .. }) => "Nothing to run was found in this project".into(),
+            _ => self.trouble.clone().unwrap_or_else(|| "Nothing is called that".into()),
         }
     }
 }
@@ -530,8 +592,10 @@ impl Mode {
             Self::Everything => "Find an agent, a command or a file",
             Self::Files => "Go to a file",
             Self::Lines => "Find in files, as text or a pattern",
+            Self::Symbols => "Go to a symbol in the project",
             Self::Places { title, .. } => title,
-            Self::Text { title, .. } => title,
+            // It stands above the box, where a text that is there already does not hide it.
+            Self::Text { .. } => "",
             Self::Folders => "New session: a project's name, or a path",
             Self::Runs { debug: false } => "Run",
             Self::Runs { debug: true } => "Debug",
@@ -545,7 +609,8 @@ impl Mode {
 impl Render for Find {
     fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
         let tones = *cx.tones();
-        let asks = matches!(self.mode, Mode::Text { .. });
+        let title = if let Mode::Text { title, .. } = &self.mode { Some(title.clone()) } else { None };
+        let asks = title.is_some();
         let view = window.viewport_size();
         let width = px(WIDTH).min(view.width - px(80.0));
         let height = HEIGHT.min(view.height - BOX - px(30.0));
@@ -586,7 +651,11 @@ impl Render for Find {
                 .child(list)
                 .children(glimpse.map(|item| self.render_glimpse(&item, cx)))
         });
-        v_flex().key_context(ISLAND).capture_key_down(cx.listener(Self::key)).w(width).child(first).children(found)
+        let title = title.map(|title| {
+            div().px(px(19.0)).pt(px(13.0)).text_size(px(12.5)).text_color(tones.ink.soft).truncate().child(title)
+        });
+        let find = v_flex().key_context(ISLAND).capture_key_down(cx.listener(Self::key)).w(width);
+        find.children(title).child(first).children(found)
     }
 }
 

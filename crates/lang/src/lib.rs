@@ -4,6 +4,7 @@
 //! same unsaved text and share the program that is debugged.
 
 mod debugger;
+pub mod files;
 mod languages;
 mod launch;
 pub mod runs;

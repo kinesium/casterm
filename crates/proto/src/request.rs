@@ -343,6 +343,12 @@ pub struct Patience {
     pub wait: u64,
 }
 
+impl Default for Patience {
+    fn default() -> Self {
+        Self { wait: default_patience() }
+    }
+}
+
 impl Patience {
     pub fn time(self) -> Duration {
         Duration::from_secs(self.wait)
@@ -691,11 +697,36 @@ pub enum Request {
         #[serde(flatten)]
         patience: Patience,
     },
+    /// What implements an interface, a trait or a method.
+    Implementations {
+        #[command(flatten)]
+        #[serde(flatten)]
+        symbol: Symbol,
+        #[command(flatten)]
+        #[serde(flatten)]
+        patience: Patience,
+    },
     /// Everywhere a symbol is used.
     Usages {
         #[command(flatten)]
         #[serde(flatten)]
         symbol: Symbol,
+        #[command(flatten)]
+        #[serde(flatten)]
+        patience: Patience,
+    },
+    /// Finds symbols in the whole project by their name, or some of it.
+    Symbols {
+        /// Such as `total` or `Cart.total`.
+        name: String,
+        /// A folder of the project; yours without one.
+        #[arg(long)]
+        #[serde(default)]
+        cwd: Option<PathBuf>,
+        /// Asks only the language servers that know the project already, and starts none.
+        #[arg(long)]
+        #[serde(default)]
+        ready: bool,
         #[command(flatten)]
         #[serde(flatten)]
         patience: Patience,

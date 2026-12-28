@@ -102,6 +102,7 @@ pub fn in_this_folder(mut request: Request) -> Result<Request> {
         | Request::Runs { cwd }
         | Request::Run { cwd, .. }
         | Request::StopRun { cwd, .. }
+        | Request::Symbols { cwd, .. }
         | Request::Variables { cwd, .. }
         | Request::Note { cwd, .. } => whole(cwd.get_or_insert_default()),
         Request::Board { paper }
@@ -115,6 +116,7 @@ pub fn in_this_folder(mut request: Request) -> Result<Request> {
         }
         Request::OpenSession { path, .. } => whole(path),
         Request::Definition { symbol, .. }
+        | Request::Implementations { symbol, .. }
         | Request::Usages { symbol, .. }
         | Request::Hover { symbol, .. }
         | Request::Rename { symbol, .. } => whole(&mut symbol.path),

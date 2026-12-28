@@ -1,5 +1,4 @@
-//! Finding things: a project's files and the lines in them, without what git ignores, and names by some of their
-//! letters.
+//! Finding things: the lines in a project's files, and names by some of their letters.
 
 use std::cmp::Reverse;
 use std::ops::Range;
@@ -7,11 +6,11 @@ use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Mutex, PoisonError};
 
-use casterm_proto::paths;
+use casterm_lang::files;
 use grep::regex::RegexMatcherBuilder;
 use grep::searcher::SearcherBuilder;
 use grep::searcher::sinks::Lossy;
-use ignore::{WalkBuilder, WalkState};
+use ignore::WalkState;
 use nucleo_matcher::pattern::{AtomKind, CaseMatching, Normalization, Pattern};
 use nucleo_matcher::{Config, Matcher, Utf32Str};
 
@@ -23,27 +22,8 @@ pub struct Place {
     pub text: String,
 }
 
-/// More files or matches than anyone reads.
-const MOST_FILES: usize = 100_000;
+/// More matches than anyone reads.
 const MOST_MATCHES: usize = 1000;
-
-fn walk(root: &Path) -> WalkBuilder {
-    let mut walk = WalkBuilder::new(root);
-    walk.hidden(false).filter_entry(|entry| entry.file_name() != ".git");
-    walk.max_depth((!paths::is_project(root)).then_some(1));
-    walk
-}
-
-/// The project's files, as paths from its root.
-pub fn files(root: &Path) -> Vec<PathBuf> {
-    walk(root)
-        .build()
-        .flatten()
-        .filter(|entry| entry.file_type().is_some_and(|kind| kind.is_file()))
-        .filter_map(|entry| entry.path().strip_prefix(root).ok().map(Path::to_owned))
-        .take(MOST_FILES)
-        .collect()
-}
 
 /// Lines that match a pattern, or that hold it as it is when it is no pattern. Case counts when the query has capitals.
 pub fn lines(root: &Path, query: &str) -> Vec<Place> {
@@ -54,7 +34,7 @@ pub fn lines(root: &Path, query: &str) -> Vec<Place> {
     };
     let found = Mutex::new(Vec::new());
     let full = AtomicBool::new(false);
-    walk(root).build_parallel().run(|| {
+    files::walk(root).build_parallel().run(|| {
         let mut searcher = SearcherBuilder::new().binary_detection(grep::searcher::BinaryDetection::quit(0)).build();
         let (matcher, found, full) = (&matcher, &found, &full);
         Box::new(move |entry| {
@@ -166,10 +146,5 @@ mod tests {
         assert_eq!(order("tb", &["src/table.rs", "src/tab_bar.rs"])[0], "src/tab_bar.rs");
         assert_eq!(order("mod git", &["panes/git/mod.rs", "panes/mod.rs"]), ["panes/git/mod.rs"]);
         assert!(order("xyz", &["main.rs"]).is_empty());
-    }
-
-    #[test]
-    fn nobody_goes_through_what_holds_everything() {
-        assert!(files(Path::new("/")).iter().all(|file| file.components().count() == 1));
     }
 }
