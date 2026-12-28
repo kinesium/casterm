@@ -6,19 +6,17 @@ use casterm_git::github::{self, Check, CheckState, GitHub, LogLine, Mark, Step, 
 use casterm_proto::PaneId;
 use gpui_kit::assets::IconName;
 use gpui_kit::base::ElementExt as _;
-use gpui_kit::component::input::{Editor, EditorState, Position, TextDecoration};
+use gpui_kit::component::input::{EditorState, Position, TextDecoration};
 use gpui_kit::component::text::TextView;
 use gpui_kit::component::{ActiveTheme, h_flex, v_flex};
 use gpui_kit::prelude::FluentBuilder;
 use gpui_kit::*;
 
 use super::look;
-use crate::ui::{Looks, Pill, icon_button, nothing, pill, rows};
+use crate::ui::{Looks, Pill, icon_button, nothing, pill, reading, rows};
 use crate::window::commands::SendToAgent;
-use crate::window::config::Config;
-use crate::window::hub::{fail, tell, tell_agent_near};
+use crate::window::hub::{fail, last_of, tell, tell_agent_near};
 use crate::window::island::Note;
-use crate::window::text_scale::TextScale;
 use crate::window::theme::ActiveTones;
 
 pub struct ChecksView {
@@ -71,9 +69,6 @@ const NARROW: Pixels = px(620.0);
 const ROW: Pixels = px(27.0);
 /// Within how many seconds after a job there is a log of it, if there ever is.
 const LOGGED_WITHIN: u64 = 300;
-/// How much of a log an agent is sent, which can ask for the rest.
-const TOLD_LINES: usize = 60;
-const TOLD: usize = 6000;
 
 impl ChecksView {
     pub fn new(pane: PaneId, github: GitHub, of: String, checks: Vec<Check>, cx: &mut Context<Self>) -> Self {
@@ -321,17 +316,7 @@ impl ChecksView {
         let title = self.steps().get(self.step).map_or_else(|| check.name.clone(), |step| step.name.clone());
         let job = self.job.as_ref().filter(|job| job.id == check.id);
         let content = match (&self.log, job.and_then(|job| job.lines.as_ref())) {
-            (Some(log), _) => {
-                let config = &cx.global::<Config>().window;
-                Editor::new(&log.editor)
-                    .h_full()
-                    .appearance(false)
-                    .bordered(false)
-                    .readonly(true)
-                    .font_family(config.font.clone())
-                    .text_size(cx.global::<TextScale>().code(config) * 0.94)
-                    .into_any_element()
-            }
+            (Some(log), _) => reading(&log.editor, cx).into_any_element(),
             (None, Some(Err(why))) => nothing(why.clone(), cx).into_any_element(),
             (None, Some(Ok(_))) => {
                 let is_skipped = self.steps().get(self.step).is_some_and(|step| step.state == CheckState::Skipped);
@@ -395,19 +380,10 @@ fn took(state: CheckState, started: Option<u64>, ended: Option<u64>) -> Option<S
     }
 }
 
-/// The last lines before what went wrong, as much as an agent needs to begin with.
+/// What was written before it went wrong, as far as an agent is told of it.
 fn end_of(lines: &[LogLine]) -> String {
     let end = lines.iter().rposition(|line| line.mark == Mark::Error).map_or(lines.len(), |last| last + 1);
-    let (mut told, mut length) = (Vec::new(), 0);
-    for line in lines[..end].iter().rev().take(TOLD_LINES) {
-        length += line.text.len() + 1;
-        if length > TOLD {
-            break;
-        }
-        told.push(line.text.as_str());
-    }
-    told.reverse();
-    told.join("\n").trim().to_owned()
+    last_of(lines[..end].iter().map(|line| line.text.as_str()))
 }
 
 impl Render for ChecksView {
@@ -468,7 +444,5 @@ mod tests {
         let told = end_of(&lines);
         assert_eq!(told.lines().count(), 60);
         assert!(told.starts_with("line 41\n") && told.ends_with("\nexit code 1"), "{told}");
-        let long = [line(&"x".repeat(5000), Mark::Plain), line(&"y".repeat(5000), Mark::Plain)];
-        assert_eq!(end_of(&long).len(), 5000);
     }
 }

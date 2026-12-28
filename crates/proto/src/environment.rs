@@ -9,6 +9,14 @@ use std::time::Duration;
 
 pub type Variables = BTreeMap<String, String>;
 
+/// A program of the user's, with the variables it has in their shell, such as where it is and where a git hook's tools
+/// are.
+pub fn program(name: &str) -> Command {
+    let mut program = Command::new(name);
+    program.envs(of_user().iter().map(|(name, value)| (name, value)));
+    program
+}
+
 /// Longer than any shell takes to start that is not waiting for something.
 const PATIENCE: Duration = Duration::from_secs(10);
 

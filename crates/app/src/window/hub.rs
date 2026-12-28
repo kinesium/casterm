@@ -204,6 +204,22 @@ pub fn tell_agent_near(pane: PaneId, text: String, cx: &mut App) {
     }
 }
 
+/// The end of what a program wrote, as much as an agent needs to begin with. It can ask for the rest.
+pub fn last_of<'a>(lines: impl DoubleEndedIterator<Item = &'a str>) -> String {
+    const LINES: usize = 60;
+    const LENGTH: usize = 6000;
+    let (mut last, mut length) = (Vec::new(), 0);
+    for line in lines.rev().take(LINES) {
+        length += line.len() + 1;
+        if length > LENGTH {
+            break;
+        }
+        last.push(line);
+    }
+    last.reverse();
+    last.join("\n").trim().to_owned()
+}
+
 fn emit(event: HubEvent, cx: &mut App) {
     Hub::of(cx).update(cx, |_, cx| cx.emit(event));
 }
@@ -425,5 +441,18 @@ fn connect(to_send: &flume::Receiver<Envelope>, replies: &flume::Sender<FromDaem
             let _ = replies.send(FromDaemon::Lost);
         }
         std::thread::sleep(RETRY);
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::last_of;
+
+    #[test]
+    fn an_agent_is_told_the_end_of_what_was_written_and_no_more_than_it_needs() {
+        let lines: Vec<String> = (0..100).map(|at| format!("line {at}")).collect();
+        let told = last_of(lines.iter().map(String::as_str));
+        assert!(told.starts_with("line 40\n") && told.ends_with("\nline 99"), "{told}");
+        assert_eq!(last_of([&*"x".repeat(5000), &*"y".repeat(5000)].into_iter()), "y".repeat(5000));
     }
 }

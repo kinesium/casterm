@@ -42,6 +42,8 @@ macro_rules! commands {
 
 pub const TERMINAL: &str = "Terminal";
 pub const EDITOR: &str = "CodeEditor";
+/// A text that is only read, such as a log.
+pub const READING: &str = "Reading";
 pub const REVIEW: &str = "Review";
 pub const PROPOSAL: &str = "Proposal";
 /// What the user opened in the island, which has Tab for itself.
@@ -66,8 +68,8 @@ const NOT_THE_KITS: &str = "Terminal || Browser || DataTable";
 const IN_EDITOR: &str = "CodeEditor || (CodeEditor > Input)";
 /// Where a test is at the cursor, or is the chosen one.
 const TESTED: &str = "CodeEditor || (CodeEditor > Input) || Tests";
-/// Where there is code that is not the user's alone.
-const CODE: &str = "CodeEditor || Diff";
+/// Where there is something for an agent to read: code, changes, and what a program wrote.
+const CODE: &str = "CodeEditor || Diff || Reading";
 /// The panes that show changes. A chord that counts everywhere wins over all but the innermost context, so what takes the
 /// focus in them is named too.
 const CHANGES: &str = "Review || (Review > Diff) || Proposal || (Proposal > Input)";

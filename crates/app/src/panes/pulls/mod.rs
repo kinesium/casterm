@@ -23,7 +23,7 @@ use casterm_proto::request::Open as OpenIn;
 use casterm_proto::{PaneContent, PaneId, Request, Side};
 use gpui_kit::assets::IconName;
 use gpui_kit::component::input::{InputEvent, InputState};
-use gpui_kit::component::{Icon, h_flex, v_flex};
+use gpui_kit::component::{Icon, v_flex};
 use gpui_kit::*;
 
 use self::checks::ChecksView;
@@ -33,7 +33,7 @@ use self::fresh::{Fresh, KeepsUp};
 use self::list::{Key, Row};
 use self::page::PullPage;
 use crate::panes::InLight;
-use crate::ui::{Pill, bar, icon_button, pill};
+use crate::ui::{self, Pill, bar, icon_button, pill};
 use crate::window::commands::Find;
 use crate::window::hub::{checked, fail, request};
 use crate::window::theme::ActiveTones;
@@ -367,7 +367,6 @@ impl PullsPane {
 
     /// Why there is nothing to show, with the way out of it.
     fn render_trouble(&self, trouble: &Trouble, cx: &mut Context<Self>) -> impl IntoElement + use<> {
-        let ink = cx.tones().ink;
         let pane = self.pane;
         let (words, detail, way_out) = match trouble {
             Trouble::Missing => (
@@ -392,16 +391,7 @@ impl PullsPane {
         };
         let again = pill("again", "Try again", Pill::Soft)
             .on_click(cx.listener(|this, _, window, cx| this.find_repository(window, cx)));
-        v_flex()
-            .size_full()
-            .items_center()
-            .justify_center()
-            .gap(px(8.0))
-            .p(px(24.0))
-            .text_center()
-            .child(div().max_w(px(440.0)).child(words))
-            .child(div().max_w(px(440.0)).text_color(ink.faint).child(detail))
-            .child(h_flex().mt(px(6.0)).gap(px(7.0)).children(way_out).child(again))
+        ui::trouble(words, detail, way_out.into_iter().chain([again]), cx)
     }
 
     /// Has gh ask the user how they want to sign in, in a terminal beside.

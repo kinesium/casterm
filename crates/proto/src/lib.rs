@@ -21,6 +21,7 @@ pub mod state;
 pub mod stream;
 pub mod terminal;
 pub mod testing;
+pub mod words;
 
 pub use agent::{Agent, AgentState, Ask};
 pub use event::{Event, Reply};

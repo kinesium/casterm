@@ -4,12 +4,12 @@ use std::path::PathBuf;
 use std::rc::Rc;
 
 use casterm_http::{answers, laid_out};
-use casterm_proto::Request;
 use casterm_proto::http::{Details, Exchange, Of, Outcome, Times};
 use casterm_proto::request::Exchanging;
+use casterm_proto::{Request, words};
 use gpui_kit::assets::IconName;
 use gpui_kit::component::button::*;
-use gpui_kit::component::input::{Editor, EditorState, RopeExt};
+use gpui_kit::component::input::{EditorState, RopeExt};
 use gpui_kit::component::menu::{DropdownMenu, PopupMenuItem};
 use gpui_kit::component::{Icon, Sizable, h_flex, v_flex};
 use gpui_kit::prelude::FluentBuilder;
@@ -17,12 +17,10 @@ use gpui_kit::*;
 
 use super::RequestsPane;
 use super::look::{Sign, colors, language_of, method_color};
-use crate::ui::{Pill, elapsed, icon_button, nothing, pill, tab};
+use crate::ui::{Pill, elapsed, icon_button, nothing, pill, reading, tab};
 use crate::window::commands::{SendRequest, chord_of};
-use crate::window::config::Config;
 use crate::window::hub::{ask, fail, tell, tell_agent_near};
 use crate::window::island::Note;
-use crate::window::text_scale::TextScale;
 use crate::window::theme::ActiveTones;
 
 /// What of an exchange shows.
@@ -77,7 +75,7 @@ fn read(details: &Details) -> Read {
         return Read::Picture(path.clone());
     }
     let whole =
-        || format!("{} of {}", answers::size(size), if kind.is_empty() { "something that is no text" } else { kind });
+        || format!("{} of {}", words::size(size), if kind.is_empty() { "something that is no text" } else { kind });
     let Ok(mut bytes) = std::fs::read(path) else { return Read::Other("It is not kept any more".into()) };
     let is_cut = size > LARGEST;
     if is_cut {
@@ -97,7 +95,7 @@ fn read(details: &Details) -> Read {
     if is_cut {
         text.push_str(&format!(
             "…\n\nThe first {} of {}. Save it to a file for the rest.",
-            answers::size(START as u64),
+            words::size(START as u64),
             whole()
         ));
     }
@@ -273,7 +271,7 @@ impl RequestsPane {
         });
         let (this, has_body) = (cx.entity(), self.answer.as_ref().is_some_and(|answer| answer.details.body.is_some()));
         let more = Button::new("more").ghost().small().icon(IconName::Ellipsis).tooltip("What else can be done");
-        let more = more.dropdown_menu(move |mut menu, _, _| {
+        let more = more.dropdown_menu_with_anchor(Anchor::TopRight, move |mut menu, _, _| {
             if let Some(entry) = &entry {
                 let (this, own) = (this.clone(), entry.clone());
                 menu = menu.item(PopupMenuItem::new("Copy as a curl command").on_click(move |_, _, cx| {
@@ -320,12 +318,12 @@ impl RequestsPane {
         let (words, facts) = match &exchange.outcome {
             Outcome::Answered { status, took, size } => {
                 let words = format!("{status} {}", reason.unwrap_or_default());
-                (words.trim_end().to_owned(), format!("{} · {}", answers::time(*took), answers::size(*size)))
+                (words.trim_end().to_owned(), format!("{} · {}", answers::time(*took), words::size(*size)))
             }
             Outcome::Runs { status, size } => {
                 let since = self.runs_for(exchange);
                 let words = status.map_or("On its way".to_owned(), |status| status.to_string());
-                let size = if *size > 0 { format!(" · {}", answers::size(*size)) } else { String::new() };
+                let size = if *size > 0 { format!(" · {}", words::size(*size)) } else { String::new() };
                 (words, format!("{since:.1} s{size}"))
             }
             Outcome::Waits => ("Waits for you".into(), String::new()),
@@ -387,18 +385,6 @@ impl RequestsPane {
         began.elapsed().map(|time| time.as_secs_f32()).unwrap_or_default()
     }
 
-    fn render_text(&self, editor: &Entity<EditorState>, cx: &App) -> AnyElement {
-        let config = &cx.global::<Config>().window;
-        Editor::new(editor)
-            .h_full()
-            .appearance(false)
-            .bordered(false)
-            .readonly(true)
-            .font_family(config.font.clone())
-            .text_size(cx.global::<TextScale>().code(config) * 0.94)
-            .into_any_element()
-    }
-
     pub fn render_answer(&self, cx: &mut Context<Self>) -> AnyElement {
         if self.chosen.is_none() {
             return nothing("Choose a request", cx).into_any_element();
@@ -419,7 +405,7 @@ impl RequestsPane {
         let answer = own.or(self.answer.as_ref().filter(|_| waits));
         let is_old = own.is_none() || waits;
         let content = match (self.view, answer, failed) {
-            (View::Sent, Some(answer), _) => self.render_text(&answer.sent, cx),
+            (View::Sent, Some(answer), _) => reading(&answer.sent, cx).into_any_element(),
             (_, _, Some(why)) => {
                 let words = div().id("why").size_full().overflow_y_scroll().p(px(14.0)).text_color(tones.failed.ink);
                 words.child(why).into_any_element()
@@ -429,11 +415,11 @@ impl RequestsPane {
             }
             (View::Headers, Some(answer), _) => v_flex()
                 .size_full()
-                .child(div().flex_1().min_h_0().child(self.render_text(&answer.headers, cx)))
+                .child(div().flex_1().min_h_0().child(reading(&answer.headers, cx)))
                 .children(render_times(&answer.details, cx))
                 .into_any_element(),
             (View::Body, Some(answer), _) => match &answer.body {
-                Body::Text(editor) => self.render_text(editor, cx),
+                Body::Text(editor) => reading(editor, cx).into_any_element(),
                 Body::Picture(path) => div()
                     .size_full()
                     .p(px(14.0))

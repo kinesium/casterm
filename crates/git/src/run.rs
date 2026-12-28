@@ -2,10 +2,10 @@
 
 use std::io::Write;
 use std::path::{Path, PathBuf};
-use std::process::{Command, Stdio};
+use std::process::Stdio;
 
 use anyhow::{Context, Result, bail};
-use casterm_proto::environment;
+use casterm_proto::environment::program;
 
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Repo {
@@ -22,13 +22,6 @@ const SETTINGS: [&str; 7] = [
     "diff.srcPrefix=a/",
     "diff.dstPrefix=b/",
 ];
-
-/// A program of the user's, with the variables it has in their shell, such as where a hook's tools are.
-pub(crate) fn program(name: &str) -> Command {
-    let mut program = Command::new(name);
-    program.envs(environment::of_user().iter().map(|(name, value)| (name, value)));
-    program
-}
 
 impl Repo {
     pub fn at(path: &Path) -> Result<Self> {

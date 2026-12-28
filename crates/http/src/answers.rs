@@ -5,6 +5,7 @@ use std::path::{Path, PathBuf};
 
 use anyhow::{Context, Result, ensure};
 use casterm_proto::http::{Details, Exchange, Of, Outcome};
+use casterm_proto::words::size;
 use encoding_rs::{Encoding, UTF_8};
 
 use crate::curl::Answer;
@@ -36,15 +37,6 @@ pub fn text_of(bytes: &[u8], kind: Option<&str>) -> Option<String> {
     let (text, _, is_wrong) = encoding.unwrap_or(UTF_8).decode(bytes);
     let is_text = encoding.is_some() || !is_wrong && !bytes.contains(&0);
     is_text.then(|| text.into_owned())
-}
-
-/// A size as people read it.
-pub fn size(bytes: u64) -> String {
-    match bytes {
-        0..1000 => format!("{bytes} B"),
-        1000..1_000_000 => format!("{:.1} KB", bytes as f64 / 1e3),
-        _ => format!("{:.1} MB", bytes as f64 / 1e6),
-    }
 }
 
 /// A time as people read it.

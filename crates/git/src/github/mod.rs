@@ -14,6 +14,7 @@ use std::io::{ErrorKind, Write};
 use std::path::{Path, PathBuf};
 use std::process::Stdio;
 
+use casterm_proto::environment::program;
 use serde::de::DeserializeOwned;
 use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
@@ -27,7 +28,6 @@ pub use pull::{
 };
 
 use self::read::part;
-use crate::run::program;
 use crate::{Destination, Repo};
 
 /// A repository on GitHub, or on a GitHub of a company's own, with the checkout gh runs in.

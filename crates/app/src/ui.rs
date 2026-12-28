@@ -1,13 +1,16 @@
 //! What views are made of besides the kit's components: how rows, panels and small buttons look everywhere.
 
 use gpui_kit::assets::IconName;
+use gpui_kit::component::input::{Editor, EditorState};
 use gpui_kit::component::tooltip::Tooltip;
-use gpui_kit::component::{ActiveTheme, Icon, h_flex};
+use gpui_kit::component::{ActiveTheme, Icon, h_flex, v_flex};
 use gpui_kit::prelude::FluentBuilder;
 use gpui_kit::*;
 
-use crate::window::commands::chord_of;
+use crate::window::commands::{READING, chord_of};
+use crate::window::config::Config;
 use crate::window::light::glow;
+use crate::window::text_scale::TextScale;
 use crate::window::theme::ActiveTones;
 
 /// A small button that is only an icon, in the color of what it lies on, with what it does as its tooltip.
@@ -308,6 +311,38 @@ pub fn line_counts(added: usize, removed: usize, cx: &App) -> Div {
 pub fn nothing(words: impl Into<SharedString>, cx: &App) -> Div {
     let place = div().size_full().p_4().flex().items_center().justify_center().text_center();
     place.text_color(cx.tones().ink.faint).child(words.into())
+}
+
+/// Why there is nothing to show, with the ways out of it.
+pub fn trouble(
+    words: impl Into<SharedString>,
+    detail: impl Into<SharedString>,
+    ways_out: impl IntoIterator<Item = PillButton>,
+    cx: &App,
+) -> Div {
+    v_flex()
+        .size_full()
+        .items_center()
+        .justify_center()
+        .gap(px(8.0))
+        .p(px(24.0))
+        .text_center()
+        .child(div().max_w(px(440.0)).child(words.into()))
+        .child(div().max_w(px(440.0)).text_color(cx.tones().ink.faint).child(detail.into()))
+        .child(h_flex().mt(px(6.0)).gap(px(7.0)).children(ways_out))
+}
+
+/// A text that is only read, in the font of code. It can be searched and copied, as in any editor.
+pub fn reading(editor: &Entity<EditorState>, cx: &App) -> Div {
+    let config = &cx.global::<Config>().window;
+    let text = Editor::new(editor)
+        .h_full()
+        .appearance(false)
+        .bordered(false)
+        .readonly(true)
+        .font_family(config.font.clone())
+        .text_size(cx.global::<TextScale>().code(config) * 0.94);
+    div().size_full().key_context(READING).child(text)
 }
 
 /// The title over a group of rows.
