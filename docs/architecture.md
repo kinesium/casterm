@@ -5,7 +5,7 @@ Casterm is one Rust program that plays four parts: the window, the daemon, the c
 ```text
 window (GPUI) ─┐                          ┌─ terminals: a PTY and a Ghostty engine each
 command line ──┤                          ├─ sessions, tabs, panes, and what agents do
-MCP server ────┼── Unix socket ── daemon ─┼─ language servers, the debugger and databases
+MCP server ────┼── Unix socket ── daemon ─┼─ language servers, the debugger, databases and HTTP requests
 Castro ────────┤   one Request enum       ├─ run configurations
 phone, browser ┘   (WebSocket for these)  └─ state and screens on disk
 ```
@@ -115,6 +115,24 @@ phone, browser ┘   (WebSocket for these)  └─ state and screens on disk
   Postgres's simple protocol writes every type as people read it, so none has to be known here, and a value is written back as text too, which the database reads as what the column is.
   A page is read with `LIMIT` around the statement, which runs again for the next one.
   A cursor would keep a transaction open for as long as a pane shows rows.
+- **Requests are in files that other tools read too.**
+  An `.http` file is what JetBrains' IDEs, VS Code's REST Client and Visual Studio have, so a project's requests are in its repository and belong to no program.
+  Where those differ, Casterm takes what most of them do: what a file sets itself wins over the environment, since it stands beside the request.
+  Of the scripts such a file may have only one use is known, which keeps a part of an answer for other requests, and an answer says when there was more.
+- **curl sends them**, the one the system has.
+  It trusts whom the keychain does, goes through the user's proxies, and tells each header that goes over the connection and how long each part took.
+  What to send comes on its standard input, since every program can read what is on a command line.
+  Redirects are followed one by one, so that each is seen, and a password goes to no other server.
+- **A secret is told of by its name.**
+  A request's variables are replaced twice at once, for the server and for whoever reads what was sent, and only curl gets the first.
+  So neither the state, nor what shows, nor an agent has the value of a variable from a file that git ignores or from the user's shell, and only the command that the user copies for a shell does.
+- **An agent's request waits for the user where it may change something elsewhere.**
+  What goes to this computer is the user's own work in progress, and goes at once.
+  Anywhere else only what looks does, and what an agent wrote itself waits too if a secret would go along.
+  The user can let agents send anything in an environment, such as that of the tests.
+- **What was sent is kept with the project, for the user alone.**
+  The daemon has the last answers in files that nobody else on the computer can read, so that yesterday's can be looked at today, and lets go of the oldest.
+  Every exchange has a copy of the cookies, and gives back what it changed: a report that takes a minute would otherwise undo the sign-in that happened meanwhile.
 - **Answers about code are whole, or say what they wait for.**
   Language servers answer while they load, and then from half a project: that nothing uses a symbol, or that an import is its definition.
   So what agents ask waits until a server has loaded, and an answer that would take too long says what the server is doing instead.
@@ -209,6 +227,7 @@ phone, browser ┘   (WebSocket for these)  └─ state and screens on disk
 | `paper` | Boards, notes and canvases |
 | `lang` | Language servers, debug adapters, run configurations and tests |
 | `data` | A project's databases: where they are, what is in them, and SQL |
+| `http` | A project's HTTP requests: its files, their variables, and curl |
 | `server` | The daemon |
 | `app` | The window, the command line and the MCP server |
 
@@ -258,8 +277,13 @@ Each file starts with what it is, so `head -1` of a folder's files is its table 
 | Which files name databases, and how | `data/src/found.rs`; what an address may look like, `address.rs` beside it |
 | What a kind of database does | `postgres.rs` and `sqlite.rs` in `data/src`; another kind is one more of them |
 | What is offered while someone writes SQL | `data/src/complete.rs` |
-| What agents ask databases, and what waits for the user | `server/src/databases.rs`; how the user sees it, `asked.rs` in `app/src/panes/database` |
+| What agents ask databases, and what waits for the user | `server/src/databases.rs`; how the user sees it, `asked.rs` in `app/src/panes/database`; how an agent waits for the user's word, there and for requests, `server/src/asks.rs` |
 | Rows, how they are changed, and the SQL for it | `app/src/panes/database/grid.rs`, on `data/src/written.rs` |
+| What an `.http` file may say | `http/src/parse.rs`; what a variable stands for, `values.rs`, and what is made up for one, `made.rs`, beside it |
+| Where environments and secrets are | `http/src/environment.rs` |
+| What goes out for a request, and how | `ready.rs` and `curl.rs` in `http/src` |
+| When a request is sent, what is kept of it, and which of an agent's wait | `server/src/http` |
+| How requests and answers look | `app/src/panes/requests`, whose signs and colors the editor has too; what the editor does with them, `http.rs` in `app/src/panes/editor` |
 | Which agents are known, and how | `server/src/agents/rules.toml` |
 | How an agent's question and its answers are read, and how one is given | `server/src/agents/questions.rs` |
 | What agents show the user, and what they are told of it | `server/src/reviews.rs` and `server/src/locations.rs` |

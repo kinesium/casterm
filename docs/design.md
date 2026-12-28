@@ -273,6 +273,17 @@ Things change their shape and place rather than come and go, on springs.
   The pane follows them until you choose something yourself.
   One that would change something is above everything else in amber, with its SQL, until you say whether it runs.
 
+## Requests
+
+- **The answer is beside the request.**
+  Sending one from the editor opens it there and leaves the keyboard where it is, so one can write, send and look without a hand on the mouse.
+- **An answer stays until there is another one.**
+  While a request is on its way, what it was answered before is there out of the light, so that nothing flickers and nobody takes the old for the new.
+  What comes bit by bit is read as it comes.
+- **A request says how it went the last time**, by a sign beside its line and by its status in the list, and the answers before that are a step back.
+- **A secret has its name wherever it shows**, also in what was sent, so a screen can be shared.
+- **What an agent wants to change elsewhere is in amber above everything else**, with all that would be sent, until you say whether it is.
+
 ## Pull requests
 
 - **What waits for you comes before what is only there**: your branch, then what you are asked to review, then your own, then all others.
@@ -288,7 +299,7 @@ Things change their shape and place rather than come and go, on springs.
 
 An agent can be answered from wherever the user is: in the island, in the sidebar, on the phone, and by ⌘↩.
 That gives the first answer to the question in the user's pane, or else to the one that has waited longest.
-It does so where the keys have no meaning yet: they send the selection in an editor and in changes, accept an edit an agent proposes, commit in git, and finish a card on the board.
+It does so where the keys have no meaning yet: they send the selection in an editor and in changes, or the request at the cursor, accept an edit an agent proposes, commit in git, and finish a card on the board.
 
 - Casterm reads the answers off the screen, where the chosen one has a mark before it, and gives one by the keys the user would press.
 - Two buttons are shown only where the first answer agrees and the last refuses.

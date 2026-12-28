@@ -1,7 +1,7 @@
 # Casterm
 
 A native terminal for working with agents.
-Your sessions, tabs and panes live in a daemon, so closing a window ends nothing, and beside the terminals there is what you would otherwise leave them for: an editor, git, pull requests, tests, a debugger, databases, a browser, a board, notes and a canvas.
+Your sessions, tabs and panes live in a daemon, so closing a window ends nothing, and beside the terminals there is what you would otherwise leave them for: an editor, git, pull requests, tests, a debugger, databases, HTTP requests, a browser, a board, notes and a canvas.
 
 It runs any agent CLI, shows which of them work and which wait for you, and works best with [Castro](https://github.com/todor-jovanovski/castro).
 
@@ -25,6 +25,7 @@ It runs any agent CLI, shows which of them work and which wait for you, and work
 - **Tests** run from their lines, with what became of each beside it and what went wrong where it did, and a pane lists all there are in the project. Vitest, Jest, Playwright, Node, Bun, pytest, .NET, Cargo and Go are known without being set up.
 - **Run and debug** what the project says it can run: npm, Cargo, .NET, Go, Python, Make, just and Compose. Breakpoints may hold only where something is so, or write a line instead of stopping.
 - **Databases** that the project names in `.env`, Compose, Drizzle, Prisma, Supabase or `appsettings.json`: look through Postgres and SQLite, write SQL with completion, and change rows once you have seen the SQL. Agents may look too, and ask you before they change anything.
+- **HTTP requests** in `.http` files, which JetBrains' IDEs, VS Code's REST Client and Visual Studio read too: send the one at the cursor and see its answer beside it, with variables, environments, secrets that stay out of git, and parts of earlier answers. Agents send them as well, without ever seeing a secret, and ask you before they change anything elsewhere than on your computer.
 - **Every tool is your agents' too.** They click through your app in the browser pane, stop a failing test in the debugger and look at its values, start servers and answer other terminals, with nothing to set up. You see all of it beside them, and it never takes your keyboard.
 - **Your phone** as a remote: read, answer and start agents from anywhere, over [Tailscale](https://tailscale.com), an encrypted network of your own devices. See [Your phone](#your-phone).
 
@@ -44,7 +45,7 @@ You need Rust and Xcode's command line tools.
 | ⌘K | Find anything: agents, commands, sessions, files |
 | ⌘E | See every session from above |
 | ⌘\, ⌘⇧E | Show or hide the sessions, the files |
-| ⌘O and a letter | Cast a pane: `g` git, `r` review, `p` pull requests, `b` board, `n` notes, `c` canvas, `w` web, `d` debugger, `e` tests, `s` databases; `f` shows the files |
+| ⌘O and a letter | Cast a pane: `g` git, `r` review, `p` pull requests, `b` board, `n` notes, `c` canvas, `w` web, `d` debugger, `e` tests, `s` databases, `h` HTTP requests; `f` shows the files |
 | ⌘T, ⌘⇧N, ⌘N | New terminal, new agent, new window |
 | ⌘⌥O | New session, at home or in a folder |
 | ⌘D, ⌘⇧D, ⌘W | Split right, split down, close |
@@ -52,7 +53,7 @@ You need Rust and Xcode's command line tools.
 | ⌘J | Go to the agent that waits for you |
 | ⌘P, ⌘⇧P, ⌘⇧F | Go to file, go to symbol in the project, find in files |
 | ⌘B, ⌘⌥B, ⌥F7, ⇧F6 | Go to definition, to implementations, usages, rename |
-| ⌘↩ | Let the agent that asks go on, and in an editor or a diff send the selection to the agent |
+| ⌘↩ | Let the agent that asks go on, in an editor or a diff send the selection to the agent, and in an `.http` file send the request |
 | F7, ⌘⌥Z, ⌘Z | In a review: next change, revert the selected lines, put back what you reverted last |
 | ⌘R, ⌘⇧R, F7 to F9 | Run, debug, and step |
 | ⌃⇧R, ⌃⇧D, ⌘⌥R | Run the test at the cursor, debug it, run the last ones again |
@@ -102,6 +103,7 @@ casterm browser click e5                 # and then with what changed
 casterm debug start -- pytest -q         # stops where the test fails, with the variables
 casterm run npm:dev                      # a server that goes on beside the others
 casterm database query "select 1"        # in the project's own database, which only looks unless you agree
+casterm http send login                  # a request the project saved, with its variables and secrets
 casterm help browser                     # everything it can do
 ```
 
