@@ -147,7 +147,7 @@ The first of these that applies is what it shows:
 | --- | --- |
 | ⌘K, ⌘P, ⇧⌘F, ⌘R and whatever else is searched or typed | Find: a box, what it finds in groups, and a look at what is behind the chosen row |
 | ⌘O | The tools, each with its letter |
-| Something has to be known first, such as whether an agent may end, or what becomes of text that cannot be saved | The question, whose first answer Enter takes |
+| Something has to be known first, such as whether an agent may end, or what becomes of text that cannot be saved | The question, whose first answer Enter takes, unless data would be gone for good with it |
 | Remote control is looked for | The code for a phone, or the ways it could come by, which follows along as Tailscale is connected and the phone arrives |
 | The daemon is away | A line for as long as it is |
 | From above | How many sessions there are, and how to move |
@@ -294,6 +294,19 @@ Things change their shape and place rather than come and go, on springs.
   What is resolved is one line, which opens.
 - **Checks open what failed**: the job, the step and the end of what that wrote.
   How they went is said in the island, if they ran as you looked and are out of view by then.
+
+## Containers
+
+- **The project's own come first**, with the Compose files from which nothing runs yet, and then what else is on the same engine.
+- **Red is only what needs you.**
+  What someone stopped, or what has done its work, is out of the light, whatever its exit code.
+  What failed says so with what it wrote last, which goes to an agent with one click.
+- **A log stays at its end** until you read further up, and then stays where you read, whatever comes.
+  That of a project has what all of its containers write, in the order they do.
+- **Data never goes by accident.**
+  Before anything is removed, what would go is named, and so is what stays.
+  Volumes without a name can go together, as nothing finds them again.
+  Any other goes on its own, since it may be all that is left of a project that is only down, and there Enter leaves it.
 
 ## Answers from elsewhere
 

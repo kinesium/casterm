@@ -197,6 +197,19 @@ phone, browser ┘   (WebSocket for these)  └─ state and screens on disk
 - **GitHub tells nobody of what changes there.**
   So a pane asks again every ten seconds while checks run, also when it is out of view, until it can say how they went, and otherwise once a minute as long as somebody looks at it.
   A push from the checkout is seen in git's own files, and asked about at once.
+- **Docker is the user's docker**, the command that is on this computer, so any engine it talks to is fine: Docker Desktop, OrbStack, Colima, or one on another computer.
+  The window runs it as it runs git, without the daemon, and agents have it in their shells.
+  What shows is what docker says to programs, which is to inspect every container at once, in a tenth of a second.
+  `docker ps` writes for people: a label with a comma in it, as the files of a Compose project have, is two there.
+- **The engine says what changes**, on a connection that stays open, so nothing polls.
+  Only an engine that was told to start is asked again and again until it is there.
+  All panes share what is known of it, and look again only while somebody sees them.
+- **A log goes on where it ended.**
+  Docker ends a log with its container, also with one that is started again at once.
+  So each line comes with its time, and the log is read on from the last one, without what was there already.
+- **What goes on ends with the window**, however that ends.
+  A log would otherwise be followed for nobody until its container writes again, so docker runs under a shell whose input the window holds, and which ends it once that is closed.
+- **What makes containers runs in a terminal**, since it may fetch and build for minutes, and a terminal does not end with the window.
 - **What is written about a pull request stays until it is sent.**
   Comments on lines gather in GitHub's own review, which its website goes on with, and what is not even that is kept in a file for each project.
 - **An upstream of another name is where a branch came from.**
@@ -228,6 +241,7 @@ phone, browser ┘   (WebSocket for these)  └─ state and screens on disk
 | `lang` | Language servers, debug adapters, run configurations and tests |
 | `data` | A project's databases: where they are, what is in them, and SQL |
 | `http` | A project's HTTP requests: its files, their variables, and curl |
+| `containers` | What Docker runs and keeps, through the user's docker |
 | `server` | The daemon |
 | `app` | The window, the command line and the MCP server |
 
@@ -291,6 +305,10 @@ Each file starts with what it is, so `head -1` of a folder's files is its table 
 | How a job's log is told apart by its steps | `git/src/github/log.rs` |
 | How pull requests look, and what can be done with one | `app/src/panes/pulls`, whose `standing` in `page.rs` says what is offered when |
 | How often GitHub is asked again | `fresh.rs` beside it |
+| What is read of a container, and when one has failed | `containers/src/container.rs` |
+| What docker's troubles are, and which engines can be started | `containers/src/engine.rs` |
+| How logs are followed, and which colors of a program's are understood | `log.rs` and `paint.rs` in `containers/src` |
+| How containers and their logs look, and what the disk is taken by | `app/src/panes/containers`; what is asked before any of it is removed, `remove.rs` there |
 | How reviews read and revert changes | `git/src/review.rs` and `FileDiff::reverted` in `git/src/diff.rs`; the pane, `app/src/panes/review.rs` |
 | Edits agents propose, with the lines they take away | `app/src/panes/proposal.rs` on `inline.rs` |
 | What a terminal understands | `term`; what it looks like and how it takes keys and the mouse, `app/src/panes/terminal` |

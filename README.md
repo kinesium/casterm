@@ -1,7 +1,7 @@
 # Casterm
 
 A native terminal for working with agents.
-Your sessions, tabs and panes live in a daemon, so closing a window ends nothing, and beside the terminals there is what you would otherwise leave them for: an editor, git, pull requests, tests, a debugger, databases, HTTP requests, a browser, a board, notes and a canvas.
+Your sessions, tabs and panes live in a daemon, so closing a window ends nothing, and beside the terminals there is what you would otherwise leave them for: an editor, git, pull requests, tests, a debugger, databases, HTTP requests, containers, a browser, a board, notes and a canvas.
 
 It runs any agent CLI, shows which of them work and which wait for you, and works best with [Castro](https://github.com/todor-jovanovski/castro).
 
@@ -26,6 +26,7 @@ It runs any agent CLI, shows which of them work and which wait for you, and work
 - **Run and debug** what the project says it can run: npm, Cargo, .NET, Go, Python, Make, just and Compose. Breakpoints may hold only where something is so, or write a line instead of stopping.
 - **Databases** that the project names in `.env`, Compose, Drizzle, Prisma, Supabase or `appsettings.json`: look through Postgres and SQLite, write SQL with completion, and change rows once you have seen the SQL. Agents may look too, and ask you before they change anything.
 - **HTTP requests** in `.http` files, which JetBrains' IDEs, VS Code's REST Client and Visual Studio read too: send the one at the cursor and see its answer beside it, with variables, environments, secrets that stay out of git, and parts of earlier answers. Agents send them as well, without ever seeing a secret, and ask you before they change anything elsewhere than on your computer.
+- **Containers** of the project first, and of everything else your `docker` runs: follow their logs, start and stop them, open a shell in one or its port in the browser pane, and see what takes the room on your disk. Whatever would delete data asks you first, by name.
 - **Every tool is your agents' too.** They click through your app in the browser pane, stop a failing test in the debugger and look at its values, start servers and answer other terminals, with nothing to set up. You see all of it beside them, and it never takes your keyboard.
 - **Your phone** as a remote: read, answer and start agents from anywhere, over [Tailscale](https://tailscale.com), an encrypted network of your own devices. See [Your phone](#your-phone).
 
@@ -45,7 +46,7 @@ You need Rust and Xcode's command line tools.
 | ⌘K | Find anything: agents, commands, sessions, files |
 | ⌘E | See every session from above |
 | ⌘\, ⌘⇧E | Show or hide the sessions, the files |
-| ⌘O and a letter | Cast a pane: `g` git, `r` review, `p` pull requests, `b` board, `n` notes, `c` canvas, `w` web, `d` debugger, `e` tests, `s` databases, `h` HTTP requests; `f` shows the files |
+| ⌘O and a letter | Cast a pane: `g` git, `r` review, `p` pull requests, `b` board, `n` notes, `c` canvas, `w` web, `d` debugger, `e` tests, `s` databases, `h` HTTP requests, `o` containers; `f` shows the files |
 | ⌘T, ⌘⇧N, ⌘N | New terminal, new agent, new window |
 | ⌘⌥O | New session, at home or in a folder |
 | ⌘D, ⌘⇧D, ⌘W | Split right, split down, close |
