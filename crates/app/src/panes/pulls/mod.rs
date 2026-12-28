@@ -34,7 +34,8 @@ use self::list::{Key, Row};
 use self::page::PullPage;
 use crate::panes::InLight;
 use crate::ui::{Pill, bar, icon_button, pill};
-use crate::window::hub::{checked, request};
+use crate::window::commands::Find;
+use crate::window::hub::{checked, fail, request};
 use crate::window::theme::ActiveTones;
 use crate::window::windows;
 
@@ -200,22 +201,23 @@ impl PullsPane {
         });
     }
 
-    /// Looks whether the checkout is somewhere else by now, such as after a push, and only then asks GitHub.
+    /// Looks whether the checkout is on another branch by now or was pushed, and only then asks GitHub.
     fn look_here(&mut self, cx: &mut Context<Self>) {
         let repo = self.repo.clone();
         let looking = cx.background_spawn(async move { Here::of(&repo) });
         self._look = cx.spawn(async move |this, cx| {
             let Ok(here) = looking.await else { return };
             let _ = this.update(cx, |this, cx| {
-                if here == this.here || this.github.is_none() {
-                    return;
-                }
+                let is_moved = here.at_github != this.here.at_github;
+                let is_pushed = here.ahead == Some(0) && here != this.here;
                 this.here = here;
-                this.load(cx);
-                for page in this.pages.values() {
-                    page.update(cx, |page, cx| page.load(cx));
+                if is_pushed {
+                    this.pushed(cx);
+                    this.pages.values().for_each(|page| page.update(cx, |page, cx| page.pushed(cx)));
+                } else if is_moved {
+                    this.load(cx);
                 }
-                cx.notify();
+                this.lay_out(cx);
             });
         });
     }
@@ -250,13 +252,16 @@ impl PullsPane {
         if let Ok(number) = words.trim_start_matches('#').parse() {
             return self.show(number, cx);
         }
-        let asked = cx.background_spawn(async move { github.find(&words) });
+        let asked = words.clone();
+        let asked = cx.background_spawn(async move { github.find(&asked) });
         self._find = cx.spawn(async move |this, cx| {
             let found = asked.await;
             let _ = this.update(cx, |this, cx| {
                 match found {
+                    // They may look for something else by now.
+                    Ok(_) if this.find.read(cx).value().trim() != words => return,
                     Ok(found) => this.found = Some(found),
-                    Err(trouble) => crate::window::hub::fail(trouble, cx),
+                    Err(trouble) => fail(trouble, cx),
                 }
                 this.lay_out(cx);
             });
@@ -514,6 +519,15 @@ impl Render for PullsPane {
                 self.render_list(cx).into_any_element()
             }
         };
-        v_flex().size_full().text_sm().track_focus(&self.focus).on_key_down(cx.listener(Self::key)).child(content)
+        v_flex()
+            .size_full()
+            .text_sm()
+            .track_focus(&self.focus)
+            .on_key_down(cx.listener(Self::key))
+            .on_action(cx.listener(|this, _: &Find, window, cx| match this.view {
+                View::List => this.find.update(cx, |find, cx| find.focus(window, cx)),
+                _ => cx.propagate(),
+            }))
+            .child(content)
     }
 }
