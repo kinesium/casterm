@@ -27,7 +27,8 @@ phone, browser ┘   (WebSocket for these)  └─ state and screens on disk
   The daemon knows of one user and of no windows: the window the user was in last follows them, and when an agent opens something in another one, the app tells the daemon where the user still is.
 - **A window and a daemon of different builds notice.**
   Both compute the protocol they speak from the types themselves, so nobody minds a version number.
-  A window that opens onto an older daemon makes it its own version, and one whose daemon became newer offers to start again.
+  A window that opens onto a daemon with another protocol makes it its own version.
+  One whose daemon is replaced offers to start again, if the protocol is another now or the app's own program is: much of what changes is the window's alone, and leaves the protocol as it was.
 - **One engine on both sides.**
   The daemon and the window both run `libghostty-vt` on the same bytes, resizes included, so their screens cannot differ, and attaching sends a snapshot rather than a replay.
   It was chosen over `alacritty_terminal` for a third of the memory per screen, snapshots, kitty graphics and keyboard, and OSC 7501, by which agents say what they are doing.

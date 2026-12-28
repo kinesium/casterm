@@ -6,7 +6,7 @@ use std::fmt::Display;
 use std::io::BufRead;
 use std::path::{Path, PathBuf};
 use std::rc::Rc;
-use std::time::{Duration, Instant};
+use std::time::{Duration, Instant, SystemTime};
 
 use anyhow::bail;
 use casterm_git::github::{self, Check, CheckState};
@@ -405,18 +405,25 @@ impl Hub {
     }
 }
 
+/// When the program at the app's place was written, which tells another version there from the one that runs.
+fn program_written() -> Option<SystemTime> {
+    std::env::current_exe().ok()?.metadata().ok()?.modified().ok()
+}
+
 /// Keeps a connection to the daemon, starting it when none runs and connecting again when it restarts.
 fn connect(to_send: &flume::Receiver<Envelope>, replies: &flume::Sender<FromDaemon>) {
-    let mut first = true;
+    let (mut first, started_from) = (true, program_written());
     while !replies.is_disconnected() {
         let connection = Connection::open_or_start(&paths::socket()).and_then(|mut connection| {
             let first = std::mem::replace(&mut first, false);
-            if connection.ask(Request::Protocol).ok() != Some(protocol().into()) {
-                // Of a window that has just opened and a daemon that runs already, the daemon is the older one.
-                if first {
-                    connection.ask(Request::Upgrade { program: std::env::current_exe().ok() })?;
-                    bail!("the daemon becomes this version");
-                }
+            let same_protocol = connection.ask(Request::Protocol).ok() == Some(protocol().into());
+            // Of a window that has just opened and a daemon that runs already, the daemon is the older one.
+            if first && !same_protocol {
+                connection.ask(Request::Upgrade { program: std::env::current_exe().ok() })?;
+                bail!("the daemon becomes this version");
+            }
+            // What is new may be the window's alone, and leave the protocol as it was.
+            if !same_protocol || program_written() != started_from {
                 let _ = replies.send(FromDaemon::Newer);
             }
             connection.send(Request::Subscribe { window: true, pane: None, protocol: Some(protocol()) })?;
