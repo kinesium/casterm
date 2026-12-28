@@ -259,7 +259,8 @@ impl Looking<'_> {
     }
 }
 
-fn is_sqlite(path: &Path) -> bool {
+/// Whether a file is a SQLite database, whatever it is called.
+pub fn is_sqlite(path: &Path) -> bool {
     let mut start = [0; 16];
     let read = std::fs::File::open(path).and_then(|mut file| file.read_exact(&mut start));
     read.is_ok() && &start == b"SQLite format 3\0"

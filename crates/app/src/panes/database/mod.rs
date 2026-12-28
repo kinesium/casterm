@@ -11,14 +11,14 @@ mod tree;
 mod value;
 
 use std::collections::{HashMap, HashSet};
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 use std::rc::Rc;
 use std::time::{Duration, Instant};
 
 use casterm_data::{sql, written};
 use casterm_proto::database::{Database, Rows, Table};
 use casterm_proto::request::Data;
-use casterm_proto::{Event, PaneContent, PaneId, Request};
+use casterm_proto::{Event, PaneContent, PaneId, Request, paths};
 use gpui_kit::component::input::{Copy, InputEvent, InputState};
 use gpui_kit::component::table::{TableEvent, TableState};
 use gpui_kit::*;
@@ -241,6 +241,14 @@ impl DatabasePane {
                     this.trouble = Some(error.into());
                     Vec::new()
                 });
+                // A file that was opened goes by the name it has here, and is one of them from now on if it was not.
+                if let Some(file) = this.on.clone().filter(|on| on.starts_with('/')) {
+                    let short = paths::short(Path::new(&file));
+                    match databases.iter().find(|it| it.address == short) {
+                        Some(known) => this.on = Some(known.name.clone()),
+                        None => return this.change_databases(Data::Add { address: file }, cx),
+                    }
+                }
                 let is_there = |on: &String| databases.iter().any(|it| it.name == *on);
                 if !this.on.as_ref().is_some_and(is_there) {
                     this.on = databases.first().map(|first| first.name.clone());
@@ -277,13 +285,12 @@ impl DatabasePane {
         cx.notify();
     }
 
-    /// Brings the pane to what the daemon says it shows, as when an agent opened it for a database.
-    pub fn taken_to(&mut self, content: &PaneContent, cx: &mut Context<Self>) {
-        let PaneContent::Database { on, .. } = content else { return };
-        if on.is_some() && *on != self.on {
-            self.on.clone_from(on);
-            (self.view, self.shown) = (View::Nothing, None);
-            self.load_tables(false, cx);
+    /// Brings the pane to another database that is opened in it, such as a file.
+    pub fn taken_to(&mut self, content: &PaneContent, window: &mut Window, cx: &mut Context<Self>) {
+        if let PaneContent::Database { on: Some(on), .. } = content
+            && Some(on) != self.on.as_ref()
+        {
+            self.go_on(on.clone(), window, cx);
         }
     }
 
@@ -314,9 +321,11 @@ impl DatabasePane {
         }
         let answer = ask_which(drops(count), ONLY_HERE, &DROP, window, cx);
         cx.spawn_in(window, async move |this, cx| {
-            if answer.await.is_some() {
-                let _ = this.update_in(cx, then);
-            }
+            let _ = match answer.await {
+                Some(_) => this.update_in(cx, then),
+                // It may be the daemon that wanted something else here.
+                None => this.update_in(cx, |this, _, cx| this.tell_shown(cx)),
+            };
         })
         .detach();
     }
@@ -328,8 +337,7 @@ impl DatabasePane {
             (this.view, this.shown, this.failed) = (View::Nothing, None, None);
             (this.tables, this.shows_list) = (Rc::default(), true);
             this.clear_grid(cx);
-            this.load_tables(false, cx);
-            this.tell_shown(cx);
+            this.load(cx);
         });
     }
 

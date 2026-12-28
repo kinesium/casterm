@@ -200,8 +200,8 @@ impl PaneView {
             PaneContent::Database { .. } => {
                 let left = if let Some(Left::Rows(left)) = left { Some(*left) } else { None };
                 let database = cx.new(|cx| database::DatabasePane::new(id, project(), &content, left, window, cx));
-                Self::of(database.clone(), content, cx).showing(move |content, _, cx| {
-                    database.update(cx, |database, cx| database.taken_to(content, cx));
+                Self::of(database.clone(), content, cx).showing(move |content, window, cx| {
+                    database.update(cx, |database, cx| database.taken_to(content, window, cx));
                 })
             }
             PaneContent::Editor { path } => {

@@ -81,6 +81,7 @@ impl Session {
             None if server.password.is_none() && error.to_string().contains("password") => {
                 anyhow!("{} needs a password there, which no file of the project names", server.user)
             }
+            None if refuses(&error) => anyhow!("nothing runs at {place}"),
             None => anyhow!("cannot connect to {place}: {}", root_of(&error)),
         })?;
         tokio::spawn(async move {
@@ -285,11 +286,17 @@ fn told(error: &Error, statement: &str) -> anyhow::Error {
     anyhow!(words)
 }
 
+/// The causes of an error, the one behind all others at the end.
+fn causes(error: &Error) -> impl Iterator<Item = &(dyn std::error::Error + 'static)> {
+    std::iter::successors(std::error::Error::source(error), |cause| cause.source())
+}
+
+fn refuses(error: &Error) -> bool {
+    let is_refused = |cause: &std::io::Error| cause.kind() == std::io::ErrorKind::ConnectionRefused;
+    causes(error).any(|cause| cause.downcast_ref().is_some_and(is_refused))
+}
+
 /// The cause behind an error that only says where it happened.
 fn root_of(error: &Error) -> String {
-    let mut cause: &dyn std::error::Error = error;
-    while let Some(deeper) = cause.source() {
-        cause = deeper;
-    }
-    cause.to_string()
+    causes(error).last().map_or_else(|| error.to_string(), ToString::to_string)
 }

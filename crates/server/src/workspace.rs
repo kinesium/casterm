@@ -264,10 +264,11 @@ impl Core {
         })
     }
 
-    /// The pane of the tab that can show this too: another browser or review, or an editor, which opens files as its own
-    /// tabs, those that are opened from itself first.
+    /// The pane of the tab that can show this too: another browser or review, the databases, or an editor, which opens
+    /// files as its own tabs, those that are opened from itself first.
     fn reusable_beside(&self, pane: PaneId, content: &PaneContent) -> Option<PaneId> {
-        let kind = Some(content.kind()).filter(|kind| matches!(kind, Kind::Browser | Kind::Editor | Kind::Review))?;
+        let is_reused = |kind: &Kind| matches!(kind, Kind::Browser | Kind::Editor | Kind::Review | Kind::Database);
+        let kind = Some(content.kind()).filter(is_reused)?;
         let (_, tab) = self.state.place(pane)?;
         let is_that = |id: &PaneId| self.state.panes[id].content.kind() == kind;
         if kind == Kind::Editor && is_that(&pane) {

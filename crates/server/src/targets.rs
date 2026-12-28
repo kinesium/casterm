@@ -35,7 +35,11 @@ pub(crate) fn content(open: &Open, cwd: &Path) -> Result<PaneContent> {
         Kind::Notes => PaneContent::Notes { path: path.unwrap_or_else(|| folder.notes()) },
         Kind::Canvas => PaneContent::Canvas { path: path.unwrap_or_else(|| folder.canvas()) },
         Kind::Debug => PaneContent::Debug,
-        Kind::Database => PaneContent::Database { on: open.target.clone(), table: None },
+        Kind::Database => {
+            // A file is one by its path, and any other is by its name.
+            let file = path.filter(|path| path.is_file()).map(|path| path.to_string_lossy().into_owned());
+            PaneContent::Database { on: file.or_else(|| open.target.clone()), table: None }
+        }
         Kind::Review | Kind::Proposal => bail!("`casterm review` and `casterm propose` open these"),
     })
 }
@@ -110,6 +114,7 @@ fn kind_of(target: &str, cwd: &Path) -> Kind {
     match path.extension().and_then(|extension| extension.to_str()) {
         Some("excalidraw") => Kind::Canvas,
         Some("md") if casterm_paper::board::is_board(&path) => Kind::Board,
+        Some("db" | "db3" | "sqlite" | "sqlite3") if casterm_data::is_sqlite(&path) => Kind::Database,
         _ => Kind::Editor,
     }
 }

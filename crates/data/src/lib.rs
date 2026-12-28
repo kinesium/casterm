@@ -24,6 +24,7 @@ use casterm_proto::database::{Database, Rows, Table};
 
 pub use self::address::{Address, Secret};
 pub use self::complete::{Is, Suggestion, complete};
+pub use self::found::is_sqlite;
 use self::kept::Kept;
 
 /// A project, and the folder in which Casterm keeps what the user says of its databases.
