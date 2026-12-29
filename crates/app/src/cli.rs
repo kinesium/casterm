@@ -38,7 +38,7 @@ enum Command {
         install: bool,
     },
     /// Answers what kalfa asks of whoever has the sessions: a JSON document on standard input, and one on standard output.
-    Kalfa { verb: crate::kalfa::Verb },
+    Kalfa { verb: crate::kalfa::host::Verb },
     #[command(flatten)]
     Request(Box<Request>),
 }
@@ -49,7 +49,7 @@ pub fn run() -> Result<()> {
         Some(Command::Serve { handover }) => casterm_server::serve(handover),
         Some(Command::Mcp) => crate::mcp::serve(),
         Some(Command::Skill { install }) => skill(install),
-        Some(Command::Kalfa { verb }) => crate::kalfa::answer(verb),
+        Some(Command::Kalfa { verb }) => crate::kalfa::host::answer(verb),
         Some(Command::Request(request)) => ask(*request),
         // A command that is not one is taken for a folder, so what is neither opens no window.
         None => match cli.folder {

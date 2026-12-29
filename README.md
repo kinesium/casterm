@@ -115,6 +115,8 @@ casterm help browser                     # everything it can do
 
 With [kalfa](https://github.com/kinesium/kalfa), agents give each other work, and Casterm has the sessions for it: a worker starts beside your other sessions without moving you, its result comes to the agent that gave the work, and it closes once it is done and you are elsewhere.
 There is nothing to set up: every pane says so to kalfa (`KALFA_HOST`), and `casterm kalfa` answers it.
+A project's board then has their work beside your cards: notes of what is to be done, the tasks in work with the light of the agent that has each, and what is done.
+Hand a note to an agent and it becomes its task; click a task and you are with its agent.
 
 ## Working on it
 

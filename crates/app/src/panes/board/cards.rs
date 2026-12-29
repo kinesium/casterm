@@ -1,5 +1,5 @@
-//! The board pane: a kanban board over its Markdown file. A card can be handed to an agent, which works on it in a tab
-//! of its own.
+//! The user's own cards: a kanban board over its Markdown file. A card can be handed to an agent, which works on it in a
+//! tab of its own.
 
 use std::path::PathBuf;
 use std::time::Duration;
@@ -10,16 +10,15 @@ use casterm_proto::request::NewAgent;
 use gpui_kit::assets::IconName;
 use gpui_kit::component::input::{Input, InputEvent, InputState, Textarea, TextareaState};
 use gpui_kit::component::menu::{ContextMenuExt, PopupMenuItem};
-use gpui_kit::component::text::TextView;
-use gpui_kit::component::{ActiveTheme, Icon, Sizable, h_flex, v_flex};
+use gpui_kit::component::{ActiveTheme, Sizable};
 use gpui_kit::prelude::FluentBuilder;
 use gpui_kit::*;
 
+use super::{branch_for, look};
 use crate::ui::{DragLabel, icon_button};
 use crate::window::hub::{fail, request};
-use crate::window::theme::ActiveTones;
 
-pub struct BoardPane {
+pub struct Cards {
     path: PathBuf,
     board: Board,
     editing: Option<Editing>,
@@ -47,8 +46,8 @@ struct DraggedCard {
 
 const SETTLES: Duration = Duration::from_millis(60);
 
-impl BoardPane {
-    pub fn new(path: PathBuf, cx: &mut Context<Self>) -> Self {
+impl Cards {
+    pub fn new(path: PathBuf, focus: FocusHandle, cx: &mut Context<Self>) -> Self {
         // Watched from the start, so its folder must be there.
         let _ = path.parent().map(std::fs::create_dir_all);
         let this = cx.weak_entity();
@@ -60,7 +59,7 @@ impl BoardPane {
             board: Board::default(),
             editing: None,
             adding: None,
-            focus: cx.focus_handle(),
+            focus,
             _watch: watch,
             _quits: cx.on_app_quit(|this, cx| {
                 this.finish(cx);
@@ -69,6 +68,11 @@ impl BoardPane {
         };
         pane.load(cx);
         pane
+    }
+
+    /// Whether there is any card.
+    pub fn has_any(&self) -> bool {
+        self.board.columns.iter().any(|column| !column.cards.is_empty())
     }
 
     fn load(&mut self, cx: &mut Context<Self>) {
@@ -166,47 +170,24 @@ impl BoardPane {
             column.cards.iter().enumerate().map(|(place, card)| self.render_card((index, place), card, cx)).collect();
         let count = cards.len();
         let adding = self.adding.as_ref().filter(|(column, ..)| *column == index).map(|(_, input, _)| input.clone());
-        v_flex()
-            .id(("column", index))
-            .flex_1()
-            .min_w(px(190.0))
-            .max_w(px(340.0))
-            .h_full()
-            .gap_2()
-            .child(
-                h_flex()
-                    .px_1()
-                    .gap_2()
-                    .child(div().font_weight(FontWeight::MEDIUM).child(column.name.clone()))
-                    .child(div().text_xs().text_color(cx.tones().ink.faint).child(count.to_string()))
-                    .child(div().flex_1())
-                    .child(
-                        icon_button("add", IconName::Plus, "Add a card")
-                            .on_click(cx.listener(move |this, _, window, cx| this.add(index, window, cx))),
-                    ),
-            )
-            .child(
-                v_flex()
-                    .id(("cards", index))
-                    .flex_1()
-                    .min_h_0()
-                    .overflow_y_scroll()
-                    .gap_2()
-                    .p_1()
-                    .rounded(cx.theme().radius_lg)
-                    .drag_over::<DraggedCard>(|column, _, _, cx| column.bg(cx.theme().drop_target))
-                    .on_drop(cx.listener(move |this, dragged: &DraggedCard, _, cx| {
-                        let from = dragged.from;
-                        this.change(cx, |board| board.move_card(from, (index, usize::MAX)));
-                    }))
-                    .children(cards)
-                    .children(adding.map(|input| Input::new(&input).small())),
-            )
+        let add = icon_button("add", IconName::Plus, "Add a card")
+            .on_click(cx.listener(move |this, _, window, cx| this.add(index, window, cx)));
+        look::column(index, &column.name, count, Some(add), cx).child(
+            look::cards(index, cx)
+                .drag_over::<DraggedCard>(|column, _, _, cx| column.bg(cx.theme().drop_target))
+                .on_drop(cx.listener(move |this, dragged: &DraggedCard, _, cx| {
+                    let from = dragged.from;
+                    this.change(cx, |board| board.move_card(from, (index, usize::MAX)));
+                }))
+                .children(cards)
+                .children(adding.map(|input| Input::new(&input).small())),
+        )
     }
 
     /// Hands a card to an agent, which begins to work on it.
     fn hand_over(&mut self, place: (usize, usize), card: &Card, worktree: bool, cx: &mut Context<Self>) {
-        hand_to_agent(card, worktree, cx);
+        let worktree = worktree.then(|| branch_for(card.title()));
+        request(Request::NewAgent(NewAgent { prompt: Some(card.text.clone()), worktree, ..NewAgent::default() }), cx);
         if self.board.columns.len() > 2 && place.0 == 0 {
             self.change(cx, |board| board.move_card(place, (1, usize::MAX)));
         }
@@ -217,44 +198,16 @@ impl BoardPane {
             return Textarea::new(&editing.input).into_any_element();
         }
         let title: SharedString = card.title().to_owned().into();
-        let details = card.details().trim().to_owned();
-        let (view, own, tones) = (cx.entity(), card.clone(), *cx.tones());
-        v_flex()
-            .id(SharedString::from(format!("card-{}-{}", place.0, place.1)))
-            .group("card")
-            .px(px(12.0))
-            .py(px(10.0))
-            .gap_1()
-            .rounded(px(10.0))
-            .bg(tones.card)
-            .hover(|it| it.bg(tones.card.blend(tones.hover)))
+        let (view, own) = (cx.entity(), card.clone());
+        look::card(format!("card-{}-{}", place.0, place.1), title.clone(), card.details(), cx)
             .when(card.done, |it| it.text_color(cx.theme().muted_foreground))
-            .child(TextView::markdown("title", title.clone()))
-            .when(!details.is_empty(), |it| {
-                let details = TextView::markdown("details", details);
-                let color = tones.ink.soft;
-                it.child(div().text_xs().max_h(px(72.0)).overflow_hidden().text_color(color).child(details))
-            })
             // Work that has not begun can be handed over.
             .when(place.0 == 0 && self.board.columns.len() > 2, |it| {
                 let (this, card) = (cx.entity(), card.clone());
-                it.child(
-                    h_flex()
-                        .id("hand")
-                        .h_0()
-                        .overflow_hidden()
-                        .gap(px(6.0))
-                        .text_size(px(12.0))
-                        .text_color(tones.ink.soft)
-                        .group_hover("card", |hand| hand.h(px(22.0)).mt_1())
-                        .hover(|hand| hand.text_color(tones.ink.text))
-                        .child(Icon::new(IconName::Bot).size(px(13.0)))
-                        .child("Hand to an agent")
-                        .on_click(move |_, _, cx| {
-                            cx.stop_propagation();
-                            this.update(cx, |this, cx| this.hand_over(place, &card, false, cx));
-                        }),
-                )
+                it.child(look::offer("Hand to an agent", cx).on_click(move |_, _, cx| {
+                    cx.stop_propagation();
+                    this.update(cx, |this, cx| this.hand_over(place, &card, false, cx));
+                }))
             })
             .on_click(cx.listener(move |this, _, window, cx| this.edit(place, window, cx)))
             .on_drag(DraggedCard { from: place, title }, |dragged, _, _, cx| {
@@ -292,40 +245,21 @@ impl BoardPane {
     }
 }
 
-/// Starts an agent on a card, in a worktree named after it if asked.
-fn hand_to_agent(card: &Card, worktree: bool, cx: &mut App) {
-    let title = card.title().to_lowercase();
-    let words = title.split(|c: char| !c.is_ascii_alphanumeric()).filter(|word| !word.is_empty()).take(6);
-    let branch = words.collect::<Vec<_>>().join("-");
-    let agent =
-        NewAgent { prompt: Some(card.text.clone()), worktree: worktree.then_some(branch), ..NewAgent::default() };
-    request(Request::NewAgent(agent), cx);
-}
-
-impl Focusable for BoardPane {
+impl Focusable for Cards {
     fn focus_handle(&self, _: &App) -> FocusHandle {
         self.focus.clone()
     }
 }
 
-impl Render for BoardPane {
+impl Render for Cards {
     fn render(&mut self, _: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
         let columns: Vec<_> = self
             .board
             .columns
             .iter()
             .enumerate()
-            .map(|(index, column)| self.render_column(index, column, cx))
+            .map(|(index, column)| self.render_column(index, column, cx).into_any_element())
             .collect();
-        h_flex()
-            .id("board")
-            .track_focus(&self.focus)
-            .on_key_down(cx.listener(Self::key))
-            .size_full()
-            .items_start()
-            .overflow_x_scroll()
-            .p(px(14.0))
-            .gap(px(14.0))
-            .children(columns)
+        look::board(columns).track_focus(&self.focus).on_key_down(cx.listener(Self::key))
     }
 }

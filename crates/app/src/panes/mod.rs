@@ -219,7 +219,9 @@ impl PaneView {
             PaneContent::Notes { path } => {
                 Self::of(cx.new(|cx| notes::NotesPane::new(path.clone(), window, cx)), content, cx)
             }
-            PaneContent::Board { path } => Self::of(cx.new(|cx| board::BoardPane::new(path.clone(), cx)), content, cx),
+            PaneContent::Board { path } => {
+                Self::of(cx.new(|cx| board::BoardPane::new(path.clone(), &project(), window, cx)), content, cx)
+            }
             PaneContent::Canvas { path } => {
                 Self::of(cx.new(|cx| canvas::CanvasPane::new(id, path.clone(), cx)), content, cx)
             }
