@@ -3,7 +3,7 @@
 A native terminal for working with agents.
 Your sessions, tabs and panes live in a daemon, so closing a window ends nothing, and beside the terminals there is what you would otherwise leave them for: an editor, git, pull requests, tests, a debugger, databases, HTTP requests, containers, a browser, a board, notes and a canvas.
 
-It runs any agent CLI, shows which of them work and which wait for you, and works best with [Castro](https://github.com/todor-jovanovski/castro).
+It runs any agent CLI, shows which of them work and which wait for you, and works best with [Castro](https://github.com/kinesium/castro).
 
 <picture>
   <source media="(prefers-color-scheme: light)" srcset="assets/day.webp">
