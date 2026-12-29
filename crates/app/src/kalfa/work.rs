@@ -9,7 +9,7 @@ use std::str::FromStr;
 
 use anyhow::{Context, Result, anyhow, bail};
 use casterm_proto::environment::program;
-use casterm_proto::{Pane, PaneId, State};
+use casterm_proto::{Pane, PaneId, State, paths};
 use jiff::Timestamp;
 use jiff::civil::Date;
 use jiff::tz::TimeZone;
@@ -341,10 +341,18 @@ fn tell(root: &Path, arguments: &[&str], document: Option<&str>) -> Result<()> {
 
 /// What kalfa answers with. None where there is no kalfa, or not the Module that is asked.
 fn ask<T: DeserializeOwned>(root: &Path, arguments: &[&str], document: Option<&str>) -> Result<Option<T>> {
-    let mut kalfa = program("kalfa");
-    kalfa.args(arguments).arg("--json").current_dir(root).stdout(Stdio::piped()).stderr(Stdio::piped());
-    kalfa.stdin(if document.is_some() { Stdio::piped() } else { Stdio::null() });
-    let mut kalfa = match kalfa.spawn() {
+    let start = |name: &str| {
+        let mut kalfa = program(name);
+        kalfa.args(arguments).arg("--json").current_dir(root).stdout(Stdio::piped()).stderr(Stdio::piped());
+        kalfa.stdin(if document.is_some() { Stdio::piped() } else { Stdio::null() }).spawn()
+    };
+    // Its installer puts it in a folder that not every shell looks in.
+    let installed = paths::user_home().join(".local/bin/kalfa");
+    let started = match start("kalfa") {
+        Err(error) if error.kind() == ErrorKind::NotFound => start(&installed.to_string_lossy()),
+        started => started,
+    };
+    let mut kalfa = match started {
         Ok(kalfa) => kalfa,
         Err(error) if error.kind() == ErrorKind::NotFound => return Ok(None),
         Err(error) => return Err(error).context("kalfa does not start"),
