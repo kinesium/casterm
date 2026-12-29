@@ -113,6 +113,9 @@ casterm help browser                     # everything it can do
 - `casterm skill` prints the skill.
 - The socket takes a line of JSON for each request: `{"id":1,"method":"browser","params":{"action":"look"}}`. Its path is in `CASTERM_SOCKET`, and the agent's own pane in `CASTERM_PANE`.
 
+With [kalfa](https://github.com/kinesium/kalfa), agents give each other work, and Casterm has the sessions for it: a worker starts in a tab of its own without moving you, its result comes to the agent that gave the work, and its tab closes once it is done and you are elsewhere.
+There is nothing to set up: every pane says so to kalfa (`KALFA_HOST`), and `casterm kalfa` answers it.
+
 ## Working on it
 
 See [AGENTS.md](AGENTS.md), [docs/architecture.md](docs/architecture.md) and, for how it looks and moves, [docs/design.md](docs/design.md).

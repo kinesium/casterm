@@ -63,6 +63,10 @@ phone, browser ┘   (WebSocket for these)  └─ state and screens on disk
   So `prompt` waits for all of that to be over, and `close-after-turn` for the prompts before it, and for the user to look elsewhere.
   What waits is in the state, so it outlives the window, upgrades and a restart of the computer.
   An agent takes a moment to begin on a prompt and looks idle for that long, so it counts as busy until it does, for five seconds at most, and for a minute as it starts.
+- **For kalfa, a pane is a session.**
+  [kalfa](https://github.com/kinesium/kalfa) has the work that agents give each other, and no sessions: it asks the program that has them, as [its contract](https://github.com/kinesium/kalfa/blob/main/docs/contract.md) says.
+  Every pane names that program and itself (`KALFA_HOST` and `KALFA_SESSION`), and `casterm kalfa` answers with the requests everyone else has, so Casterm knows nothing of tasks.
+  Whose session a pane is stands in the variables that kalfa started it with, which come back with it after a reboot.
 - **⌘ is Casterm's, and every other key goes to what the user types into.**
   A terminal's program gets Tab, Escape and the function keys too; only Ctrl+Tab is Casterm's.
   The kit has Tab move the focus in the whole window, so terminals and the island take it back, and a click in the window's frame leaves the keyboard where it is.
@@ -306,6 +310,7 @@ Each file starts with what it is, so `head -1` of a folder's files is its table 
 | Which agents are known, and how | `server/src/agents/rules.toml` |
 | How an agent's question and its answers are read, and how one is given | `server/src/agents/questions.rs` |
 | What waits for an agent's turn to end, and when it counts as ended | `server/src/agents/turns.rs` |
+| What kalfa asks of Casterm | `app/src/kalfa.rs` |
 | What agents show the user, and what they are told of it | `server/src/reviews.rs` and `server/src/locations.rs` |
 | What is asked of GitHub, and what is done there | `git/src/github`, whose queries call each field by the name it has in the types beside them |
 | How a job's log is told apart by its steps | `git/src/github/log.rs` |
