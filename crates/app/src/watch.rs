@@ -16,6 +16,14 @@ pub fn file(path: &Path, settle: Duration, cx: &App, changed: impl FnMut(&mut Ap
     watch(vec![(folder, RecursiveMode::NonRecursive)], move |path| path == file, settle, cx, changed)
 }
 
+/// Watches some folders and everything in them, but for what git keeps there.
+pub fn folders(folders: &[PathBuf], settle: Duration, cx: &App, changed: impl FnMut(&mut App) + 'static) -> Task<()> {
+    let folders = folders.iter().filter(|folder| folder.is_dir());
+    let is_gits = |path: &Path| path.components().any(|part| part.as_os_str() == ".git");
+    let folders = folders.map(|folder| (whole(folder), RecursiveMode::Recursive)).collect();
+    watch(folders, move |path| !is_gits(path), settle, cx, changed)
+}
+
 /// Watches a folder and everything in it.
 pub fn folder(path: &Path, settle: Duration, cx: &App, changed: impl FnMut(&mut App) + 'static) -> Task<()> {
     watch(vec![(whole(path), RecursiveMode::Recursive)], |_| true, settle, cx, changed)
