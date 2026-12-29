@@ -84,7 +84,8 @@ pub fn on_us_keyboard(character: char) -> Option<(Key, char, char)> {
 }
 
 impl KeyPress {
-    /// A key by its name with what is held, such as `Enter`, `Down`, `Ctrl+C` or `Shift+Tab`.
+    /// A key by its name with what is held, such as `Enter`, `Down`, `Ctrl+C` or `Shift+Tab`. Shortcuts are written with
+    /// a capital, so that means Shift only for a letter by itself.
     pub fn named(name: &str) -> Option<Self> {
         // The plus itself may be the key, as in `Ctrl++`.
         let at = name[..name.len().checked_sub(1)?].rfind('+');
@@ -105,7 +106,8 @@ impl KeyPress {
         }
         let character = if lower == "space" { ' ' } else { single(key)? };
         let (key, plain, shifted) = on_us_keyboard(character)?;
-        if character == shifted && plain != shifted {
+        let is_shortcut = character.is_ascii_alphabetic() && !mods.is_empty();
+        if character == shifted && plain != shifted && !is_shortcut {
             mods |= Mods::SHIFT;
         }
         let typed = if mods.contains(Mods::SHIFT) { shifted } else { plain };
@@ -140,5 +142,10 @@ mod tests {
             assert_eq!(sent(name).as_deref(), Some(bytes), "{name}");
         }
         assert_eq!((sent("Entr"), sent("Hyper+c"), sent("")), (None, None, None));
+
+        let held = |name: &str| KeyPress::named(name).map(|key| key.mods);
+        assert_eq!(held("Ctrl+C"), Some(Mods::CTRL));
+        assert_eq!(held("Ctrl+Shift+C"), Some(Mods::CTRL | Mods::SHIFT));
+        assert_eq!(held("Ctrl+?"), Some(Mods::CTRL | Mods::SHIFT));
     }
 }

@@ -154,11 +154,12 @@ impl Key {
             let names: Vec<&str> = NAMED.iter().map(|(name, ..)| *name).collect();
             return Err(format!("there is no key {key}; there are single characters and {}", names.join(", ")));
         };
-        if character.is_uppercase() {
+        // Shortcuts are written with a capital, so that means Shift only for a letter by itself.
+        if character.is_uppercase() && flags.is_empty() {
             flags |= Flags::Shift;
         }
-        let typed = if flags.contains(Flags::Shift) { character.to_uppercase().to_string() } else { key.to_owned() };
         let plain = character.to_lowercase().to_string();
+        let typed = if flags.contains(Flags::Shift) { character.to_uppercase().to_string() } else { plain.clone() };
         let code = PLACES.find(&plain).filter(|_| plain != " ").unwrap_or_default() as u16;
         Ok(Self { flags, typed, plain, code })
     }
@@ -173,6 +174,7 @@ mod tests {
         let key = |name| Key::named(name).map(|it| (it.flags, it.typed, it.code));
         assert_eq!(key("Enter"), Ok((Flags::empty(), "\r".into(), 36)));
         assert_eq!(key("Meta+k"), Ok((Flags::Command, "k".into(), 40)));
+        assert_eq!(key("Meta+K"), key("Meta+k"));
         assert_eq!(key("Ctrl+Shift+k"), Ok((Flags::Control | Flags::Shift, "K".into(), 40)));
         assert_eq!(key("A"), Ok((Flags::Shift, "A".into(), 0)));
         assert_eq!(key("m").unwrap().2, 46);
