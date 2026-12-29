@@ -329,7 +329,10 @@ impl Core {
 
     pub(crate) fn new_agent(&self, agent: NewAgent) -> impl Future<Output = Result<PaneId>> + Send + use<> {
         let NewAgent { agent, prompt, cwd, worktree, background, own_session, env } = agent;
-        let agent = agent.unwrap_or_else(|| self.config.agent.clone());
+        let configured = &self.config.agent;
+        // The name alone of the user's agent stands for how they start it, with its arguments.
+        let is_theirs = |agent: &String| configured.split_whitespace().next() == Some(agent);
+        let agent = agent.filter(|agent| !is_theirs(agent)).unwrap_or_else(|| configured.clone());
         // Whoever names a project wants it among that one's tabs, wherever the user is meanwhile.
         let own = self.state.sessions.iter().find(|session| Some(&session.root) == cwd.as_ref()).map(|own| own.id);
         let (core, folder) = (self.messages.clone(), self.folder(cwd, None));
