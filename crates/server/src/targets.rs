@@ -54,7 +54,10 @@ pub(crate) fn title(content: &PaneContent) -> String {
     let file = |path: &Path| path.file_name().unwrap_or_default().to_string_lossy().into_owned();
     match content {
         PaneContent::Terminal { run: Some(run), .. } => run.clone(),
-        PaneContent::Terminal { command, .. } if !command.is_empty() => shell_words(command),
+        // One line, also where an agent's first prompt has more.
+        PaneContent::Terminal { command, .. } if !command.is_empty() => {
+            shell_words(command).split_whitespace().collect::<Vec<_>>().join(" ")
+        }
         PaneContent::Editor { path } => file(path),
         PaneContent::Canvas { path } => file(&path.with_extension("")),
         PaneContent::PullRequests { number: Some(number) } => format!("#{number}"),

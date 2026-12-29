@@ -228,9 +228,14 @@ pub fn keys_of(action: &dyn Action, cx: &App) -> Option<Div> {
     chord_of(action, cx).map(|chord| keys(&chord, cx))
 }
 
-/// How wide some words are in the interface's font.
-pub fn width_of(words: SharedString, weight: FontWeight, window: &Window, cx: &App) -> Pixels {
-    let theme = cx.theme();
+/// Words on one line, as they have to be where the text system measures or draws them as one.
+pub fn in_line(words: &str) -> SharedString {
+    words.split_whitespace().collect::<Vec<_>>().join(" ").into()
+}
+
+/// How wide some words are on one line in the interface's font.
+pub fn width_of(words: &str, weight: FontWeight, window: &Window, cx: &App) -> Pixels {
+    let (words, theme) = (in_line(words), cx.theme());
     let run = TextRun {
         len: words.len(),
         font: Font { weight, ..font(theme.font_family.clone()) },

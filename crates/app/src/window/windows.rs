@@ -1072,6 +1072,20 @@ mod tests {
     }
 
     #[test]
+    fn a_title_and_a_question_of_several_lines_are_drawn() {
+        let mut desk = Desk::new();
+        desk.change(|state| {
+            for id in [110, 210] {
+                let pane = state.panes.get_mut(&id).unwrap();
+                pane.title = "claude 'Fix the menu\n\nIt jumps on a phone'".into();
+                pane.agent = Some(asks("Run this?\nIt takes a while"));
+            }
+        });
+        desk.press("cmd-\\");
+        assert_eq!(desk.windows().len(), 1);
+    }
+
+    #[test]
     fn a_new_session_at_home_is_new_though_one_is_there() {
         let mut desk = Desk::new();
         desk.press("cmd-alt-o enter");

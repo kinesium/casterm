@@ -24,7 +24,7 @@ use super::sidebar::{Bar, sign};
 use super::theme::ActiveTones;
 use super::windows;
 use super::workspace::{Workspace, rename_tab};
-use crate::ui::{command_button, icon_button, keep_press, width_of};
+use crate::ui::{command_button, icon_button, in_line, keep_press, width_of};
 
 pub const HEIGHT: Pixels = px(54.0);
 /// Between two things in the top, and a button in it.
@@ -154,9 +154,9 @@ impl Workspace {
         // A pane that is held among them is one of them.
         let held = self.held().and_then(|held| state.panes.get(&held.id)).map(|pane| (pane.id, pane.title.clone()));
         let tabs = tabs.into_iter().map(|tab| (tab.id, title(tab, &state))).chain(held);
-        let tabs: Vec<Drawn> = tabs.map(|(id, title)| draw(id, title, Some(id) == open, window, cx)).collect();
+        let tabs: Vec<Drawn> = tabs.map(|(id, title)| draw(id, &title, Some(id) == open, window, cx)).collect();
         let all = tabs.iter().map(|tab| tab.width + BETWEEN_TABS).sum::<f32>();
-        let session = f32::from(width_of(name.clone(), FontWeight::SEMIBOLD, window, cx)).ceil();
+        let session = f32::from(width_of(&name, FontWeight::SEMIBOLD, window, cx)).ceil();
         let session = session.min(LONGEST_NAME) + AROUND_SESSION;
         let first = if window.is_fullscreen() { 14.0 } else { AFTER_WINDOWS_BUTTONS };
         let start = first + BUTTON + 2.0 * SPACE;
@@ -396,7 +396,7 @@ impl Workspace {
         let state = state(cx);
         let (session, _) = self.here(&state, cx)?;
         let others = self.tabs(session, cx).into_iter().filter(|other| other.id != held.id);
-        let others: Vec<Drawn> = others.map(|other| draw(other.id, title(other, &state), false, window, cx)).collect();
+        let others: Vec<Drawn> = others.map(|other| draw(other.id, &title(other, &state), false, window, cx)).collect();
         let at = place_among(&others.iter().collect::<Vec<_>>(), held.x);
         let in_session = |of: &Drawn| session.tabs.iter().filter(|it| it.id != held.id).position(|it| it.id == of.id);
         let after = at.checked_sub(1).and_then(|before| in_session(&others[before])).map(|before| before + 1);
@@ -411,9 +411,10 @@ impl Workspace {
     }
 }
 
-fn draw(id: u64, mut title: String, is_open: bool, window: &Window, cx: &App) -> Drawn {
+fn draw(id: u64, title: &str, is_open: bool, window: &Window, cx: &App) -> Drawn {
+    let mut title = in_line(title).to_string();
     // Measured as the open one is written, so that none changes its size when it opens.
-    let width = |words: &str| f32::from(width_of(words.to_owned().into(), FontWeight::MEDIUM, window, cx));
+    let width = |words: &str| f32::from(width_of(words, FontWeight::MEDIUM, window, cx));
     let mut name = width(&title);
     while name > LONGEST_NAME {
         // About as many letters as there are too many.

@@ -10,7 +10,7 @@ use gpui_kit::*;
 
 use super::Island;
 use super::faces::{LINE, card, line};
-use crate::ui::{Pill, pill, width_of};
+use crate::ui::{Pill, in_line, pill, width_of};
 use crate::window::theme::ActiveTones;
 
 #[derive(Clone)]
@@ -122,12 +122,11 @@ impl Island {
                 .children(act.map(|act| h_flex().child(act)))
                 .into_any_element();
         }
-        let in_line = SharedString::from(note.words.lines().collect::<Vec<_>>().join(" "));
-        let wide = width_of(in_line.clone(), FontWeight::NORMAL, window, cx).ceil();
+        let wide = width_of(&note.words, FontWeight::NORMAL, window, cx).ceil();
         let words = if is_open {
             whole().whitespace_normal().into_any_element()
         } else {
-            div().truncate().child(in_line).into_any_element()
+            div().truncate().child(in_line(&note.words)).into_any_element()
         };
         let beside = || h_flex().flex_none().h(LINE);
         line("note")
