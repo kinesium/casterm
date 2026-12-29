@@ -45,6 +45,8 @@ pub(crate) struct Terminal {
     pub settling: bool,
     /// When its agent came to ask what it asks now.
     pub asked_at: Option<Instant>,
+    /// Until when its agent may still begin to work on a prompt it was given.
+    pub begins_by: Option<Instant>,
 }
 
 /// What a terminal's program told of itself. It does not say it again to a daemon that takes over, so it is handed over.
@@ -107,13 +109,14 @@ impl Terminal {
             told: Told::default(),
             settling: false,
             asked_at: None,
+            begins_by: None,
         }
     }
 
     /// When it needs the core next, if nothing happens before.
     pub fn due(&self) -> Option<Instant> {
         let save_at = self.unsaved_since.map(|since| since + UNSAVED_AT_MOST);
-        [self.check_at, self.catch_up_at, self.rests_at, save_at].into_iter().flatten().min()
+        [self.check_at, self.catch_up_at, self.rests_at, self.begins_by, save_at].into_iter().flatten().min()
     }
 
     fn show(&mut self, frame: &Frame) {
@@ -296,7 +299,12 @@ impl Core {
             // A step at a time, with whatever else waits for the core in between.
             terminal.rests_at = terminal.engine.compress().then_some(now);
         }
-        if terminal.check_at.take_if(|at| *at <= now).is_some() {
+        let begins_no_more = terminal.begins_by.is_some_and(|by| by <= now);
+        let is_checked = terminal.check_at.take_if(|at| *at <= now).is_some();
+        if begins_no_more {
+            self.begun(id);
+        }
+        if is_checked || begins_no_more {
             self.check(id);
         }
     }

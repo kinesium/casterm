@@ -74,6 +74,7 @@ impl Core {
                 now(Err::<(), _>(anyhow!("no such pane")))
             }
             Request::Close { pane } => now(self.pane_or_focused(pane).map(|pane| self.close_pane(pane))),
+            Request::CloseAfterTurn { pane, result } => now(self.close_after_turn(pane, result)),
             Request::Restart { pane } => now(self.restart(pane).map(|()| self.tests_run_again(pane))),
             Request::Clear { pane } => now(self.terminal(pane).map(Terminal::clear_to_prompt)),
             Request::Focus { pane } => now(self.arrange(|state| state.focus(pane))),
@@ -107,6 +108,7 @@ impl Core {
             Request::Propose { path, text, pane } => return self.propose(path, text, pane, answer),
 
             Request::Send { pane, text, enter } => return self.type_into(pane, &text, enter, answer),
+            Request::Prompt { pane, text, now: at_once } => now(self.prompt(pane, text, at_once)),
             Request::Press { pane, keys } => return self.press(pane, &keys, answer),
             Request::Read { pane, lines, ansi } => {
                 now(self.terminal(pane).and_then(|terminal| Ok(json!({ "text": terminal.engine.text(lines, ansi)? }))))

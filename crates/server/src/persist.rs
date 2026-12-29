@@ -9,7 +9,7 @@ use std::process::Command;
 
 use anyhow::{Context, Result};
 use casterm_proto::request::Kind;
-use casterm_proto::{Pane, PaneContent, PaneId, State, paths};
+use casterm_proto::{Pane, PaneContent, PaneId, State, Then, paths};
 use casterm_term::{Engine, shell_words};
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
@@ -129,6 +129,8 @@ impl Core {
                 return;
             }
         }
+        // Nobody knows any more how long an agent has had to begin.
+        self.state.after_turns.retain(|next| next.then != Then::Begin);
         // Whoever proposed an edit waited for the answer of the daemon that is gone.
         let proposals = self.state.panes.values().filter(|pane| pane.content.kind() == Kind::Proposal);
         proposals.map(|pane| pane.id).collect::<Vec<_>>().into_iter().for_each(|pane| self.close_pane(pane));

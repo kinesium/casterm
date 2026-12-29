@@ -40,6 +40,7 @@ The user sees the program beside you: its line, stack, variables and output. Eac
 - `casterm read PANE --lines 50` reads a pane; `casterm wait PANE --until exit` or `--until text --text "Ready"` waits for it, and answers with its last lines.
 - `casterm panes` lists what is open, with the ids of the panes.
 - `casterm new-agent --prompt "..." --worktree fix-login` starts another agent on a branch of its own; `casterm wait PANE --until agent` waits for it.
+- `casterm prompt PANE "..."` gives the agent there its next prompt once its turn has ended and the user is not writing to it, where `send` would type into whatever stands there. `casterm close-after-turn PANE` closes it then.
 
 ## Test
 

@@ -109,6 +109,7 @@ casterm help browser                     # everything it can do
 ```
 
 - `casterm mcp` is the MCP server, for agents that take it by hand: `codex mcp add casterm -- casterm mcp`.
+- `casterm prompt` gives another agent its next prompt once its turn has ended, where `casterm send` types into whatever is there.
 - `casterm skill` prints the skill.
 - The socket takes a line of JSON for each request: `{"id":1,"method":"browser","params":{"action":"look"}}`. Its path is in `CASTERM_SOCKET`, and the agent's own pane in `CASTERM_PANE`.
 
