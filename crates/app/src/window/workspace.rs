@@ -847,6 +847,8 @@ impl Render for Workspace {
             .bg(cx.tones().ground.paint())
             .text_color(cx.tones().cool.text)
             .text_size(cx.theme().font_size)
+            // Behind all else, which has what is let go before it.
+            .child(self.render_hearing(cx))
             .children(above)
             .children(tiles)
             .children(sidebars)

@@ -86,8 +86,52 @@ impl Workspace {
         .on_drag_move(cx.listener(|this, event: &DragMoveEvent<DraggedPane>, _, cx| {
             this.carry(Carried::Pane(event.drag(cx).id), event.event.position, cx);
         }))
-        .on_drop(cx.listener(|this, _: &DraggedTab, window, cx| this.put_down(window, cx)))
-        .on_drop(cx.listener(|this, _: &DraggedPane, window, cx| this.put_down(window, cx)))
+    }
+
+    /// Hears where the pointer takes what it has, also over a web page: that hides all that is behind it from the
+    /// pointer, so the listeners of elements hear nothing there, and of a button let go only what listens in the capture
+    /// phase does unless something is dragged.
+    pub fn render_hearing(&self, cx: &Context<Self>) -> impl IntoElement + use<> {
+        let (moved, let_go) = (cx.weak_entity(), cx.weak_entity());
+        let hears = move |_: Bounds<Pixels>, (), window: &mut Window, _: &mut App| {
+            window.on_mouse_event(move |event: &MouseMoveEvent, phase, window, cx| {
+                if phase.capture() {
+                    let _ = moved.update(cx, |this, cx| this.pull(event, window, cx));
+                }
+            });
+            window.on_mouse_event(move |event: &MouseUpEvent, phase, window, cx| {
+                if event.button != MouseButton::Left {
+                    return;
+                }
+                let _ = let_go.update(cx, |this, cx| {
+                    if phase.capture() {
+                        this.let_go(cx);
+                    } else if cx.has_active_drag() {
+                        // Nothing in the window has taken it, as a session does with a tab.
+                        this.put_down(window, cx);
+                        this.put_down_bar(cx);
+                    }
+                });
+            });
+        };
+        canvas(|_, _, _| (), hears).absolute().size_0()
+    }
+
+    /// Makes what is beside a grip larger and smaller.
+    fn pull(&mut self, event: &MouseMoveEvent, window: &Window, cx: &mut Context<Self>) {
+        if event.pressed_button == Some(MouseButton::Left) {
+            self.drag_gap(event.position, cx);
+            self.pull_bars(event.position, window, cx);
+        } else {
+            self.let_go(cx);
+        }
+    }
+
+    fn let_go(&mut self, cx: &mut Context<Self>) {
+        if self.resizing.take().is_some() {
+            cx.notify();
+        }
+        self.let_go_of_bars(cx);
     }
 
     /// What is held among the tabs.

@@ -151,20 +151,15 @@ impl Workspace {
             .absolute()
             .inset_0()
             .opacity(seen)
-            .on_mouse_move(cx.listener(Self::drag_gap))
-            .on_mouse_up(MouseButton::Left, cx.listener(|this, _, _, cx| this.end_resizing(cx)))
             .child(light::pool(pool, light, cx))
             .children(tiles)
             .children(gaps)
             .children(lands.map(|half| light::landing(half, CORNER, cx)))
     }
 
-    fn drag_gap(&mut self, event: &MouseMoveEvent, _: &mut Window, cx: &mut Context<Self>) {
-        if event.pressed_button != Some(MouseButton::Left) {
-            return self.end_resizing(cx);
-        }
+    pub fn drag_gap(&mut self, to: Point<Pixels>, cx: &mut Context<Self>) {
         let Some(Resizing { tab, gap }) = &self.resizing else { return };
-        let (tab, path, index, share) = (*tab, gap.path.clone(), gap.index, gap.share(event.position));
+        let (tab, path, index, share) = (*tab, gap.path.clone(), gap.index, gap.share(to));
         // Shown at once; the daemon's state says the same a moment later.
         Hub::of(cx).update(cx, |hub, cx| {
             if let Some(tab) = Rc::make_mut(&mut hub.state).tab_mut(tab) {
@@ -173,12 +168,6 @@ impl Workspace {
             }
         });
         request(Request::Resize { tab, path, index, share }, cx);
-    }
-
-    fn end_resizing(&mut self, cx: &mut Context<Self>) {
-        if self.resizing.take().is_some() {
-            cx.notify();
-        }
     }
 
     fn render_tile(

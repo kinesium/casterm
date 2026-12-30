@@ -654,6 +654,7 @@ mod tests {
     use crate::window::island::ask_before_loss;
     use crate::window::sidebar::{Bar, Edge};
     use crate::window::text_scale::TextScale;
+    use crate::window::tiles::GAP;
     use crate::window::workspace::Workspace;
     use crate::window::{commands, take_app_commands, theme};
 
@@ -807,6 +808,9 @@ mod tests {
                 Request::PaneToTab { pane, index } => state.pane_to_tab(pane, index).unwrap(),
                 Request::TabToPane { tab, target, side } => state.tab_to_pane(tab, target, side).unwrap(),
                 Request::MovePane { pane, target, side } => state.move_pane(pane, target, side).unwrap(),
+                Request::Resize { tab, path, index, share } => {
+                    assert!(state.tab_mut(tab).unwrap().layout.resize(&path, index, share));
+                }
                 Request::MoveTab { tab, index, session } => state.move_tab(tab, index, session).unwrap(),
                 Request::Running { panes } => {
                     return json!(panes.iter().map(|pane| self.running.get(pane)).collect::<Vec<_>>());
@@ -1546,6 +1550,32 @@ mod tests {
         desk.pull_on(left - point(px(9.0), px(9.0)));
         desk.let_go(left);
         assert_eq!(desk.panes(1).len(), 3);
+    }
+
+    #[test]
+    fn what_hides_the_window_from_the_pointer_takes_nothing_from_its_hand() {
+        let mut desk = Desk::new();
+        desk.press("cmd-shift-d");
+        let new = desk.state.focused().unwrap();
+        let top = |desk: &mut Desk| desk.bounds(("header", new)).top();
+        let (header, was) = (desk.bounds(("header", new)), top(&mut desk));
+        let (gap, up) = (point(header.center().x, was - px(5.0)), point(px(0.0), px(100.0)));
+
+        // An open island hides all that is behind it, as a web page does.
+        desk.pull(gap, &[gap]);
+        desk.press("cmd-k");
+        desk.pull_on(gap - up);
+        assert!((top(&mut desk) - (was - up.y)).abs() < GAP);
+        desk.let_go(gap - up);
+        assert!(desk.within(0, |it, _, _| it.resizing.is_none()));
+        desk.press("escape");
+
+        let tab = desk.bounds(("tab", 12u64)).center();
+        desk.pull(tab, &[header.center()]);
+        desk.press("cmd-k");
+        desk.pull_on(header.center() + point(px(9.0), px(9.0)));
+        desk.let_go(header.center());
+        assert_eq!(desk.panes(1).len(), 1);
     }
 
     #[test]
