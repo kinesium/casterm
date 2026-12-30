@@ -741,6 +741,8 @@ mod tests {
                 breakpoints: Vec::new(),
                 defined: Ok(Value::Null),
             };
+            // Or the windows take it for one that is away, as soon as the test has run for a moment.
+            desk.says.send(FromDaemon::Connected).unwrap();
             desk.tell();
             desk.cx.run_until_parked();
             // The daemon may say it again before it hears what the windows want.
