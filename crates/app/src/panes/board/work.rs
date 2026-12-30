@@ -2,13 +2,13 @@
 //! what was put off. A note can be handed to an agent, which makes a task of it, and a task that nobody works on goes on
 //! with a new one.
 
-use std::collections::HashSet;
+use std::collections::{HashMap, HashSet};
 use std::path::{Path, PathBuf};
 use std::time::Duration;
 
 use anyhow::Result;
 use casterm_proto::request::NewAgent;
-use casterm_proto::{AgentState, Request};
+use casterm_proto::{AgentState, PaneId, Request, State};
 use gpui_kit::assets::IconName;
 use gpui_kit::component::input::{Input, InputEvent, InputState, Textarea, TextareaState};
 use gpui_kit::component::menu::{ContextMenuExt, PopupMenuItem};
@@ -20,7 +20,7 @@ use super::{branch_for, look};
 use crate::kalfa::work::{self, Becomes, End, Ended, Note, Task as Work, Work as Board};
 use crate::ui::{DragLabel, Pill, elapsed, icon_button, pill, trouble};
 use crate::window::agents;
-use crate::window::hub::{self, Hub, fail, request};
+use crate::window::hub::{self, Hub, ask, fail};
 use crate::window::theme::ActiveTones;
 
 pub struct WorkBoard {
@@ -29,8 +29,9 @@ pub struct WorkBoard {
     /// The new note that is being written, and whether for later.
     adding: Option<(bool, Entity<InputState>, Subscription)>,
     editing: Option<Editing>,
-    /// Notes that an agent got and has made no task of yet.
-    handed: HashSet<String>,
+    /// The cards of notes that an agent got and has made no task of yet, and of tasks that one is to go on with, with the
+    /// agent's pane once it has one.
+    handed: HashMap<String, Option<PaneId>>,
     focus: FocusHandle,
     _ask: Task<()>,
     _watch: Task<()>,
@@ -86,7 +87,7 @@ impl WorkBoard {
             known: Known::NotYet,
             adding: None,
             editing: None,
-            handed: HashSet::new(),
+            handed: HashMap::new(),
             focus,
             _ask: Task::ready(()),
             _watch: Task::ready(()),
@@ -117,7 +118,11 @@ impl WorkBoard {
             Err(error) => Known::Trouble(format!("{error:#}")),
         };
         if let Known::There(board) = &self.known {
-            self.handed.retain(|id| board.notes.iter().chain(&board.later).any(|note| note.id == *id));
+            let state = hub::state(cx);
+            let notes = board.notes.iter().chain(&board.later).map(note_card);
+            let tasks = board.in_work.iter().filter(|task| task.pane(&state).is_none()).map(task_card);
+            let waiting: HashSet<String> = notes.chain(tasks).collect();
+            self.handed.retain(|card, _| waiting.contains(card));
             if !was_there {
                 self.follow(cx);
             }
@@ -225,8 +230,47 @@ impl WorkBoard {
         self.change(cx, move |root| work::put(root, &note, becomes));
     }
 
+    /// The agent that has a card, for as long as its pane is there; none in it before the daemon says which that is.
+    fn agent_of(&self, card: &str, state: &State) -> Option<Option<PaneId>> {
+        let is_there = |id: &PaneId| state.panes.get(id).is_some_and(|pane| pane.exited.is_none());
+        self.handed.get(card).copied().filter(|pane| pane.as_ref().is_none_or(is_there))
+    }
+
+    /// Goes to the agent that has a card, if one has.
+    fn go_to_agent(&self, card: &str, cx: &mut Context<Self>) -> bool {
+        let agent = self.agent_of(card, &hub::state(cx));
+        if let Some(Some(pane)) = agent {
+            hub::focus(pane, cx);
+        }
+        agent.is_some()
+    }
+
+    /// Starts an agent on what a card is about.
+    fn start_agent(&mut self, card: String, agent: NewAgent, cx: &mut Context<Self>) {
+        let started = ask(Request::NewAgent(agent), cx);
+        self.handed.insert(card.clone(), None);
+        cx.notify();
+        cx.spawn(async move |this, cx| {
+            let started = started.await;
+            let _ = this.update(cx, |this, cx| {
+                match started {
+                    Ok(answer) => drop(this.handed.insert(card, answer["pane"].as_u64())),
+                    Err(error) => {
+                        this.handed.remove(&card);
+                        fail(error, cx);
+                    }
+                }
+                cx.notify();
+            });
+        })
+        .detach();
+    }
+
     /// Hands a note to an agent, which makes a task of it.
     fn hand_over(&mut self, note: &Note, worktree: bool, cx: &mut Context<Self>) {
+        if self.go_to_agent(&note_card(note), cx) {
+            return;
+        }
         let (id, text) = (&note.id, [note.title(), &note.details()].join("\n\n"));
         let prompt = format!(
             "{}\n\nThis is note {id} of kalfa: start a task for it, and then say so in the note with \
@@ -235,13 +279,17 @@ impl WorkBoard {
         );
         let worktree = worktree.then(|| branch_for(note.title()));
         let cwd = Some(self.root.clone());
-        request(Request::NewAgent(NewAgent { prompt: Some(prompt), cwd, worktree, ..NewAgent::default() }), cx);
-        self.handed.insert(id.clone());
-        cx.notify();
+        self.start_agent(note_card(note), NewAgent { prompt: Some(prompt), cwd, worktree, ..NewAgent::default() }, cx);
     }
 
     /// Has a new agent go on with a task, where its branch is checked out.
-    fn go_on(&self, task: &Work, cx: &mut Context<Self>) {
+    fn go_on(&mut self, task: &Work, cx: &mut Context<Self>) {
+        let card = task_card(task);
+        if self.go_to_agent(&card, cx) {
+            return;
+        }
+        self.handed.insert(card.clone(), None);
+        cx.notify();
         let (root, branch, id) = (self.root.clone(), task.branch.clone(), &task.id);
         let prompt = format!(
             "Go on with task {id} of kalfa: `kalfa planner task switch {id}` makes it this session's, and says where it \
@@ -250,11 +298,9 @@ impl WorkBoard {
         let place = cx.background_spawn(async move {
             branch.and_then(|branch| casterm_git::checkout_of(&root, &branch)).unwrap_or(root)
         });
-        cx.spawn(async move |_, cx| {
-            let cwd = Some(place.await);
-            cx.update(|cx| {
-                request(Request::NewAgent(NewAgent { prompt: Some(prompt), cwd, ..NewAgent::default() }), cx);
-            });
+        cx.spawn(async move |this, cx| {
+            let agent = NewAgent { prompt: Some(prompt), cwd: Some(place.await), ..NewAgent::default() };
+            let _ = this.update(cx, |this, cx| this.start_agent(card, agent, cx));
         })
         .detach();
     }
@@ -286,7 +332,8 @@ impl WorkBoard {
             return Textarea::new(&editing.input).into_any_element();
         }
         let ink = cx.tones().ink;
-        let is_handed = self.handed.contains(&note.id);
+        let card = note_card(note);
+        let is_handed = self.agent_of(&card, &hub::state(cx)).is_some();
         let foot = match &note.condition {
             _ if is_handed => Some("An agent has it".to_owned()),
             Some(condition) if is_later => Some(format!("When {condition}")),
@@ -294,7 +341,7 @@ impl WorkBoard {
         };
         let title: SharedString = note.title().to_owned().into();
         let (view, own, handing, dragged) = (cx.entity(), note.clone(), note.clone(), DraggedNote(note.clone()));
-        look::card(format!("note-{}", note.id), title.clone(), &note.details(), cx)
+        look::card(card, title.clone(), &note.details(), cx)
             .children(foot.map(|foot| div().text_size(px(12.0)).text_color(ink.faint).child(foot)))
             .when(!is_handed, |card| {
                 card.child(look::offer("Hand to an agent", cx).on_click(cx.listener(move |this, _, _, cx| {
@@ -358,11 +405,13 @@ impl WorkBoard {
     fn render_task(&self, task: &Work, cx: &mut Context<Self>) -> AnyElement {
         let (state, ink) = (hub::state(cx), cx.tones().ink);
         let agent = task.pane(&state).and_then(|pane| Some((pane.id, pane.agent.as_ref()?)));
-        let next = task.next_step().map(|step| format!("Next: {step}"));
+        let (name, next) = (task_card(task), task.next_step().map(|step| format!("Next: {step}")));
+        let is_handed = self.agent_of(&name, &state).is_some();
         let words = match &agent {
             // Its own words while it works say what stands on the card already.
             Some((_, agent)) if agent.state == AgentState::Blocked => agents::words(agent),
             Some((_, agent)) => agents::state_in_words(agent.state),
+            None if is_handed => "An agent has it".into(),
             None => "Nobody works on it".into(),
         };
         let foot = h_flex()
@@ -372,10 +421,13 @@ impl WorkBoard {
             .children(agent.as_ref().map(|(_, agent)| agents::light(agent.state, cx)))
             .child(div().flex_1().min_w_0().truncate().child(words))
             .children(task.steps().map(|(done, all)| div().flex_none().child(format!("{done}/{all}"))));
-        let card = look::card(format!("task-{}", task.id), task.goal.clone(), &next.unwrap_or_default(), cx);
+        let card = look::card(name.clone(), task.goal.clone(), &next.unwrap_or_default(), cx);
         let card = card.child(foot.mt(px(2.0)));
         match agent {
             Some((pane, _)) => card.on_click(move |_, _, cx| hub::focus(pane, cx)),
+            None if is_handed => card.on_click(cx.listener(move |this, _, _, cx| {
+                this.go_to_agent(&name, cx);
+            })),
             None => {
                 let task = task.clone();
                 card.child(
@@ -416,6 +468,14 @@ impl WorkBoard {
             )
             .into_any_element()
     }
+}
+
+fn note_card(note: &Note) -> String {
+    format!("note-{}", note.id)
+}
+
+fn task_card(task: &Work) -> String {
+    format!("task-{}", task.id)
 }
 
 impl Render for WorkBoard {
