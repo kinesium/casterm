@@ -10,8 +10,12 @@ use crate::ui::IconButton;
 use crate::window::theme::ActiveTones;
 
 /// The columns beside each other.
+///
+/// The board and its [`cards`] each scroll along their own axis only: otherwise the board takes scrolling down a
+/// column as scrolling sideways, and moves with it.
 pub fn board(columns: Vec<AnyElement>) -> Stateful<Div> {
-    h_flex().id("board").size_full().items_start().overflow_x_scroll().p(px(14.0)).gap(px(14.0)).children(columns)
+    let board = h_flex().id("board").size_full().items_start().overflow_x_scroll().restrict_scroll_to_axis();
+    board.p(px(14.0)).gap(px(14.0)).children(columns)
 }
 
 /// A column with what is over its cards, which it holds in [`cards`].
@@ -23,7 +27,7 @@ pub fn column(id: usize, name: &str, count: usize, add: Option<IconButton>, cx: 
 }
 
 pub fn cards(column: usize, cx: &App) -> Stateful<Div> {
-    let cards = v_flex().id(("cards", column)).flex_1().min_h_0().overflow_y_scroll();
+    let cards = v_flex().id(("cards", column)).flex_1().min_h_0().overflow_y_scroll().restrict_scroll_to_axis();
     cards.gap_2().p_1().rounded(cx.theme().radius_lg)
 }
 
