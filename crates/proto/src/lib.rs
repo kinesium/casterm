@@ -29,4 +29,4 @@ pub use layout::{Axis, Layout, Side};
 pub use location::Location;
 pub use request::Request;
 pub use review::Revert;
-pub use state::{Over, Pane, PaneContent, PaneId, Remote, Session, SessionId, State, Tab, TabId};
+pub use state::{AfterTurn, Over, Pane, PaneContent, PaneId, Remote, Session, SessionId, State, Tab, TabId, Then};

@@ -3,7 +3,7 @@
 A native terminal for working with agents.
 Your sessions, tabs and panes live in a daemon, so closing a window ends nothing, and beside the terminals there is what you would otherwise leave them for: an editor, git, pull requests, tests, a debugger, databases, HTTP requests, containers, a browser, a board, notes and a canvas.
 
-It runs any agent CLI, shows which of them work and which wait for you, and works best with [Castro](https://github.com/todor-jovanovski/castro).
+It runs any agent CLI, shows which of them work and which wait for you, and works best with [Castro](https://github.com/kinesium/castro).
 
 <picture>
   <source media="(prefers-color-scheme: light)" srcset="assets/day.webp">
@@ -109,8 +109,12 @@ casterm help browser                     # everything it can do
 ```
 
 - `casterm mcp` is the MCP server, for agents that take it by hand: `codex mcp add casterm -- casterm mcp`.
+- `casterm prompt` gives another agent its next prompt once its turn has ended, where `casterm send` types into whatever is there.
 - `casterm skill` prints the skill.
 - The socket takes a line of JSON for each request: `{"id":1,"method":"browser","params":{"action":"look"}}`. Its path is in `CASTERM_SOCKET`, and the agent's own pane in `CASTERM_PANE`.
+
+With [kalfa](https://github.com/kinesium/kalfa), agents give each other work, and Casterm has the sessions for it: a worker starts beside your other sessions without moving you, its result comes to the agent that gave the work, and it closes once it is done and you are elsewhere.
+There is nothing to set up: every pane says so to kalfa (`KALFA_HOST`), and `casterm kalfa` answers it.
 
 ## Working on it
 
