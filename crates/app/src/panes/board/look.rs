@@ -48,7 +48,7 @@ pub fn card(id: impl Into<SharedString>, title: impl Into<SharedString>, details
 }
 
 /// What a card offers while the pointer is on it.
-pub fn offer(words: &'static str, cx: &App) -> Stateful<Div> {
+pub fn offer(words: &'static str, icon: IconName, cx: &App) -> Stateful<Div> {
     let tones = *cx.tones();
     h_flex()
         .id(words)
@@ -59,6 +59,6 @@ pub fn offer(words: &'static str, cx: &App) -> Stateful<Div> {
         .text_color(tones.ink.soft)
         .group_hover("card", |offer| offer.h(px(22.0)).mt_1())
         .hover(|offer| offer.text_color(tones.ink.text))
-        .child(Icon::new(IconName::Bot).size(px(13.0)))
+        .child(Icon::new(icon).size(px(13.0)))
         .child(words)
 }

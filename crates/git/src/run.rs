@@ -226,9 +226,11 @@ mod tests {
         git(&["init", "-q", "--bare", &remote.path().to_string_lossy()]);
         git(&["remote", "add", "origin", &remote.path().to_string_lossy()]);
         git(&["config", "push.default", "simple"]);
+        // An agent's shell may refuse to push to main.
+        git(&["switch", "-q", "-c", "trunk"]);
         git(&["commit", "-q", "--allow-empty", "-m", "First"]);
         repo.push(false).unwrap();
-        git(&["switch", "-q", "-c", "fix", "origin/main"]);
+        git(&["switch", "-q", "-c", "fix", "origin/trunk"]);
         git(&["commit", "-q", "--allow-empty", "-m", "Second"]);
 
         let destination = repo.destination("fix");
@@ -237,7 +239,7 @@ mod tests {
         repo.push(false).unwrap();
         assert_eq!(repo.ahead_of(&destination), Some(0));
         assert_eq!(git(&["rev-parse", "--abbrev-ref", "@{upstream}"]).trim(), "origin/fix");
-        assert_eq!(git(&["rev-parse", "origin/main"]), git(&["rev-parse", "HEAD~1"]), "main stays where it is");
+        assert_eq!(git(&["rev-parse", "origin/trunk"]), git(&["rev-parse", "HEAD~1"]), "trunk stays where it is");
         git(&["commit", "-q", "--allow-empty", "-m", "Third"]);
         assert_eq!(repo.ahead_of(&repo.destination("fix")), Some(1));
         repo.push(false).unwrap();

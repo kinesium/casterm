@@ -115,8 +115,12 @@ casterm help browser                     # everything it can do
 
 With [kalfa](https://github.com/kinesium/kalfa), agents give each other work, and Casterm has the sessions for it: a worker starts beside your other sessions without moving you, its result comes to the agent that gave the work, and it closes once it is done and you are elsewhere.
 There is nothing to set up: every pane says so to kalfa (`KALFA_HOST`), and `casterm kalfa` answers it.
-A project's board then has a second view, next to the one with your cards, for their work: notes of what is to be done, the tasks in work with the light of the agent that has each, and what is done.
-Hand a note to an agent and it becomes its task; click a task and you are with its agent.
+A project's board is then the one list of its work, which you and your agents share.
+What you begin with a prompt is there as in progress, with the light of the agent that has it, and moves to For you when that asks you something or has ended its turn.
+What you write down waits in To do until you drag it to In progress, hand it to an agent or tell one to take it up, and is then its task.
+Click a card and you are with its agent; drag it to Done and it is.
+The list is kalfa's, so it is the same in Castro, in Claude Code and in any shell, with or without Casterm.
+The cards that a board had before go into it as you first open it, and their file stays beside it as `board.before-kalfa.md`.
 
 ## Working on it
 

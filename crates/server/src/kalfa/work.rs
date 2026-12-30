@@ -1,7 +1,6 @@
 //! The notes and tasks of a project, for its board. kalfa is asked for them and told what the user changes, as its
 //! contract says; its files are never read here, since their form is its own.
 
-use std::collections::HashSet;
 use std::io::{ErrorKind, Write};
 use std::path::{Path, PathBuf};
 use std::process::Stdio;
@@ -9,7 +8,7 @@ use std::str::FromStr;
 
 use anyhow::{Context, Result, anyhow, bail};
 use casterm_proto::environment::program;
-use casterm_proto::{Pane, PaneId, State, paths};
+use casterm_proto::{AgentState, Pane, PaneId, State, paths};
 use jiff::Timestamp;
 use jiff::civil::Date;
 use jiff::tz::TimeZone;
@@ -17,7 +16,7 @@ use serde::de::DeserializeOwned;
 use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
 
-use super::host::HOST;
+use super::{HOST, cards};
 
 /// How many of those that are done are worth a look.
 const LAST_DONE: usize = 12;
@@ -134,13 +133,36 @@ struct Session {
     id: String,
 }
 
-/// What there is to do in a project, as its board has it.
+/// What there is to do in a project, as its board has it. A note and the task that it became are one piece of work, and
+/// here once.
 #[derive(Clone, Debug, Default, PartialEq)]
 pub struct Work {
     pub notes: Vec<Note>,
-    pub in_work: Vec<Task>,
+    /// Whether one of them is in progress or waits for the user, its agent says.
+    pub open: Vec<Task>,
+    /// What ended and waits for the user's yes to it.
+    pub results: Vec<Outcome>,
     pub done: Vec<Ended>,
     pub later: Vec<Note>,
+    /// Why cards that the board had in a file are not here.
+    pub trouble: Option<String>,
+}
+
+/// A task that has ended, of a note that has not: its result waits for the user, or it did not reach its end.
+#[derive(Clone, Debug, PartialEq)]
+pub struct Outcome {
+    pub note: Note,
+    pub task: Task,
+}
+
+/// Where a piece of work stands on the board.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Column {
+    ToDo,
+    InProgress,
+    ForYou,
+    Done,
+    Later,
 }
 
 #[derive(Clone, Debug, PartialEq)]
@@ -236,6 +258,11 @@ impl Note {
     fn is_closed(&self) -> bool {
         matches!(self.state, NoteState::Done | NoteState::Dropped)
     }
+
+    /// Whether it is for later.
+    pub fn is_put_off(&self) -> bool {
+        self.state == NoteState::Deferred
+    }
 }
 
 impl Task {
@@ -247,6 +274,16 @@ impl Task {
 
     pub fn next_step(&self) -> Option<&str> {
         self.live.steps.iter().find(|step| !step.done).map(|step| step.text.as_str())
+    }
+
+    /// An open one waits for the user while its agent asks them something or has ended its turn. One that no agent has
+    /// is in progress still, and only rests.
+    pub fn column(&self, state: &State) -> Column {
+        let agent = self.pane(state).and_then(|pane| pane.agent.as_ref());
+        match agent {
+            Some(agent) if agent.state != AgentState::Working => Column::ForYou,
+            _ => Column::InProgress,
+        }
     }
 
     /// The pane of the agent that works on it, where one is open.
@@ -281,8 +318,18 @@ fn seconds(time: &str) -> Option<u64> {
     u64::try_from(time.as_second()).ok()
 }
 
-/// The work in the project at a root. None where the user has no kalfa, or has it keep no tasks.
+/// The work in the project at a root. None where the user has no kalfa, or has it keep no tasks. Cards that its board had
+/// in a file go into it first.
 pub fn of(root: &Path) -> Result<Option<Work>> {
+    let Some(work) = asked(root)? else { return Ok(None) };
+    match cards::take_in(root) {
+        Ok(true) => asked(root),
+        Ok(false) => Ok(Some(work)),
+        Err(error) => Ok(Some(Work { trouble: Some(format!("{error:#}")), ..work })),
+    }
+}
+
+fn asked(root: &Path) -> Result<Option<Work>> {
     let folder = root.to_string_lossy();
     let (notes, tasks) = std::thread::scope(|scope| {
         let tasks = scope.spawn(|| ask::<Tasks>(root, &["planner", "task", "list"], None));
@@ -307,26 +354,34 @@ pub fn watched() -> Vec<PathBuf> {
 }
 
 fn lay_out(Notes { notes, places }: Notes, tasks: Vec<Task>) -> Work {
-    let (mut in_work, closed): (Vec<_>, Vec<_>) = tasks.into_iter().partition(|task| task.status == TaskStatus::Open);
-    in_work.sort_by(|one, other| other.updated.cmp(&one.updated));
+    let (mut open, mut closed): (Vec<_>, Vec<_>) = tasks.into_iter().partition(|task| task.status == TaskStatus::Open);
+    open.sort_by(|one, other| other.updated.cmp(&one.updated));
 
     let here = places.into_iter().find(|place| !place.folders.is_empty());
     let is_here = |note: &Note| here.as_ref().is_some_and(|here| here.layer == note.layer && here.key == note.key);
     let is_known = |note: &Note| note.state != NoteState::Other;
-    let known: HashSet<&str> = in_work.iter().chain(&closed).map(|task| task.id.as_str()).collect();
-    // One that became a task is on the board as that.
-    let began = |note: &Note| note.task.as_ref().is_some_and(|task| task.key.is_none() && known.contains(&*task.id));
-    let mut notes: Vec<Note> =
-        notes.into_iter().filter(|note| is_here(note) && is_known(note) && !began(note)).collect();
+    let names = |note: &Note, id: &str| note.task.as_ref().is_some_and(|task| task.key.is_none() && task.id == id);
+    let mut notes: Vec<Note> = notes.into_iter().filter(|note| is_here(note) && is_known(note)).collect();
     notes.sort_by(|one, other| other.made.at.cmp(&one.made.at));
 
-    let (ended, open): (Vec<_>, Vec<_>) = notes.into_iter().partition(Note::is_closed);
-    let (later, notes) = open.into_iter().partition(|note| note.state == NoteState::Deferred);
+    // One that became a task is on the board as that, and waits for the user where only the task has ended.
+    notes.retain(|note| !open.iter().any(|task| names(note, &task.id)));
+    let (began, notes): (Vec<_>, Vec<_>) =
+        notes.into_iter().partition(|note| closed.iter().any(|task| names(note, &task.id)));
+    let mut results = Vec::new();
+    for note in began.into_iter().filter(|note| !note.is_closed()) {
+        if let Some(at) = closed.iter().position(|task| names(&note, &task.id)) {
+            results.push(Outcome { note, task: closed.remove(at) });
+        }
+    }
+
+    let (ended, waiting): (Vec<_>, Vec<_>) = notes.into_iter().partition(Note::is_closed);
+    let (later, notes) = waiting.into_iter().partition(|note| note.state == NoteState::Deferred);
     let ended = ended.into_iter().filter(|note| note.state == NoteState::Done).map(Ended::Note);
     let mut done: Vec<Ended> = closed.into_iter().map(Ended::Task).chain(ended).collect();
     done.sort_by_key(|ended| std::cmp::Reverse(ended.at()));
     done.truncate(LAST_DONE);
-    Work { notes, in_work, done, later }
+    Work { notes, open, results, done, later, trouble: None }
 }
 
 /// Writes down what the user wants done.
@@ -335,6 +390,61 @@ pub fn add(root: &Path, words: &str, is_later: bool) -> Result<()> {
     // As one argument, or words that begin with a dash would count as another option.
     let words = format!("--words={words}");
     tell(root, &["planner", "note", "add", "--operator", "--state", state, &words], None)
+}
+
+/// Writes down what an agent found, which it can do without the user's rights.
+pub fn add_by_agent(root: &Path, text: &str, is_later: bool) -> Result<()> {
+    let state = if is_later { "deferred" } else { "inbox" };
+    let (title, body) = text.trim().split_once('\n').unwrap_or((text.trim(), ""));
+    tell(root, &["planner", "note", "add", "--state", state, &format!("--title={}", title.trim())], Some(body))
+}
+
+/// Puts a note elsewhere for an agent. kalfa refuses what is only the user's to do.
+pub fn put_by_agent(root: &Path, note: &Note, becomes: Becomes) -> Result<()> {
+    let (state, result) = match becomes {
+        Becomes::ToDo => ("inbox", None),
+        Becomes::Later => ("deferred", None),
+        Becomes::Done => ("done", Some("--result=Marked done on the board")),
+        Becomes::Dropped => ("dropped", Some("--result=Dropped on the board")),
+    };
+    let change = ["planner", "note", "change", &note.id, "--state", state];
+    tell(root, &change.into_iter().chain(result).collect::<Vec<_>>(), None)
+}
+
+/// Makes the task of a note, on a branch of its own or on none, and answers with its name. The two are one piece of work
+/// from then on.
+pub fn start(root: &Path, note: &Note, branch: Option<&str>) -> Result<String> {
+    #[derive(Deserialize)]
+    struct Started {
+        task: Named,
+    }
+    #[derive(Deserialize)]
+    struct Named {
+        id: String,
+    }
+    let branch = branch.map_or_else(|| "--no-branch".to_owned(), |branch| format!("--branch={branch}"));
+    let started = ask::<Started>(root, &["planner", "task", "start", "--note", &note.id, &branch], None);
+    let started = started.map_err(|error| {
+        let is_old = error.to_string().contains("--note");
+        if is_old { anyhow!("this needs a newer kalfa, which `castro update` brings") } else { error }
+    })?;
+    Ok(started.ok_or_else(gone)?.task.id)
+}
+
+/// Ends a task on the user's word.
+pub fn finish(root: &Path, task: &str) -> Result<()> {
+    let close = "**Done:** The user marked it done on the board.\n\n**Done when:** holds - the user says so.\n";
+    run(root, &["planner", "task", "close", "--task", task], Some(close))?.map(drop).ok_or_else(gone)
+}
+
+/// Opens a task again that has ended.
+pub fn reopen(root: &Path, task: &str) -> Result<()> {
+    run(root, &["planner", "task", "reopen", "--task", task], None)?.map(drop).ok_or_else(gone)
+}
+
+/// Has a note begin anew, without the task that ended.
+pub fn begin_anew(root: &Path, note: &Note) -> Result<()> {
+    change(root, note, json!({ "state": "inbox", "task": null }))
 }
 
 /// Keeps what the user made of a note's text.
@@ -360,14 +470,24 @@ fn change(root: &Path, note: &Note, set: Value) -> Result<()> {
 }
 
 fn tell(root: &Path, arguments: &[&str], document: Option<&str>) -> Result<()> {
-    ask::<Value>(root, arguments, document)?.map(drop).ok_or_else(|| anyhow!("kalfa keeps no notes here any more"))
+    ask::<Value>(root, arguments, document)?.map(drop).ok_or_else(gone)
+}
+
+fn gone() -> anyhow::Error {
+    anyhow!("kalfa keeps no work here any more")
 }
 
 /// What kalfa answers with. None where there is no kalfa, or not the Module that is asked.
-fn ask<T: DeserializeOwned>(root: &Path, arguments: &[&str], document: Option<&str>) -> Result<Option<T>> {
+pub(super) fn ask<T: DeserializeOwned>(root: &Path, arguments: &[&str], document: Option<&str>) -> Result<Option<T>> {
+    let answer = run(root, &[arguments, &["--json"]].concat(), document)?;
+    answer.map(|answer| serde_json::from_slice(&answer).context("what kalfa answered")).transpose()
+}
+
+/// What kalfa prints.
+fn run(root: &Path, arguments: &[&str], document: Option<&str>) -> Result<Option<Vec<u8>>> {
     let start = |name: &str| {
         let mut kalfa = program(name);
-        kalfa.args(arguments).arg("--json").current_dir(root).stdout(Stdio::piped()).stderr(Stdio::piped());
+        kalfa.args(arguments).current_dir(root).stdout(Stdio::piped()).stderr(Stdio::piped());
         kalfa.stdin(if document.is_some() { Stdio::piped() } else { Stdio::null() }).spawn()
     };
     // Its installer puts it in a folder that not every shell looks in.
@@ -386,7 +506,7 @@ fn ask<T: DeserializeOwned>(root: &Path, arguments: &[&str], document: Option<&s
     }
     let answer = kalfa.wait_with_output()?;
     if answer.status.success() {
-        return serde_json::from_slice(&answer.stdout).map(Some).context("what kalfa answered");
+        return Ok(Some(answer.stdout));
     }
     let said = String::from_utf8_lossy(&answer.stderr);
     if said.contains("is off here") {
@@ -423,6 +543,8 @@ mod tests {
                 note("n7", "inbox", json!({ "title": "It began elsewhere", "task": { "id": "tide", "key": "github.com/ana/other" } })),
                 note("n8", "inbox", json!({ "title": "For every project", "layer": "personal", "key": null })),
                 note("n9", "of a newer kalfa", json!({ "title": "Not known" })),
+                note("n0", "inbox", json!({ "title": "The keys", "task": { "id": "keys" } })),
+                note("n1a", "done", json!({ "title": "The page", "task": { "id": "page" }, "closed": { "at": "2026-12-07" } })),
             ],
             "places": [
                 { "layer": "personal", "shared": false, "dir": "/m/personal/notes", "form": 2 },
@@ -464,18 +586,20 @@ mod tests {
     #[test]
     fn the_work_of_a_project_lies_in_its_columns_the_latest_first() {
         let (notes, tasks) = documents();
-        let Work { notes, in_work, done, later } = lay_out(notes, tasks);
+        let Work { notes, open, results, done, later, .. } = lay_out(notes, tasks);
         let titles = |notes: &[Note]| notes.iter().map(|note| note.title().to_owned()).collect::<Vec<_>>();
         assert_eq!(titles(&notes), ["It began elsewhere", "The menu jumps", "The tax"]);
         assert_eq!(titles(&later), ["Dark mode"]);
-        assert_eq!(in_work.iter().map(|task| &*task.id).collect::<Vec<_>>(), ["tide", "photos"]);
-        assert_eq!(in_work[0].steps(), Some((1, 2)));
-        assert_eq!((in_work[0].next_step(), in_work[1].next_step()), (Some("Draw it"), None));
+        assert_eq!(open.iter().map(|task| &*task.id).collect::<Vec<_>>(), ["tide", "photos"]);
+        assert_eq!(open[0].steps(), Some((1, 2)));
+        assert_eq!((open[0].next_step(), open[1].next_step()), (Some("Draw it"), None));
+        // Its task has ended and it has not, so the user has not said yes to it.
+        let waiting: Vec<_> = results.iter().map(|ended| (ended.note.title(), &*ended.task.id)).collect();
+        assert_eq!(waiting, [("The keys", "keys")]);
+        let stopped = End::Stopped { reason: "unclear-goal".into() };
+        assert_eq!(results[0].task.end, Some(stopped));
         let ended: Vec<&str> = done.iter().map(Ended::title).collect();
-        assert_eq!(ended, ["The goal of page", "The hours", "The goal of keys"]);
-        let ends: Vec<_> =
-            done.iter().map(|it| if let Ended::Task(task) = it { task.end.clone() } else { None }).collect();
-        assert_eq!(ends, [Some(End::Design), None, Some(End::Stopped { reason: "unclear-goal".into() })]);
+        assert_eq!(ended, ["The goal of page", "The hours"]);
     }
 
     #[test]
@@ -541,5 +665,12 @@ mod tests {
         let state = State { panes: panes.into_iter().map(|pane| (pane.id, pane)).collect(), ..State::default() };
         assert_eq!(tasks[1].pane(&state).map(|pane| pane.id), Some(7));
         assert_eq!(tasks[0].pane(&state), None);
+
+        // Its turn has ended, so it is the user's.
+        assert_eq!(tasks[1].column(&state), Column::ForYou);
+        assert_eq!(tasks[0].column(&state), Column::InProgress);
+        let mut state = state;
+        state.panes.get_mut(&7).unwrap().agent = Some(agent(AgentState::Working));
+        assert_eq!(tasks[1].column(&state), Column::InProgress);
     }
 }

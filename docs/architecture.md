@@ -206,10 +206,17 @@ phone, browser ┘   (WebSocket for these)  └─ state and screens on disk
 - **Boards, notes and canvases are plain files** in formats others know: Obsidian's Kanban, Markdown and Excalidraw.
   Agents edit them with the tools they have, and whatever shows them follows the file.
   They live in the user's `~/.casterm/projects`, or in a project's own `.casterm` folder where it has one, so a repository never gets files nobody asked for.
-- **The work that agents know of is kalfa's, and the board shows it beside the user's cards.**
-  A task moves as its agent goes on and a card as the user moves it, so the two are views of their own rather than one list.
-  The board opens on the cards where there are any: nothing that the user wrote goes out of sight because they got kalfa.
-  The window runs `kalfa` for it, as it runs git, and never reads its files, whose form is kalfa's to change.
+- **A project has one board, and with kalfa that is kalfa's list of its work.**
+  Two views, one for the user's cards and one for the agents' tasks, had them look in both and carry work over by hand.
+  The list is kalfa's and not Casterm's, since agents have to have it in any terminal; Casterm keeps nothing of its own beside it, not even what is in which column.
+  A note and the task that it became are one card, and what moves that is what happens: it is For you while its agent asks something or has ended its turn, as the daemon knows of every agent.
+  So a drag does only what kalfa has a step for, such as making the task of a note, which happens before its agent starts, or ending one.
+  The daemon and the window run `kalfa` for it, as they run git, and never read its files, whose form is kalfa's to change.
+  What asks through the command line or MCP may be an agent, so it gets none of the user's rights there: kalfa refuses what is only theirs.
+- **Cards from before kalfa go into its list as the board is first asked for.**
+  The user's file is set aside and not deleted.
+  That of a repository with a `.casterm` of its own is its team's and stays, and its cards are known again by their text, so each comes once.
+  Without kalfa the file is the board, as is any that is opened by its path.
 - **Git is the user's git.**
   Casterm runs it rather than a library, so hooks, signing, credentials and configuration hold.
   An app opened from the Finder has none of the variables that the user's shell sets, so what is run for them gets those from their login shell, which is read once.
@@ -324,8 +331,8 @@ Each file starts with what it is, so `head -1` of a folder's files is its table 
 | Which agents are known, and how | `server/src/agents/rules.toml` |
 | How an agent's question and its answers are read, and how one is given | `server/src/agents/questions.rs` |
 | What waits for an agent's turn to end, and when it counts as ended | `server/src/agents/turns.rs` |
-| What kalfa asks of Casterm | `app/src/kalfa/host.rs` |
-| The notes and tasks of a project, which Casterm asks kalfa for | `app/src/kalfa/work.rs`; how the board shows them, `work.rs` in `app/src/panes/board`, beside the user's own cards in `cards.rs` |
+| What kalfa asks of Casterm | `app/src/kalfa.rs` |
+| The work of a project, which Casterm asks kalfa for | `server/src/kalfa/work.rs`, and the cards from before it in `cards.rs` there; how the board shows it, `work.rs` in `app/src/panes/board`, and a board in a file, `cards.rs` there; what agents ask of a board, `server/src/boards.rs` |
 | What agents show the user, and what they are told of it | `server/src/reviews.rs` and `server/src/locations.rs` |
 | What is asked of GitHub, and what is done there | `git/src/github`, whose queries call each field by the name it has in the types beside them |
 | How a job's log is told apart by its steps | `git/src/github/log.rs` |

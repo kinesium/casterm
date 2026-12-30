@@ -1250,6 +1250,7 @@ dependencies = [
  "casterm-term",
  "flate2",
  "flume",
+ "jiff 1.1.1",
  "libc",
  "lz4_flex",
  "markdown",
