@@ -395,12 +395,15 @@ pub fn rows<V: 'static, E: IntoElement>(
 /// Follows the mouse while something is dragged.
 pub struct DragLabel {
     words: SharedString,
+    /// Where it is, seen from the corner of what is dragged, which may be much larger.
+    at: Point<Pixels>,
     is_shown: Box<dyn Fn(&App) -> bool>,
 }
 
 impl DragLabel {
-    pub fn new(words: SharedString) -> Self {
-        Self { words, is_shown: Box::new(|_| true) }
+    /// One that is held a little behind its beginning, for something that was taken at `grip`.
+    pub fn new(words: SharedString, grip: Point<Pixels>) -> Self {
+        Self { words, at: grip - point(px(24.0), px(14.0)), is_shown: Box::new(|_| true) }
     }
 
     /// Shows it only while something holds.
@@ -412,7 +415,7 @@ impl DragLabel {
 impl Render for DragLabel {
     fn render(&mut self, _: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
         let tones = cx.tones();
-        div().when((self.is_shown)(cx), |label| {
+        div().relative().left(self.at.x).top(self.at.y).when((self.is_shown)(cx), |label| {
             label
                 .px(px(10.0))
                 .py(px(5.0))

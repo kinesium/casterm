@@ -333,7 +333,7 @@ Each file starts with what it is, so `head -1` of a folder's files is its table 
 | How an agent's question and its answers are read, and how one is given | `server/src/agents/questions.rs` |
 | What waits for an agent's turn to end, and when it counts as ended | `server/src/agents/turns.rs` |
 | What kalfa asks of Casterm | `app/src/kalfa.rs` |
-| The work of a project, which Casterm asks kalfa for | `server/src/kalfa/work.rs`, and the cards from before it in `cards.rs` there; how the board shows it, `work.rs` in `app/src/panes/board`, and a board in a file, `cards.rs` there; what agents ask of a board, `server/src/boards.rs` |
+| The work of a project, which Casterm asks kalfa for | `server/src/kalfa/work.rs`, and the cards from before it in `cards.rs` there; how the board shows it, `work.rs` in `app/src/panes/board`, and a board in a file, `cards.rs` there; how cards are carried on both, `held.rs` there; what agents ask of a board, `server/src/boards.rs` |
 | What agents show the user, and what they are told of it | `server/src/reviews.rs` and `server/src/locations.rs` |
 | What is asked of GitHub, and what is done there | `git/src/github`, whose queries call each field by the name it has in the types beside them |
 | How a job's log is told apart by its steps | `git/src/github/log.rs` |

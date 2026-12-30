@@ -270,7 +270,9 @@ impl Workspace {
                     .map(|branch| div().min_w_0().truncate().text_size(px(12.0)).text_color(ink.faint).child(branch)),
             )
             .on_click(cx.listener(move |this, _, _, cx| this.go_to_session(id, cx)))
-            .on_drag(DraggedSession { id, name }, |dragged, _, _, cx| cx.new(|_| DragLabel::new(dragged.name.clone())))
+            .on_drag(DraggedSession { id, name }, |dragged, grip, _, cx| {
+                cx.new(|_| DragLabel::new(dragged.name.clone(), grip))
+            })
             .context_menu(move |menu, _, _| {
                 let this = this.clone();
                 let rename = PopupMenuItem::new("Rename").on_click(move |_, _, cx| rename_session(id, cx));

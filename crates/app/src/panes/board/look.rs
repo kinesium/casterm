@@ -9,21 +9,12 @@ use gpui_kit::*;
 use crate::ui::IconButton;
 use crate::window::theme::ActiveTones;
 
-/// The columns beside each other.
-///
-/// The board and its [`cards`] each scroll along their own axis only: otherwise the board takes scrolling down a
-/// column as scrolling sideways, and moves with it.
-pub fn board(columns: Vec<AnyElement>) -> Stateful<Div> {
-    let board = h_flex().id("board").size_full().items_start().overflow_x_scroll().restrict_scroll_to_axis();
-    board.p(px(14.0)).gap(px(14.0)).children(columns)
-}
-
 /// A column with what is over its cards, which it holds in [`cards`].
-pub fn column(id: usize, name: &str, count: usize, add: Option<IconButton>, cx: &App) -> Stateful<Div> {
+pub fn column(name: &str, count: usize, add: Option<IconButton>, cx: &App) -> Div {
     let count = div().text_xs().text_color(cx.tones().ink.faint).child(count.to_string());
     let name = div().font_weight(FontWeight::MEDIUM).child(name.to_owned());
     let head = h_flex().px_1().h(px(26.0)).gap_2().child(name).child(count).child(div().flex_1()).children(add);
-    v_flex().id(("column", id)).flex_1().min_w(px(190.0)).max_w(px(340.0)).h_full().gap_2().child(head)
+    v_flex().size_full().gap_2().child(head)
 }
 
 pub fn cards(column: usize, cx: &App) -> Stateful<Div> {

@@ -296,8 +296,8 @@ impl Workspace {
         let (this, of) = (cx.entity(), cx.entity());
         // One that is alone in its tab takes that along.
         let header = if is_alone {
-            header.on_drag(DraggedTab { id: tab.id, title }, move |dragged, _, _, cx| {
-                carry::label(&this, &dragged.title, GRIP, cx)
+            header.on_drag(DraggedTab { id: tab.id, title }, move |dragged, grip, _, cx| {
+                carry::label(&this, &dragged.title, grip, GRIP, cx)
             })
         } else {
             header
@@ -306,8 +306,8 @@ impl Workspace {
                         request(Request::Zoom { pane: Some(id) }, cx);
                     }
                 })
-                .on_drag(DraggedPane { id, title }, move |dragged, _, _, cx| {
-                    carry::label(&this, &dragged.title, GRIP, cx)
+                .on_drag(DraggedPane { id, title }, move |dragged, grip, _, cx| {
+                    carry::label(&this, &dragged.title, grip, GRIP, cx)
                 })
         };
         header.context_menu(move |menu, _, _| {

@@ -60,11 +60,18 @@ pub const GRIP: f32 = 24.0;
 const PULL: Pixels = px(30.0);
 
 /// What is at the pointer once something is picked up: its name, until it is a tab among the others.
-pub fn label(of: &Entity<Workspace>, title: &SharedString, grip: f32, cx: &mut App) -> Entity<DragLabel> {
-    of.update(cx, |this, _| this.strip.grip = grip);
+/// `grip` is where it was taken, and `along` how far from its left end the pointer has it as a tab.
+pub fn label(
+    of: &Entity<Workspace>,
+    title: &SharedString,
+    grip: Point<Pixels>,
+    along: f32,
+    cx: &mut App,
+) -> Entity<DragLabel> {
+    of.update(cx, |this, _| this.strip.grip = along);
     let of = of.clone();
     let is_shown = move |cx: &App| !of.read(cx).held().is_some_and(|held| held.is_at_pointer);
-    cx.new(|_| DragLabel::new(title.clone()).shown_if(is_shown))
+    cx.new(|_| DragLabel::new(title.clone(), grip).shown_if(is_shown))
 }
 
 /// Has Escape put back whatever is dragged. What has the keyboard hears nothing of it, or it would end what an agent does.
