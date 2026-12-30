@@ -1,15 +1,15 @@
-//! Requests about a project's board, notes and canvas, which are files.
+//! Requests about a project's notes and canvas, which are files, and which board one is about.
 
 use std::path::PathBuf;
 
 use anyhow::{Context, Result};
-use casterm_paper::board::Board;
 use casterm_paper::canvas::{self, Scene};
 use casterm_paper::{Folder, notes};
-use casterm_proto::paths;
 use casterm_proto::request::Paper;
+use casterm_proto::{State, paths};
 use serde_json::{Value, json};
 
+use crate::boards::Meant;
 use crate::core::Core;
 
 impl Core {
@@ -21,23 +21,13 @@ impl Core {
         paper.path.unwrap_or_else(|| self.papers(paper.cwd).canvas())
     }
 
-    fn board_file(&self, paper: Paper) -> PathBuf {
-        paper.path.unwrap_or_else(|| self.papers(paper.cwd).board())
-    }
-
-    pub(crate) fn board(&self, paper: Paper) -> Result<Value> {
-        let path = self.board_file(paper);
-        let board = Board::load(&path)?;
-        let text = format!("{}\n\nIts file is {}", board.outline(), path.display());
-        Ok(json!({ "text": text, "path": path, "columns": board.columns }))
-    }
-
-    pub(crate) fn change_board(&self, paper: Paper, change: impl FnOnce(&mut Board) -> Result<()>) -> Result<Value> {
-        let path = self.board_file(paper);
-        let mut board = Board::load(&path)?;
-        change(&mut board)?;
-        board.save(&path)?;
-        Ok(json!({ "path": path }))
+    /// The board that is meant: the one in a file, or that of a project, whose work kalfa may have.
+    pub(crate) fn board_of(&self, paper: Paper) -> Meant {
+        if let Some(file) = paper.path {
+            return Meant { root: None, file, state: State::default() };
+        }
+        let root = self.folder(paper.cwd, None);
+        Meant { file: Folder::of(&root).board(), root: Some(root), state: self.state.clone() }
     }
 
     pub(crate) fn note(&self, name: &str, text: &str, cwd: Option<PathBuf>) -> Result<Value> {

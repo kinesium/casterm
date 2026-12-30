@@ -1,5 +1,5 @@
-//! The user's own cards: a kanban board over its Markdown file. A card can be handed to an agent, which works on it in a
-//! tab of its own.
+//! The board of a user without kalfa, or one in a file of its own: a kanban board over its Markdown file. A card can be
+//! handed to an agent, which works on it in a tab of its own.
 
 use std::path::PathBuf;
 use std::time::Duration;
@@ -68,11 +68,6 @@ impl Cards {
         };
         pane.load(cx);
         pane
-    }
-
-    /// Whether there is any card.
-    pub fn has_any(&self) -> bool {
-        self.board.columns.iter().any(|column| !column.cards.is_empty())
     }
 
     fn load(&mut self, cx: &mut Context<Self>) {
@@ -204,7 +199,7 @@ impl Cards {
             // Work that has not begun can be handed over.
             .when(place.0 == 0 && self.board.columns.len() > 2, |it| {
                 let (this, card) = (cx.entity(), card.clone());
-                it.child(look::offer("Hand to an agent", cx).on_click(move |_, _, cx| {
+                it.child(look::offer("Hand to an agent", IconName::Bot, cx).on_click(move |_, _, cx| {
                     cx.stop_propagation();
                     this.update(cx, |this, cx| this.hand_over(place, &card, false, cx));
                 }))

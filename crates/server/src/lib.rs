@@ -3,6 +3,7 @@
 
 mod agents;
 mod asks;
+mod boards;
 mod code;
 mod config;
 mod conversation;
@@ -12,6 +13,7 @@ mod debugging;
 mod disk;
 mod growing;
 mod http;
+pub mod kalfa;
 mod locations;
 mod network;
 mod overview;

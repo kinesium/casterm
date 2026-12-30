@@ -14,9 +14,6 @@ use clap::ValueEnum;
 use serde::Deserialize;
 use serde_json::{Value, json};
 
-/// How kalfa calls Casterm where it names a session of it, after the program that `KALFA_HOST` names.
-pub const HOST: &str = "casterm";
-
 const PROTOCOL: u64 = 1;
 /// Whose session it is and what it is for, which kalfa gives a session it starts and reads again in the list.
 const AGENT_VAR: &str = "KALFA_AGENT";

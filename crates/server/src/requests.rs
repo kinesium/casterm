@@ -12,6 +12,7 @@ use casterm_proto::{PaneId, Request, State};
 use serde::Serialize;
 use serde_json::{Value, json};
 
+use crate::boards;
 use crate::core::{Answer, Core};
 use crate::runs::project;
 use crate::terminals::Terminal;
@@ -195,12 +196,12 @@ impl Core {
             Request::Http { cwd, pane, action } => return self.http(cwd, pane, action, answer),
             Request::Exchange { root, action } => later(self.exchange(root, action)),
 
-            Request::Board { paper } => now(self.board(paper)),
+            Request::Board { paper } => later(self.board_of(paper).ask(boards::show)),
             Request::AddCard { text, column, paper } => {
-                now(self.change_board(paper, |board| board.add(&text, column.as_deref())))
+                later(self.board_of(paper).ask(move |board| boards::add(board, &text, column.as_deref())))
             }
             Request::MoveCard { card, column, paper } => {
-                now(self.change_board(paper, |board| board.move_named(&card, &column)))
+                later(self.board_of(paper).ask(move |board| boards::move_card(board, &card, &column)))
             }
             Request::Note { name, text, cwd } => now(self.note(&name, &text, cwd)),
             Request::Canvas { paper } => now(self.canvas(paper)),

@@ -1,6 +1,6 @@
-//! What kalfa has of a project, as a board: notes of what is to be done, the tasks that agents work on, what is done, and
-//! what was put off. A note can be handed to an agent, which makes a task of it, and a task that nobody works on goes on
-//! with a new one.
+//! What kalfa has of a project, as a board: what is to be done, what is in progress, what waits for the user, what is
+//! done, and what was put off. A piece of work is one card on the whole way, whether the user wrote it down or an agent
+//! began it from a prompt: a note becomes a task as an agent gets it, and the task moves as that agent goes on.
 
 use std::collections::{HashMap, HashSet};
 use std::path::{Path, PathBuf};
@@ -8,17 +8,16 @@ use std::time::Duration;
 
 use anyhow::Result;
 use casterm_proto::request::NewAgent;
-use casterm_proto::{AgentState, PaneId, Request, State};
+use casterm_proto::{AgentState, Pane, PaneId, Request, State};
+use casterm_server::kalfa::work::{self, Becomes, Column, End, Ended, Note, Outcome, Task as Work, Work as Board};
 use gpui_kit::assets::IconName;
 use gpui_kit::component::input::{Input, InputEvent, InputState, Textarea, TextareaState};
 use gpui_kit::component::menu::{ContextMenuExt, PopupMenuItem};
-use gpui_kit::component::{ActiveTheme, Sizable, h_flex};
-use gpui_kit::prelude::FluentBuilder;
+use gpui_kit::component::{ActiveTheme, Sizable, h_flex, v_flex};
 use gpui_kit::*;
 
 use super::{branch_for, look};
-use crate::kalfa::work::{self, Becomes, End, Ended, Note, Task as Work, Work as Board};
-use crate::ui::{DragLabel, Pill, elapsed, icon_button, pill, trouble};
+use crate::ui::{DragLabel, IconButton, Pill, elapsed, icon_button, pill, trouble};
 use crate::window::agents;
 use crate::window::hub::{self, Hub, ask, fail};
 use crate::window::theme::ActiveTones;
@@ -29,8 +28,9 @@ pub struct WorkBoard {
     /// The new note that is being written, and whether for later.
     adding: Option<(bool, Entity<InputState>, Subscription)>,
     editing: Option<Editing>,
-    /// The cards of notes that an agent got and has made no task of yet, and of tasks that one is to go on with, with the
-    /// agent's pane once it has one.
+    /// The notes whose tasks are being made, which are in progress as the user let go of them.
+    starting: HashSet<String>,
+    /// The tasks that an agent got and has not taken up yet, with its pane once it has one.
     handed: HashMap<String, Option<PaneId>>,
     focus: FocusHandle,
     _ask: Task<()>,
@@ -57,8 +57,55 @@ struct Editing {
 /// Has kalfa change something in the project at a root.
 type Change = Box<dyn FnOnce(&Path) -> Result<()> + Send>;
 
+/// A card, by what it is about.
 #[derive(Clone)]
-struct DraggedNote(Note);
+enum Item {
+    Note(Note),
+    Task(Work),
+    Outcome(Outcome),
+    Ended(Ended),
+}
+
+/// What it means to put a card into another column.
+#[derive(Debug, PartialEq)]
+enum Move {
+    HandOver,
+    Put(Becomes),
+    /// Ends the task on the user's word.
+    Finish,
+    Reopen,
+    /// Lets go of the task that ended, so the work has not begun.
+    BeginAnew,
+}
+
+/// Who gets a note.
+#[derive(Clone, Copy, PartialEq)]
+enum Taker {
+    NewAgent,
+    /// One on a branch of its own.
+    InWorktree,
+    /// One that is there, as its next prompt.
+    Open(PaneId),
+}
+
+impl Item {
+    /// What becomes of it in a column; nothing in its own, and where kalfa has no such step: work that an agent began is
+    /// not undone by a drag, and what waits for the user is for the agent to say.
+    fn put_in(&self, column: Column) -> Option<Move> {
+        match (self, column) {
+            (Self::Note(_), Column::InProgress) => Some(Move::HandOver),
+            (Self::Note(note), Column::ToDo) => note.is_put_off().then_some(Move::Put(Becomes::ToDo)),
+            (Self::Note(note), Column::Later) => (!note.is_put_off()).then_some(Move::Put(Becomes::Later)),
+            (Self::Note(_) | Self::Outcome(_), Column::Done) => Some(Move::Put(Becomes::Done)),
+            (Self::Outcome(_), Column::ToDo) => Some(Move::BeginAnew),
+            (Self::Task(_), Column::Done) => Some(Move::Finish),
+            (Self::Outcome(_) | Self::Ended(Ended::Task(_)), Column::InProgress) => Some(Move::Reopen),
+            (Self::Ended(Ended::Note(_)), Column::ToDo) => Some(Move::Put(Becomes::ToDo)),
+            (Self::Ended(Ended::Note(_)), Column::Later) => Some(Move::Put(Becomes::Later)),
+            _ => None,
+        }
+    }
+}
 
 /// kalfa changes several files with each step.
 const SETTLES: Duration = Duration::from_millis(200);
@@ -87,6 +134,7 @@ impl WorkBoard {
             known: Known::NotYet,
             adding: None,
             editing: None,
+            starting: HashSet::new(),
             handed: HashMap::new(),
             focus,
             _ask: Task::ready(()),
@@ -119,10 +167,10 @@ impl WorkBoard {
         };
         if let Known::There(board) = &self.known {
             let state = hub::state(cx);
-            let notes = board.notes.iter().chain(&board.later).map(note_card);
-            let tasks = board.in_work.iter().filter(|task| task.pane(&state).is_none()).map(task_card);
-            let waiting: HashSet<String> = notes.chain(tasks).collect();
-            self.handed.retain(|card, _| waiting.contains(card));
+            self.starting.retain(|id| board.notes.iter().chain(&board.later).any(|note| note.id == *id));
+            let waiting: HashSet<&str> =
+                board.open.iter().filter(|task| task.pane(&state).is_none()).map(|task| &*task.id).collect();
+            self.handed.retain(|task, _| waiting.contains(&**task));
             if !was_there {
                 self.follow(cx);
             }
@@ -230,33 +278,56 @@ impl WorkBoard {
         self.change(cx, move |root| work::put(root, &note, becomes));
     }
 
-    /// The agent that has a card, for as long as its pane is there; none in it before the daemon says which that is.
-    fn agent_of(&self, card: &str, state: &State) -> Option<Option<PaneId>> {
-        let is_there = |id: &PaneId| state.panes.get(id).is_some_and(|pane| pane.exited.is_none());
-        self.handed.get(card).copied().filter(|pane| pane.as_ref().is_none_or(is_there))
+    fn move_to(&mut self, item: Item, column: Column, cx: &mut Context<Self>) {
+        match (item.put_in(column), item) {
+            (Some(Move::HandOver), Item::Note(note)) => self.hand_over(&note, Taker::NewAgent, cx),
+            (Some(Move::Put(becomes)), Item::Note(note) | Item::Ended(Ended::Note(note))) => {
+                self.put(note, becomes, cx)
+            }
+            (Some(Move::Put(becomes)), Item::Outcome(ended)) => self.put(ended.note, becomes, cx),
+            (Some(Move::BeginAnew), Item::Outcome(ended)) => {
+                self.change(cx, move |root| work::begin_anew(root, &ended.note));
+            }
+            (Some(Move::Finish), Item::Task(task)) => self.finish_task(task.id, cx),
+            (Some(Move::Reopen), Item::Outcome(Outcome { task, .. }) | Item::Ended(Ended::Task(task))) => {
+                self.change(cx, move |root| work::reopen(root, &task.id));
+            }
+            _ => {}
+        }
     }
 
-    /// Goes to the agent that has a card, if one has.
-    fn go_to_agent(&self, card: &str, cx: &mut Context<Self>) -> bool {
-        let agent = self.agent_of(card, &hub::state(cx));
+    fn finish_task(&mut self, task: String, cx: &mut Context<Self>) {
+        self.change(cx, move |root| work::finish(root, &task));
+    }
+
+    /// The agent that has a task, for as long as its pane is there; none in it before the daemon says which that is.
+    fn agent_of(&self, task: &str, state: &State) -> Option<Option<PaneId>> {
+        let is_there = |id: &PaneId| state.panes.get(id).is_some_and(|pane| pane.exited.is_none());
+        self.handed.get(task).copied().filter(|pane| pane.as_ref().is_none_or(is_there))
+    }
+
+    /// Goes to the agent that has a task, if one has.
+    fn go_to_agent(&self, task: &str, cx: &mut Context<Self>) -> bool {
+        let agent = self.agent_of(task, &hub::state(cx));
         if let Some(Some(pane)) = agent {
             hub::focus(pane, cx);
         }
         agent.is_some()
     }
 
-    /// Starts an agent on what a card is about.
-    fn start_agent(&mut self, card: String, agent: NewAgent, cx: &mut Context<Self>) {
-        let started = ask(Request::NewAgent(agent), cx);
-        self.handed.insert(card.clone(), None);
+    /// Asks the daemon to give an agent a task.
+    fn give(&mut self, task: String, request: Request, cx: &mut Context<Self>) {
+        let has_it = if let Request::Prompt { pane, .. } = &request { Some(*pane) } else { None };
+        let given = ask(request, cx);
+        self.handed.insert(task.clone(), has_it);
         cx.notify();
         cx.spawn(async move |this, cx| {
-            let started = started.await;
+            let given = given.await;
             let _ = this.update(cx, |this, cx| {
-                match started {
-                    Ok(answer) => drop(this.handed.insert(card, answer["pane"].as_u64())),
+                match given {
+                    Ok(answer) => drop(this.handed.insert(task, has_it.or(answer["pane"].as_u64()))),
                     Err(error) => {
-                        this.handed.remove(&card);
+                        this.handed.remove(&task);
                         fail(error, cx);
                     }
                 }
@@ -266,65 +337,120 @@ impl WorkBoard {
         .detach();
     }
 
-    /// Hands a note to an agent, which makes a task of it.
-    fn hand_over(&mut self, note: &Note, worktree: bool, cx: &mut Context<Self>) {
-        if self.go_to_agent(&note_card(note), cx) {
+    /// Makes the task of a note and gives it to an agent.
+    fn hand_over(&mut self, note: &Note, taker: Taker, cx: &mut Context<Self>) {
+        if !self.starting.insert(note.id.clone()) {
             return;
         }
-        let (id, text) = (&note.id, [note.title(), &note.details()].join("\n\n"));
-        let prompt = format!(
-            "{}\n\nThis is note {id} of kalfa: start a task for it, and then say so in the note with \
-             `kalfa planner note change {id} --task <task> --state done --result \"Became the task <task>\"`.",
-            text.trim()
-        );
-        let worktree = worktree.then(|| branch_for(note.title()));
-        let cwd = Some(self.root.clone());
-        self.start_agent(note_card(note), NewAgent { prompt: Some(prompt), cwd, worktree, ..NewAgent::default() }, cx);
+        cx.notify();
+        let branch = (taker == Taker::InWorktree).then(|| branch_for(note.title()));
+        let made = cx.background_spawn({
+            let (root, note, branch) = (self.root.clone(), note.clone(), branch.clone());
+            async move { work::start(&root, &note, branch.as_deref()) }
+        });
+        let (note, root) = (note.clone(), self.root.clone());
+        cx.spawn(async move |this, cx| {
+            let made = made.await;
+            let _ = this.update(cx, |this, cx| {
+                let task = match made {
+                    Ok(task) => task,
+                    Err(error) => {
+                        this.starting.remove(&note.id);
+                        cx.notify();
+                        return fail(format!("{error:#}"), cx);
+                    }
+                };
+                let text = [note.title(), &note.details()].join("\n\n");
+                let prompt = format!("{}\n\n{}", text.trim(), takes_up(&task));
+                let request = if let Taker::Open(pane) = taker {
+                    Request::Prompt { pane, text: prompt, now: false }
+                } else {
+                    Request::NewAgent(NewAgent {
+                        prompt: Some(prompt),
+                        cwd: Some(root),
+                        worktree: branch,
+                        ..NewAgent::default()
+                    })
+                };
+                this.give(task, request, cx);
+                this.load(cx);
+            });
+        })
+        .detach();
     }
 
     /// Has a new agent go on with a task, where its branch is checked out.
     fn go_on(&mut self, task: &Work, cx: &mut Context<Self>) {
-        let card = task_card(task);
-        if self.go_to_agent(&card, cx) {
+        if self.go_to_agent(&task.id, cx) {
             return;
         }
-        self.handed.insert(card.clone(), None);
+        self.handed.insert(task.id.clone(), None);
         cx.notify();
-        let (root, branch, id) = (self.root.clone(), task.branch.clone(), &task.id);
-        let prompt = format!(
-            "Go on with task {id} of kalfa: `kalfa planner task switch {id}` makes it this session's, and says where it \
-             stands."
-        );
+        let (root, branch, id) = (self.root.clone(), task.branch.clone(), task.id.clone());
+        let prompt = format!("Go on with \"{}\".\n\n{}", task.goal, takes_up(&id));
         let place = cx.background_spawn(async move {
             branch.and_then(|branch| casterm_git::checkout_of(&root, &branch)).unwrap_or(root)
         });
         cx.spawn(async move |this, cx| {
             let agent = NewAgent { prompt: Some(prompt), cwd: Some(place.await), ..NewAgent::default() };
-            let _ = this.update(cx, |this, cx| this.start_agent(card, agent, cx));
+            let _ = this.update(cx, |this, cx| this.give(id, Request::NewAgent(agent), cx));
         })
         .detach();
     }
 
-    fn render_notes(&self, notes: &[Note], is_later: bool, cx: &mut Context<Self>) -> AnyElement {
-        let (index, name, becomes) = if is_later { (3, "Later", Becomes::Later) } else { (0, "Notes", Becomes::ToDo) };
-        let add = icon_button("add", IconName::Plus, "Write something down")
-            .on_click(cx.listener(move |this, _, window, cx| this.add(is_later, window, cx)));
-        let adding = self.adding.as_ref().filter(|(later, ..)| *later == is_later).map(|(_, input, _)| input.clone());
-        let cards: Vec<AnyElement> = notes.iter().map(|note| self.render_note(note, is_later, cx)).collect();
-        let ids: HashSet<String> = notes.iter().map(|note| note.id.clone()).collect();
-        look::column(index, name, notes.len(), Some(add), cx)
+    /// The agents in the project's folder that have nothing to do.
+    fn free_agents(&self, state: &State) -> Vec<(PaneId, String)> {
+        let is_free = |pane: &&Pane| {
+            let agent = pane.agent.as_ref().filter(|_| pane.exited.is_none());
+            agent.is_some_and(|agent| matches!(agent.state, AgentState::Idle | AgentState::Done))
+                && pane.cwd.starts_with(&self.root)
+        };
+        let named = |pane: &Pane| {
+            let name = pane.agent.as_ref().map(agents::name).unwrap_or_default();
+            let about: String = pane.title.chars().take(TITLE).collect();
+            (pane.id, if about.is_empty() { name.to_string() } else { format!("{name}: {about}") })
+        };
+        state.panes.values().filter(is_free).map(named).collect()
+    }
+
+    /// A column whose cards stay where they are let go of, if that means something for them.
+    fn render_column(
+        &self,
+        column: Column,
+        count: usize,
+        add: Option<IconButton>,
+        cards: Vec<AnyElement>,
+        cx: &mut Context<Self>,
+    ) -> AnyElement {
+        let (index, name) = match column {
+            Column::ToDo => (0, "To do"),
+            Column::InProgress => (1, "In progress"),
+            Column::ForYou => (2, "For you"),
+            Column::Done => (3, "Done"),
+            Column::Later => (4, "Later"),
+        };
+        look::column(index, name, count, add, cx)
             .child(
                 look::cards(index, cx)
-                    .drag_over::<DraggedNote>(|column, _, _, cx| column.bg(cx.theme().drop_target))
-                    .on_drop(cx.listener(move |this, DraggedNote(note): &DraggedNote, _, cx| {
-                        if !ids.contains(&note.id) {
-                            this.put(note.clone(), becomes, cx);
-                        }
-                    }))
-                    .children(adding.map(|input| Input::new(&input).small()))
+                    .drag_over::<Item>(move |style, item, _, cx| {
+                        if item.put_in(column).is_some() { style.bg(cx.theme().drop_target) } else { style }
+                    })
+                    .on_drop(cx.listener(move |this, item: &Item, _, cx| this.move_to(item.clone(), column, cx)))
                     .children(cards),
             )
             .into_any_element()
+    }
+
+    fn render_notes(&self, notes: &[Note], is_later: bool, cx: &mut Context<Self>) -> AnyElement {
+        let column = if is_later { Column::Later } else { Column::ToDo };
+        let add = icon_button("add", IconName::Plus, "Write something down")
+            .on_click(cx.listener(move |this, _, window, cx| this.add(is_later, window, cx)));
+        let adding = self.adding.as_ref().filter(|(later, ..)| *later == is_later).map(|(_, input, _)| input.clone());
+        let waiting: Vec<&Note> = notes.iter().filter(|note| !self.starting.contains(&note.id)).collect();
+        let count = waiting.len();
+        let cards = adding.map(|input| Input::new(&input).small().into_any_element()).into_iter();
+        let cards = cards.chain(waiting.into_iter().map(|note| self.render_note(note, is_later, cx))).collect();
+        self.render_column(column, count, Some(add), cards, cx)
     }
 
     fn render_note(&self, note: &Note, is_later: bool, cx: &mut Context<Self>) -> AnyElement {
@@ -332,85 +458,92 @@ impl WorkBoard {
             return Textarea::new(&editing.input).into_any_element();
         }
         let ink = cx.tones().ink;
-        let card = note_card(note);
-        let is_handed = self.agent_of(&card, &hub::state(cx)).is_some();
-        let foot = match &note.condition {
-            _ if is_handed => Some("An agent has it".to_owned()),
-            Some(condition) if is_later => Some(format!("When {condition}")),
-            _ => None,
-        };
+        let condition = note.condition.as_ref().filter(|_| is_later).map(|condition| format!("When {condition}"));
         let title: SharedString = note.title().to_owned().into();
-        let (view, own, handing, dragged) = (cx.entity(), note.clone(), note.clone(), DraggedNote(note.clone()));
-        look::card(card, title.clone(), &note.details(), cx)
-            .children(foot.map(|foot| div().text_size(px(12.0)).text_color(ink.faint).child(foot)))
-            .when(!is_handed, |card| {
-                card.child(look::offer("Hand to an agent", cx).on_click(cx.listener(move |this, _, _, cx| {
-                    cx.stop_propagation();
-                    this.hand_over(&handing, false, cx);
-                })))
-            })
+        let (view, own, handing) = (cx.entity(), note.clone(), note.clone());
+        let card = look::card(format!("note-{}", note.id), title.clone(), &note.details(), cx)
+            .children(condition.map(|foot| div().text_size(px(12.0)).text_color(ink.faint).child(foot)))
+            .child(look::offer("Hand to an agent", IconName::Bot, cx).on_click(cx.listener(move |this, _, _, cx| {
+                cx.stop_propagation();
+                this.hand_over(&handing, Taker::NewAgent, cx);
+            })))
             .on_click({
                 let note = note.clone();
                 cx.listener(move |this, _, window, cx| this.edit(note.clone(), window, cx))
-            })
-            .on_drag(dragged, move |_, _, _, cx| cx.new(|_| DragLabel::new(title.clone())))
-            .context_menu(move |menu, _, _| {
-                let doing = |act: fn(&mut Self, Note, &mut Context<Self>)| {
+            });
+        carried(card, Item::Note(note.clone()), title)
+            .context_menu(move |menu, _, cx| {
+                let hand = |taker: Taker| {
                     let (view, note) = (view.clone(), own.clone());
                     move |_: &ClickEvent, _: &mut Window, cx: &mut App| {
-                        view.update(cx, |this, cx| act(this, note.clone(), cx));
+                        view.update(cx, |this, cx| this.hand_over(&note, taker, cx));
                     }
                 };
-                let aside = if is_later {
-                    PopupMenuItem::new("Back to the notes")
-                        .on_click(doing(|it, note, cx| it.put(note, Becomes::ToDo, cx)))
-                } else {
-                    PopupMenuItem::new("Put off for later")
-                        .on_click(doing(|it, note, cx| it.put(note, Becomes::Later, cx)))
+                let put = |becomes: Becomes| {
+                    let (view, note) = (view.clone(), own.clone());
+                    move |_: &ClickEvent, _: &mut Window, cx: &mut App| {
+                        view.update(cx, |this, cx| this.put(note.clone(), becomes, cx));
+                    }
                 };
-                menu.item(
-                    PopupMenuItem::new("Hand to an agent")
-                        .on_click(doing(|it, note, cx| it.hand_over(&note, false, cx))),
-                )
-                .item(
-                    PopupMenuItem::new("Hand to an agent in a new worktree")
-                        .on_click(doing(|it, note, cx| it.hand_over(&note, true, cx))),
-                )
-                .separator()
-                .item(aside)
-                .item(PopupMenuItem::new("Done").on_click(doing(|it, note, cx| it.put(note, Becomes::Done, cx))))
-                .item(PopupMenuItem::new("Drop it").on_click(doing(|it, note, cx| it.put(note, Becomes::Dropped, cx))))
+                let free = view.read(cx).free_agents(&hub::state(cx));
+                let menu = menu
+                    .item(PopupMenuItem::new("Hand to a new agent").on_click(hand(Taker::NewAgent)))
+                    .item(PopupMenuItem::new("Hand to a new agent in a worktree").on_click(hand(Taker::InWorktree)));
+                let menu = free.into_iter().fold(menu, |menu, (pane, name)| {
+                    menu.item(PopupMenuItem::new(format!("Hand to {name}")).on_click(hand(Taker::Open(pane))))
+                });
+                let aside = if is_later {
+                    PopupMenuItem::new("Back to To do").on_click(put(Becomes::ToDo))
+                } else {
+                    PopupMenuItem::new("Put off for later").on_click(put(Becomes::Later))
+                };
+                menu.separator()
+                    .item(aside)
+                    .item(PopupMenuItem::new("Done").on_click(put(Becomes::Done)))
+                    .item(PopupMenuItem::new("Drop it").on_click(put(Becomes::Dropped)))
             })
             .into_any_element()
     }
 
-    fn render_in_work(&self, tasks: &[Work], cx: &mut Context<Self>) -> AnyElement {
+    fn render_in_progress(&self, board: &Board, cx: &mut Context<Self>) -> AnyElement {
         let state = hub::state(cx);
-        let (with_agent, alone): (Vec<_>, Vec<_>) = tasks.iter().partition(|task| task.pane(&state).is_some());
-        let tasks_in_order = with_agent.into_iter().chain(alone);
-        let cards: Vec<AnyElement> = tasks_in_order.map(|task| self.render_task(task, cx)).collect();
-        look::column(1, "In work", tasks.len(), None, cx)
-            .child(
-                look::cards(1, cx)
-                    .drag_over::<DraggedNote>(|column, _, _, cx| column.bg(cx.theme().drop_target))
-                    .on_drop(
-                        cx.listener(|this, DraggedNote(note): &DraggedNote, _, cx| this.hand_over(note, false, cx)),
-                    )
-                    .children(cards),
-            )
-            .into_any_element()
+        let ink = cx.tones().ink;
+        let starting = board.notes.iter().chain(&board.later).filter(|note| self.starting.contains(&note.id));
+        let mut cards: Vec<AnyElement> = starting
+            .map(|note| {
+                let card = look::card(format!("note-{}", note.id), note.title().to_owned(), "", cx);
+                card.child(div().text_size(px(12.0)).text_color(ink.faint).child("An agent gets it")).into_any_element()
+            })
+            .collect();
+        let tasks = board.open.iter().filter(|task| task.column(&state) == Column::InProgress);
+        let (with_agent, alone): (Vec<_>, Vec<_>) =
+            tasks.partition(|task| task.pane(&state).is_some() || self.agent_of(&task.id, &state).is_some());
+        cards.extend(with_agent.into_iter().chain(alone).map(|task| self.render_task(task, cx)));
+        self.render_column(Column::InProgress, cards.len(), None, cards, cx)
+    }
+
+    /// What asks the user something or has ended its turn, after what has ended and waits for their yes.
+    fn render_for_you(&self, board: &Board, cx: &mut Context<Self>) -> AnyElement {
+        let state = hub::state(cx);
+        let mut cards: Vec<AnyElement> = board.results.iter().map(|ended| self.render_result(ended, cx)).collect();
+        let tasks = board.open.iter().filter(|task| task.column(&state) == Column::ForYou);
+        cards.extend(tasks.map(|task| self.render_task(task, cx)));
+        self.render_column(Column::ForYou, cards.len(), None, cards, cx)
     }
 
     /// A task with the light of the agent that works on it, which a click goes to.
     fn render_task(&self, task: &Work, cx: &mut Context<Self>) -> AnyElement {
         let (state, ink) = (hub::state(cx), cx.tones().ink);
         let agent = task.pane(&state).and_then(|pane| Some((pane.id, pane.agent.as_ref()?)));
-        let (name, next) = (task_card(task), task.next_step().map(|step| format!("Next: {step}")));
-        let is_handed = self.agent_of(&name, &state).is_some();
+        let next = task.next_step().map(|step| format!("Next: {step}"));
+        let is_handed = self.agent_of(&task.id, &state).is_some();
         let words = match &agent {
             // Its own words while it works say what stands on the card already.
-            Some((_, agent)) if agent.state == AgentState::Blocked => agents::words(agent),
-            Some((_, agent)) => agents::state_in_words(agent.state),
+            Some((_, agent)) => match agent.state {
+                AgentState::Blocked => agents::words(agent),
+                AgentState::Idle | AgentState::Done => "Its turn has ended".into(),
+                state => agents::state_in_words(state),
+            },
             None if is_handed => "An agent has it".into(),
             None => "Nobody works on it".into(),
         };
@@ -421,21 +554,58 @@ impl WorkBoard {
             .children(agent.as_ref().map(|(_, agent)| agents::light(agent.state, cx)))
             .child(div().flex_1().min_w_0().truncate().child(words))
             .children(task.steps().map(|(done, all)| div().flex_none().child(format!("{done}/{all}"))));
-        let card = look::card(name.clone(), task.goal.clone(), &next.unwrap_or_default(), cx);
+        let card = look::card(format!("task-{}", task.id), task.goal.clone(), &next.unwrap_or_default(), cx);
         let card = card.child(foot.mt(px(2.0)));
-        match agent {
+        let card = match agent {
             Some((pane, _)) => card.on_click(move |_, _, cx| hub::focus(pane, cx)),
-            None if is_handed => card.on_click(cx.listener(move |this, _, _, cx| {
-                this.go_to_agent(&name, cx);
-            })),
+            None if is_handed => {
+                let id = task.id.clone();
+                card.on_click(cx.listener(move |this, _, _, cx| {
+                    this.go_to_agent(&id, cx);
+                }))
+            }
             None => {
                 let task = task.clone();
-                card.child(
-                    look::offer("Go on with it", cx).on_click(cx.listener(move |this, _, _, cx| this.go_on(&task, cx))),
-                )
+                let offer = look::offer("Go on with it", IconName::Bot, cx);
+                card.child(offer.on_click(cx.listener(move |this, _, _, cx| this.go_on(&task, cx))))
             }
-        }
-        .into_any_element()
+        };
+        let (view, id) = (cx.entity(), task.id.clone());
+        carried(card, Item::Task(task.clone()), task.goal.clone().into())
+            .context_menu(move |menu, _, _| {
+                let (view, id) = (view.clone(), id.clone());
+                menu.item(PopupMenuItem::new("Done").on_click(move |_, _, cx| {
+                    view.update(cx, |this, cx| this.finish_task(id.clone(), cx));
+                }))
+            })
+            .into_any_element()
+    }
+
+    /// Work whose task has ended, which the user accepts or has go on.
+    fn render_result(&self, ended: &Outcome, cx: &mut Context<Self>) -> AnyElement {
+        let title: SharedString = ended.note.title().to_owned().into();
+        let words = ended.task.end.as_ref().map_or_else(|| "It has ended, and waits for your yes".to_owned(), needs);
+        let foot = div().text_size(px(12.0)).text_color(cx.tones().asks.light).child(words);
+        let item = Item::Outcome(ended.clone());
+        let accept = item.clone();
+        let card = look::card(format!("result-{}", ended.note.id), title.clone(), "", cx).child(foot).child(
+            look::offer("Accept it", IconName::Check, cx)
+                .on_click(cx.listener(move |this, _, _, cx| this.move_to(accept.clone(), Column::Done, cx))),
+        );
+        let (view, own) = (cx.entity(), item.clone());
+        carried(card, item, title)
+            .context_menu(move |menu, _, _| {
+                let to = |column: Column| {
+                    let (view, item) = (view.clone(), own.clone());
+                    move |_: &ClickEvent, _: &mut Window, cx: &mut App| {
+                        view.update(cx, |this, cx| this.move_to(item.clone(), column, cx));
+                    }
+                };
+                menu.item(PopupMenuItem::new("Accept it").on_click(to(Column::Done)))
+                    .item(PopupMenuItem::new("Open it again").on_click(to(Column::InProgress)))
+                    .item(PopupMenuItem::new("Begin anew").on_click(to(Column::ToDo)))
+            })
+            .into_any_element()
     }
 
     fn render_done(&self, done: &[Ended], cx: &mut Context<Self>) -> AnyElement {
@@ -443,39 +613,51 @@ impl WorkBoard {
             let since = ended.at().map(elapsed);
             let since = since.map(|time| if time == "now" { "Just now".into() } else { format!("{time} ago") });
             // An autonomous one may have ended where it needs the user.
-            let waits = match ended {
-                Ended::Task(task) => task.end.as_ref().map(|end| match end {
-                    End::Design => "Its design waits for you".to_owned(),
-                    End::Stopped { reason } => format!("It stopped: {}", reason.replace('-', " ")),
-                    End::Other => "It needs you".to_owned(),
-                }),
-                Ended::Note(_) => None,
-            };
+            let waits = if let Ended::Task(task) = ended { task.end.as_ref().map(needs) } else { None };
             let color = if waits.is_some() { cx.tones().asks.light } else { cx.tones().ink.faint };
             let foot = waits.or(since).map(|foot| div().text_size(px(12.0)).text_color(color).child(foot));
             let muted = cx.theme().muted_foreground;
-            look::card(format!("done-{index}"), ended.title().to_owned(), "", cx).text_color(muted).children(foot)
+            let title: SharedString = ended.title().to_owned().into();
+            let card = look::card(format!("done-{index}"), title.clone(), "", cx).text_color(muted).children(foot);
+            let again = if matches!(ended, Ended::Task(_)) { Column::InProgress } else { Column::ToDo };
+            let (view, item) = (cx.entity(), Item::Ended(ended.clone()));
+            carried(card, item.clone(), title)
+                .context_menu(move |menu, _, _| {
+                    let (view, item) = (view.clone(), item.clone());
+                    menu.item(PopupMenuItem::new("Open it again").on_click(move |_, _, cx| {
+                        view.update(cx, |this, cx| this.move_to(item.clone(), again, cx));
+                    }))
+                })
+                .into_any_element()
         });
         let cards: Vec<_> = cards.collect();
-        look::column(2, "Done", done.len(), None, cx)
-            .child(
-                look::cards(2, cx)
-                    .drag_over::<DraggedNote>(|column, _, _, cx| column.bg(cx.theme().drop_target))
-                    .on_drop(cx.listener(|this, DraggedNote(note): &DraggedNote, _, cx| {
-                        this.put(note.clone(), Becomes::Done, cx);
-                    }))
-                    .children(cards),
-            )
-            .into_any_element()
+        self.render_column(Column::Done, done.len(), None, cards, cx)
     }
 }
 
-fn note_card(note: &Note) -> String {
-    format!("note-{}", note.id)
+/// How much of a pane's title names its agent in a menu.
+const TITLE: usize = 40;
+
+/// How an agent makes a task its own, in any harness.
+fn takes_up(task: &str) -> String {
+    format!(
+        "This is the task {task} of kalfa: `kalfa planner task switch {task}` makes it this session's, and says where it \
+         stands. If it has no finish line, give it one with `kalfa planner task update --done-when`."
+    )
 }
 
-fn task_card(task: &Work) -> String {
-    format!("task-{}", task.id)
+/// What an autonomous task needs of the user where it ended without being done.
+fn needs(end: &End) -> String {
+    match end {
+        End::Design => "Its design waits for you".to_owned(),
+        End::Stopped { reason } => format!("It stopped: {}", reason.replace('-', " ")),
+        End::Other => "It needs you".to_owned(),
+    }
+}
+
+/// A card that can be dragged to another column.
+fn carried(card: Stateful<Div>, item: Item, title: SharedString) -> Stateful<Div> {
+    card.on_drag(item, move |_, _, _, cx| cx.new(|_| DragLabel::new(title.clone())))
 }
 
 impl Render for WorkBoard {
@@ -490,14 +672,63 @@ impl Render for WorkBoard {
             }
             Known::NotYet | Known::Absent => return div().into_any_element(),
         };
-        look::board(vec![
+        let columns = look::board(vec![
             self.render_notes(&board.notes, false, cx),
-            self.render_in_work(&board.in_work, cx),
+            self.render_in_progress(&board, cx),
+            self.render_for_you(&board, cx),
             self.render_done(&board.done, cx),
             self.render_notes(&board.later, true, cx),
-        ])
-        .track_focus(&self.focus)
-        .on_key_down(cx.listener(Self::key))
-        .into_any_element()
+        ]);
+        let trouble = board.trouble.map(|why| {
+            div().px(px(18.0)).pt(px(10.0)).text_size(px(12.0)).text_color(cx.tones().asks.light).child(why)
+        });
+        v_flex()
+            .size_full()
+            .track_focus(&self.focus)
+            .on_key_down(cx.listener(Self::key))
+            .children(trouble)
+            .child(div().flex_1().min_h_0().child(columns))
+            .into_any_element()
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use casterm_server::kalfa::work::{Becomes, Column, Ended, Note, Outcome, Task};
+    use serde_json::json;
+
+    use super::{Item, Move};
+
+    fn note(state: &str) -> Note {
+        let note = json!({ "id": "n1", "version": "v", "layer": "project", "state": state, "title": "The tax", "made": { "at": "2026-12-02" } });
+        serde_json::from_value(note).unwrap()
+    }
+
+    fn task(status: &str) -> Task {
+        serde_json::from_value(json!({ "id": "tax", "goal": "The tax", "status": status, "updated": "2026-12-02" }))
+            .unwrap()
+    }
+
+    #[test]
+    fn a_card_goes_where_kalfa_has_a_step_for_it() {
+        let columns = [Column::ToDo, Column::InProgress, Column::ForYou, Column::Done, Column::Later];
+        let moves = |item: Item| columns.map(|column| item.put_in(column));
+        let done = || Some(Move::Put(Becomes::Done));
+        assert_eq!(
+            moves(Item::Note(note("inbox"))),
+            [None, Some(Move::HandOver), None, done(), Some(Move::Put(Becomes::Later))]
+        );
+        assert_eq!(
+            moves(Item::Note(note("deferred"))),
+            [Some(Move::Put(Becomes::ToDo)), Some(Move::HandOver), None, done(), None]
+        );
+        assert_eq!(moves(Item::Task(task("open"))), [None, None, None, Some(Move::Finish), None]);
+        let ended = Outcome { note: note("inbox"), task: task("closed") };
+        assert_eq!(moves(Item::Outcome(ended)), [Some(Move::BeginAnew), Some(Move::Reopen), None, done(), None]);
+        assert_eq!(moves(Item::Ended(Ended::Task(task("closed")))), [None, Some(Move::Reopen), None, None, None]);
+        assert_eq!(
+            moves(Item::Ended(Ended::Note(note("done")))),
+            [Some(Move::Put(Becomes::ToDo)), None, None, None, Some(Move::Put(Becomes::Later))]
+        );
     }
 }
