@@ -11,8 +11,8 @@ use crate::core::{Core, Message};
 use crate::pty::{FromProgram, Program, Pty};
 use crate::terminals::{DEFAULT_SIZE, Terminal};
 
-/// Variables of a terminal the daemon was started from.
-const MISLEADING: [&str; 10] = [
+/// Variables of a terminal or a session of an agent that the daemon was started from.
+const MISLEADING: [&str; 16] = [
     "TMUX",
     "TMUX_PANE",
     "HERDR_ENV",
@@ -23,6 +23,12 @@ const MISLEADING: [&str; 10] = [
     "WEZTERM_PANE",
     "ITERM_SESSION_ID",
     "VSCODE_INJECTION",
+    "BOOSTER_SESSION_ID",
+    "BOOSTER_SOCKET",
+    "KALFA_HARNESS",
+    "KALFA_HARNESS_SESSION",
+    "KALFA_AGENT",
+    "KALFA_AGENT_ROLE",
 ];
 
 impl Core {
@@ -106,7 +112,10 @@ impl Core {
             .env("TERM_PROGRAM_VERSION", env!("CARGO_PKG_VERSION"))
             .env(paths::SOCKET_VAR, paths::socket())
             .envs(env)
-            .env(paths::PANE_VAR, id.to_string());
+            .env(paths::PANE_VAR, id.to_string())
+            // Which program kalfa asks for sessions, and which of them this is (crates/app/src/kalfa/host.rs).
+            .env("KALFA_HOST", &binary)
+            .env("KALFA_SESSION", id.to_string());
         Ok(Program { command: program, cwd: pane.cwd.clone() })
     }
 }

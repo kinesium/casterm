@@ -59,6 +59,15 @@ phone, browser ┘   (WebSocket for these)  └─ state and screens on disk
 - **What an agent opens moves nobody.**
   A command whose answer goes to a program rather than to a terminal leaves the focus where it is, and so does every MCP tool.
   Where a program stops that an agent debugs is shown beside that agent; one the user debugs takes them there, but not out of another session.
+- **An agent's next prompt waits for its turn to end.**
+  What is typed into an agent that works is a word in between, one that asks takes it for its answer, and where the user has begun to write, it goes out with half a sentence of theirs.
+  So `prompt` waits for all of that to be over, and `close-after-turn` for the prompts before it, and for the user to look elsewhere.
+  What waits is in the state, so it outlives the window, upgrades and a restart of the computer.
+  An agent takes a moment to begin on a prompt and looks idle for that long, so it counts as busy until it does, for five seconds at most, and for a minute as it starts.
+- **For kalfa, a pane is a session.**
+  [kalfa](https://github.com/kinesium/kalfa) has the work that agents give each other, and no sessions: it asks the program that has them, as [its contract](https://github.com/kinesium/kalfa/blob/main/docs/contract.md) says.
+  Every pane names that program and itself (`KALFA_HOST` and `KALFA_SESSION`), and `casterm kalfa` answers with the requests everyone else has, so Casterm knows nothing of tasks.
+  Whose session a pane is stands in the variables that kalfa started it with, which come back with it after a reboot.
 - **⌘ is Casterm's, and every other key goes to what the user types into.**
   A terminal's program gets Tab, Escape and the function keys too; only Ctrl+Tab is Casterm's.
   The kit has Tab move the focus in the whole window, so terminals and the island take it back, and a click in the window's frame leaves the keyboard where it is.
@@ -197,6 +206,10 @@ phone, browser ┘   (WebSocket for these)  └─ state and screens on disk
 - **Boards, notes and canvases are plain files** in formats others know: Obsidian's Kanban, Markdown and Excalidraw.
   Agents edit them with the tools they have, and whatever shows them follows the file.
   They live in the user's `~/.casterm/projects`, or in a project's own `.casterm` folder where it has one, so a repository never gets files nobody asked for.
+- **The work that agents know of is kalfa's, and the board shows it beside the user's cards.**
+  A task moves as its agent goes on and a card as the user moves it, so the two are views of their own rather than one list.
+  The board opens on the cards where there are any: nothing that the user wrote goes out of sight because they got kalfa.
+  The window runs `kalfa` for it, as it runs git, and never reads its files, whose form is kalfa's to change.
 - **Git is the user's git.**
   Casterm runs it rather than a library, so hooks, signing, credentials and configuration hold.
   An app opened from the Finder has none of the variables that the user's shell sets, so what is run for them gets those from their login shell, which is read once.
@@ -310,6 +323,9 @@ Each file starts with what it is, so `head -1` of a folder's files is its table 
 | How requests and answers look | `app/src/panes/requests`, whose signs and colors the editor has too; what the editor does with them, `http.rs` in `app/src/panes/editor` |
 | Which agents are known, and how | `server/src/agents/rules.toml` |
 | How an agent's question and its answers are read, and how one is given | `server/src/agents/questions.rs` |
+| What waits for an agent's turn to end, and when it counts as ended | `server/src/agents/turns.rs` |
+| What kalfa asks of Casterm | `app/src/kalfa/host.rs` |
+| The notes and tasks of a project, which Casterm asks kalfa for | `app/src/kalfa/work.rs`; how the board shows them, `work.rs` in `app/src/panes/board`, beside the user's own cards in `cards.rs` |
 | What agents show the user, and what they are told of it | `server/src/reviews.rs` and `server/src/locations.rs` |
 | What is asked of GitHub, and what is done there | `git/src/github`, whose queries call each field by the name it has in the types beside them |
 | How a job's log is told apart by its steps | `git/src/github/log.rs` |
@@ -337,3 +353,5 @@ For any other, the daemon looks after each burst of output at the terminal's for
 What an agent asks is always read off the screen, as none tells its answers.
 The chosen answer has a mark before it, and the others stand in line with it or have the numbers before and after its own.
 An answer is given by its number or by going to it, one key at a time, and only while the screen still asks what the user saw.
+
+Whether the user has begun to write to an agent is read there too: its input is the last line with the mark of one, and what an agent suggests in it itself is dim.

@@ -116,6 +116,7 @@ impl Core {
     /// Forgets a pane and ends its program.
     fn forget_pane(&mut self, pane: PaneId) {
         self.state.panes.remove(&pane);
+        self.state.after_turns.retain(|next| next.pane != pane);
         self.locations.forget(pane);
         self.proposals.remove(&pane);
         self.tests_closed(pane);
@@ -327,26 +328,41 @@ impl Core {
     }
 
     pub(crate) fn new_agent(&self, agent: NewAgent) -> impl Future<Output = Result<PaneId>> + Send + use<> {
-        let NewAgent { agent, prompt, cwd, worktree, background } = agent;
-        let agent = agent.unwrap_or_else(|| self.config.agent.clone());
+        let NewAgent { agent, prompt, cwd, worktree, background, own_session, env } = agent;
+        let configured = &self.config.agent;
+        // The name alone of the user's agent stands for how they start it, with its arguments.
+        let is_theirs = |agent: &String| configured.split_whitespace().next() == Some(agent);
+        let agent = agent.filter(|agent| !is_theirs(agent)).unwrap_or_else(|| configured.clone());
         // Whoever names a project wants it among that one's tabs, wherever the user is meanwhile.
         let own = self.state.sessions.iter().find(|session| Some(&session.root) == cwd.as_ref()).map(|own| own.id);
         let (core, folder) = (self.messages.clone(), self.folder(cwd, None));
         async move {
             let mut command: Vec<String> = agent.split_whitespace().map(Into::into).collect();
             ensure!(!command.is_empty(), "which agent?");
+            let has_prompt = prompt.is_some();
             command.extend(prompt);
+            let begin = move |core: &mut Self, session, open| {
+                let pane = core.new_tab(session, None, None, open)?;
+                if has_prompt {
+                    core.started_with_prompt(pane);
+                }
+                anyhow::Ok(pane)
+            };
             let Some(branch) = worktree else {
-                let open = Open { cwd: Some(folder), command, background, ..Open::default() };
-                return Self::then(&core, move |core| core.new_tab(own, None, None, open)).await?;
+                let open = Open { cwd: Some(folder.clone()), command, background, env, ..Open::default() };
+                let start = move |core: &mut Self| {
+                    let session = own.or_else(|| own_session.then(|| core.add_session(folder, None)));
+                    begin(core, session, open)
+                };
+                return Self::then(&core, start).await?;
             };
             // A checkout of a large project takes a while, which no terminal should wait for.
             let checkout = move || anyhow::Ok((casterm_git::add_worktree(&folder, &branch)?, branch));
             let (cwd, branch) = tokio::task::spawn_blocking(checkout).await??;
-            let open = Open { cwd: Some(cwd.clone()), command, background, ..Open::default() };
-            let start = |core: &mut Self| {
+            let open = Open { cwd: Some(cwd.clone()), command, background, env, ..Open::default() };
+            let start = move |core: &mut Self| {
                 let session = core.add_session(cwd, Some(branch));
-                core.new_tab(Some(session), None, None, open)
+                begin(core, Some(session), open)
             };
             Self::then(&core, start).await?
         }

@@ -307,9 +307,8 @@ impl Workspace {
         };
         // A question has room for a second line.
         let room = f32::from(self.sidebars.bars.width(Bar::Sessions, window)) - 2.0 * (ASIDE + AROUND + WITHIN) - LIGHT;
-        let is_long = |says: &SharedString| {
-            f32::from(width_of(says.clone(), FontWeight::NORMAL, window, cx)) * 12.0 / 13.0 > room
-        };
+        let is_long =
+            |says: &SharedString| f32::from(width_of(says, FontWeight::NORMAL, window, cx)) * 12.0 / 13.0 > room;
         let lines = match &says {
             Some(says) if agent.state == AgentState::Blocked && is_long(says) => 2,
             Some(_) => 1,

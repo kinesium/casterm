@@ -447,6 +447,16 @@ pub struct NewAgent {
     #[serde(default)]
     #[schemars(skip)]
     pub background: bool,
+    /// Opens the folder as a session of its own where none has it, rather than in the one the user is in.
+    #[arg(long)]
+    #[serde(default)]
+    #[schemars(skip)]
+    pub own_session: bool,
+    /// Variables it gets besides the user's.
+    #[arg(skip)]
+    #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
+    #[schemars(skip)]
+    pub env: BTreeMap<String, String>,
 }
 
 #[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize, JsonSchema, Args)]
@@ -599,6 +609,14 @@ pub enum Request {
         #[serde(default)]
         pane: Option<PaneId>,
     },
+    /// Closes a pane once its agent's turn has ended, with every prompt that waits for that, and the user is elsewhere.
+    CloseAfterTurn {
+        pane: PaneId,
+        /// What came of its work, for the user to hear as it closes.
+        #[arg(long)]
+        #[serde(default)]
+        result: Option<String>,
+    },
     /// Starts a terminal's program again.
     Restart {
         #[arg(long, env = "CASTERM_PANE")]
@@ -685,6 +703,15 @@ pub enum Request {
         #[arg(long)]
         #[serde(default)]
         enter: bool,
+    },
+    /// Gives the agent in a pane its next prompt, once its turn has ended and nothing the user typed stands in its input.
+    Prompt {
+        pane: PaneId,
+        text: String,
+        /// Only if the agent takes it at once.
+        #[arg(long)]
+        #[serde(default)]
+        now: bool,
     },
     /// Presses keys in a pane's program, one after the other, and answers with what it shows then.
     Press {

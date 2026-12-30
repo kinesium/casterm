@@ -105,6 +105,14 @@ fn worktree_folder(from: &Path, branch: &str) -> Result<PathBuf> {
     Ok(folder)
 }
 
+/// Where a branch is checked out, in the repository that a folder is in.
+pub fn checkout_of(from: &Path, branch: &str) -> Option<PathBuf> {
+    let listed = Repo::at(from).ok()?.run(&["worktree", "list", "--porcelain"]).ok()?;
+    let mut checkouts = listed.split("\n\n");
+    let its = checkouts.find(|it| it.lines().any(|line| line.strip_prefix("branch refs/heads/") == Some(branch)))?;
+    its.lines().find_map(|line| line.strip_prefix("worktree ")).map(PathBuf::from)
+}
+
 /// Makes a worktree for a branch, creating the branch when there is none.
 pub fn add_worktree(from: &Path, branch: &str) -> Result<PathBuf> {
     let folder = worktree_folder(from, branch)?;

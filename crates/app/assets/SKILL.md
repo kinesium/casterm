@@ -40,6 +40,7 @@ The user sees the program beside you: its line, stack, variables and output. Eac
 - `casterm read PANE --lines 50` reads a pane; `casterm wait PANE --until exit` or `--until text --text "Ready"` waits for it, and answers with its last lines.
 - `casterm panes` lists what is open, with the ids of the panes.
 - `casterm new-agent --prompt "..." --worktree fix-login` starts another agent on a branch of its own; `casterm wait PANE --until agent` waits for it.
+- `casterm prompt PANE "..."` gives the agent there its next prompt once its turn has ended and the user is not writing to it, where `send` would type into whatever stands there. `casterm close-after-turn PANE` closes it then.
 
 ## Test
 
@@ -87,5 +88,5 @@ The requests a project saved in `.http` files go out with their variables, secre
 
 ## Plan and remember
 
-- `casterm board`, `casterm add-card "Fix the login" --column Doing`, `casterm move-card "Fix the login" Done`.
+- `casterm board`, `casterm add-card "Fix the login" --column Doing`, `casterm move-card "Fix the login" Done`: the user's own cards. Where they have kalfa, their work is its notes and tasks (`kalfa planner note`, `kalfa planner task`), which the board shows too.
 - `casterm note "Decisions" "Sessions live in the daemon."` adds to a note.

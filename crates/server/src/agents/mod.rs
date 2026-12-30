@@ -3,6 +3,7 @@
 
 mod questions;
 mod rules;
+mod turns;
 
 use std::time::{Duration, Instant};
 
@@ -38,6 +39,10 @@ impl Core {
         agent.resume = report.resume.or(agent.resume.take());
         self.changed();
         self.agent_is(id, report.state);
+        // It may write nothing after this, and what waits for the end of its turn is given once it is looked at.
+        if let Some(terminal) = self.terminals.get_mut(&id) {
+            terminal.check_soon(Instant::now());
+        }
     }
 
     /// Moves an agent to a state, telling the user when it wants them and they are elsewhere.
@@ -73,6 +78,9 @@ impl Core {
             let body = agent.message.clone().unwrap_or_else(|| pane.title.clone());
             self.tell(&Event::Notification { pane: Some(id), title, body, of_agent: true });
         }
+        if state == AgentState::Working {
+            self.begun(id);
+        }
         self.changed();
     }
 
@@ -89,6 +97,7 @@ impl Core {
         if let Some(state @ (AgentState::Done | AgentState::Failed)) = agent.filter(|_| focused) {
             self.agent_is(id, state);
         }
+        self.turn_may_have_ended(id);
     }
 
     /// Looks at what runs in a terminal and where, and at its screen for an agent that does not report itself.
@@ -99,6 +108,7 @@ impl Core {
         self.read_question(id);
         self.check_branch(id);
         self.settle_waits();
+        self.turn_may_have_ended(id);
         self.changed();
     }
 
@@ -122,6 +132,7 @@ impl Core {
         let Some(known) = self.agents.of_process(&running.arguments) else {
             let at_prompt = running.is_first && pane.content.is_shell();
             if at_prompt && pane.agent.take().is_some() {
+                self.state.after_turns.retain(|next| next.pane != id);
                 // The agent ended, and its title with it.
                 (terminal.told.reports, terminal.settling) = (false, false);
                 terminal.told.title.clear();

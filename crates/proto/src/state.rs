@@ -27,9 +27,30 @@ pub struct State {
     /// What the user reverted in reviews that their agents have not been told of.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub reverted: Vec<Revert>,
+    /// What happens in panes once their agents' turns have ended, the first first.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub after_turns: Vec<AfterTurn>,
     /// Remote control, from when the user turns it on until they turn it off.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub remote: Option<Remote>,
+}
+
+/// What happens next in a pane, once its agent's turn has ended.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+pub struct AfterTurn {
+    pub pane: PaneId,
+    pub then: Then,
+}
+
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+#[serde(rename_all = "kebab-case")]
+pub enum Then {
+    /// The agent begins to work on the prompt it has, which it has not yet.
+    Begin,
+    /// It gets its next prompt.
+    Prompt(String),
+    /// The pane closes, and the user hears what came of its work if they are elsewhere.
+    Close { result: Option<String> },
 }
 
 /// How other devices reach Casterm.
