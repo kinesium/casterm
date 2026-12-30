@@ -196,6 +196,10 @@ phone, browser ┘   (WebSocket for these)  └─ state and screens on disk
 - **Boards, notes and canvases are plain files** in formats others know: Obsidian's Kanban, Markdown and Excalidraw.
   Agents edit them with the tools they have, and whatever shows them follows the file.
   They live in the user's `~/.casterm/projects`, or in a project's own `.casterm` folder where it has one, so a repository never gets files nobody asked for.
+- **The work that agents know of is kalfa's, and the board shows it beside the user's cards.**
+  A task moves as its agent goes on and a card as the user moves it, so the two are views of their own rather than one list.
+  The board opens on the cards where there are any: nothing that the user wrote goes out of sight because they got kalfa.
+  The window runs `kalfa` for it, as it runs git, and never reads its files, whose form is kalfa's to change.
 - **Git is the user's git.**
   Casterm runs it rather than a library, so hooks, signing, credentials and configuration hold.
   An app opened from the Finder has none of the variables that the user's shell sets, so what is run for them gets those from their login shell, which is read once.
@@ -310,7 +314,8 @@ Each file starts with what it is, so `head -1` of a folder's files is its table 
 | Which agents are known, and how | `server/src/agents/rules.toml` |
 | How an agent's question and its answers are read, and how one is given | `server/src/agents/questions.rs` |
 | What waits for an agent's turn to end, and when it counts as ended | `server/src/agents/turns.rs` |
-| What kalfa asks of Casterm | `app/src/kalfa.rs` |
+| What kalfa asks of Casterm | `app/src/kalfa/host.rs` |
+| The notes and tasks of a project, which Casterm asks kalfa for | `app/src/kalfa/work.rs`; how the board shows them, `work.rs` in `app/src/panes/board`, beside the user's own cards in `cards.rs` |
 | What agents show the user, and what they are told of it | `server/src/reviews.rs` and `server/src/locations.rs` |
 | What is asked of GitHub, and what is done there | `git/src/github`, whose queries call each field by the name it has in the types beside them |
 | How a job's log is told apart by its steps | `git/src/github/log.rs` |

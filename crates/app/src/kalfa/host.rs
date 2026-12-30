@@ -1,6 +1,6 @@
-//! `casterm kalfa <verb>`: what [kalfa](https://github.com/kinesium/kalfa) asks of the program that has the sessions,
-//! for work that one session gives to another. Its contract is `docs/contract.md` there: one JSON document on standard
-//! input, and one on standard output. A session is a pane, by its number.
+//! `casterm kalfa <verb>`: what kalfa asks of the program that has the sessions, for work that one session gives to
+//! another. Its contract is `docs/contract.md` in its repository: one JSON document on standard input, and one on
+//! standard output. A session is a pane, by its number.
 
 use std::collections::BTreeMap;
 use std::io::Read;
@@ -13,6 +13,9 @@ use casterm_proto::{AgentState, Pane, PaneContent, PaneId, Request, State, Then,
 use clap::ValueEnum;
 use serde::Deserialize;
 use serde_json::{Value, json};
+
+/// How kalfa calls Casterm where it names a session of it, after the program that `KALFA_HOST` names.
+pub const HOST: &str = "casterm";
 
 const PROTOCOL: u64 = 1;
 /// Whose session it is and what it is for, which kalfa gives a session it starts and reads again in the list.

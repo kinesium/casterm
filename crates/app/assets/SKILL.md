@@ -88,5 +88,5 @@ The requests a project saved in `.http` files go out with their variables, secre
 
 ## Plan and remember
 
-- `casterm board`, `casterm add-card "Fix the login" --column Doing`, `casterm move-card "Fix the login" Done`.
+- `casterm board`, `casterm add-card "Fix the login" --column Doing`, `casterm move-card "Fix the login" Done`: the user's own cards. Where they have kalfa, their work is its notes and tasks (`kalfa planner note`, `kalfa planner task`), which the board shows too.
 - `casterm note "Decisions" "Sessions live in the daemon."` adds to a note.
