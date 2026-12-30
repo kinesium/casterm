@@ -25,7 +25,7 @@ impl Core {
         let next = self.state.after_turns.iter().find(|next| next.pane == pane).map(|next| match next.then {
             Then::Begin => "it was given a prompt just now",
             Then::Prompt(_) => "another prompt waits for it",
-            Then::Close { .. } => "it closes",
+            Then::Close { .. } => "it closes after its turn",
         });
         let busy = self.busy(pane)?;
         let why = next.or(busy);
@@ -36,8 +36,10 @@ impl Core {
             }
             Some(why) if now => json!({ "taken": false, "why": why, "text": format!("Not taken: {why}.") }),
             Some(why) => {
-                self.state.after_turns.push(AfterTurn { pane, then: Then::Prompt(text) });
+                wait_with(&mut self.state.after_turns, AfterTurn { pane, then: Then::Prompt(text) });
                 self.changed();
+                // Only its close may have been in the way.
+                self.turn_may_have_ended(pane);
                 json!({ "taken": true, "text": format!("The agent gets it once it can take it: {why}.") })
             }
         })
@@ -45,7 +47,7 @@ impl Core {
 
     pub(crate) fn close_after_turn(&mut self, pane: PaneId, result: Option<String>) -> Result<()> {
         ensure!(self.state.panes.contains_key(&pane), "there is no pane {pane}");
-        self.state.after_turns.push(AfterTurn { pane, then: Then::Close { result } });
+        wait_with(&mut self.state.after_turns, AfterTurn { pane, then: Then::Close { result } });
         self.changed();
         self.turn_may_have_ended(pane);
         Ok(())
@@ -137,6 +139,13 @@ impl Core {
     }
 }
 
+/// Puts something among what waits: last, but a prompt before its pane closes, which would take it along.
+fn wait_with(waits: &mut Vec<AfterTurn>, next: AfterTurn) {
+    let closes = |it: &AfterTurn| it.pane == next.pane && matches!(it.then, Then::Close { .. });
+    let at = matches!(next.then, Then::Prompt(_)).then(|| waits.iter().position(closes)).flatten();
+    waits.insert(at.unwrap_or(waits.len()), next);
+}
+
 /// Whether something the user typed stands in an agent's input, which is the last line of its screen that has the mark
 /// of one. What it suggests there itself is dim.
 fn is_written(screen: &str) -> bool {
@@ -189,6 +198,17 @@ fn without_dim(line: &str) -> String {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_prompt_that_comes_after_a_close_is_given_before_it() {
+        let prompt = |pane, text: &str| AfterTurn { pane, then: Then::Prompt(text.into()) };
+        let close = |pane| AfterTurn { pane, then: Then::Close { result: None } };
+        let mut waits = Vec::new();
+        for next in [close(1), prompt(2, "a"), close(2), prompt(2, "b"), prompt(1, "c"), prompt(3, "d")] {
+            wait_with(&mut waits, next);
+        }
+        assert_eq!(waits, [prompt(1, "c"), close(1), prompt(2, "a"), prompt(2, "b"), close(2), prompt(3, "d")]);
+    }
 
     #[test]
     fn what_the_user_typed_is_told_from_an_empty_input() {

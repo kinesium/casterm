@@ -39,6 +39,10 @@ impl Core {
         agent.resume = report.resume.or(agent.resume.take());
         self.changed();
         self.agent_is(id, report.state);
+        // It may write nothing after this, and what waits for the end of its turn is given once it is looked at.
+        if let Some(terminal) = self.terminals.get_mut(&id) {
+            terminal.check_soon(Instant::now());
+        }
     }
 
     /// Moves an agent to a state, telling the user when it wants them and they are elsewhere.

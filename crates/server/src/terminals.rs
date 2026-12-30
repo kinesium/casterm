@@ -113,6 +113,11 @@ impl Terminal {
         }
     }
 
+    /// Has its agent looked at in a moment, once whatever it still writes is there.
+    pub fn check_soon(&mut self, now: Instant) {
+        self.check_at.get_or_insert(now + CHECK_AFTER_OUTPUT);
+    }
+
     /// When it needs the core next, if nothing happens before.
     pub fn due(&self) -> Option<Instant> {
         let save_at = self.unsaved_since.map(|since| since + UNSAVED_AT_MOST);
@@ -226,7 +231,7 @@ impl Terminal {
         self.unsaved_since.get_or_insert(now);
         self.rests_at = Some(now + RESTS_AFTER);
         // Output that never stops must not put the check off for ever.
-        self.check_at.get_or_insert(now + CHECK_AFTER_OUTPUT);
+        self.check_soon(now);
         self.show(&Frame::Output(output));
         effects
     }
