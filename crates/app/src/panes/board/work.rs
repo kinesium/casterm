@@ -229,8 +229,8 @@ impl WorkBoard {
     fn hand_over(&mut self, note: &Note, worktree: bool, cx: &mut Context<Self>) {
         let (id, text) = (&note.id, [note.title(), &note.details()].join("\n\n"));
         let prompt = format!(
-            "{}\n\nThis is note {id} of kalfa: start a task for it, and tie the note to that with \
-             `kalfa planner note change {id} --task <task>`.",
+            "{}\n\nThis is note {id} of kalfa: start a task for it, and then say so in the note with \
+             `kalfa planner note change {id} --task <task> --state done --result \"Became the task <task>\"`.",
             text.trim()
         );
         let worktree = worktree.then(|| branch_for(note.title()));

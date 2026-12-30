@@ -13,8 +13,8 @@ use casterm_proto::{Pane, PaneId, State, paths};
 use jiff::Timestamp;
 use jiff::civil::Date;
 use jiff::tz::TimeZone;
-use serde::Deserialize;
 use serde::de::DeserializeOwned;
+use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
 
 use super::host::HOST;
@@ -33,6 +33,7 @@ pub struct Note {
     key: Option<String>,
     state: NoteState,
     title: Option<String>,
+    /// The newest first.
     #[serde(default)]
     words: Vec<Words>,
     body: Option<String>,
@@ -57,9 +58,12 @@ enum NoteState {
 }
 
 /// What the user wrote themselves.
-#[derive(Clone, Debug, PartialEq, Deserialize)]
+#[derive(Clone, Debug, PartialEq, Deserialize, Serialize)]
 struct Words {
     text: String,
+    /// When, which kalfa sets for new ones.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    written: Option<String>,
 }
 
 /// The task that a note became.
@@ -178,24 +182,51 @@ struct Tasks {
 impl Note {
     /// Its first line.
     pub fn title(&self) -> &str {
-        self.title.as_deref().or_else(|| self.own_words()?.lines().next()).unwrap_or(&self.id)
+        let first = self.own_words().and_then(|own| own.lines().next());
+        self.own_title().or(first).unwrap_or(&self.id)
     }
 
     /// What else it says.
     pub fn details(&self) -> String {
         let own = self.own_words().unwrap_or_default();
-        // Without a title, the first line of the user's words is it.
-        let own = if self.title.is_some() { own } else { own.split_once('\n').map_or("", |(_, rest)| rest) };
+        let own = if self.own_title().is_some() { own } else { own.split_once('\n').map_or("", |(_, rest)| rest) };
         let parts = [own, self.body.as_deref().unwrap_or_default()];
         parts.map(str::trim).into_iter().filter(|part| !part.is_empty()).collect::<Vec<_>>().join("\n\n")
     }
 
-    /// What the user edits of it: their words, or the title and the text that an agent gave it.
+    /// What the user edits of it: their own words where there are any, or else the text that an agent gave it, under the
+    /// title.
     pub fn text(&self) -> String {
-        match (&self.title, self.own_words()) {
-            (None, Some(own)) => own.to_owned(),
-            _ => format!("{}\n{}", self.title(), self.body.as_deref().unwrap_or_default()).trim_end().to_owned(),
+        let text = self.own_words().or(self.body.as_deref()).unwrap_or_default();
+        self.own_title().map_or(text.to_owned(), |title| format!("{title}\n{text}").trim_end().to_owned())
+    }
+
+    /// What kalfa has to set for a note to say what the user made of its text.
+    fn rewritten(&self, text: &str) -> Value {
+        let words = |text: &str| {
+            let new = Some(Words { text: text.trim().to_owned(), written: None }).filter(|new| !new.text.is_empty());
+            let all: Vec<Words> = new.into_iter().chain(self.words.iter().skip(1).cloned()).collect();
+            Some(all).filter(|all| !all.is_empty())
+        };
+        if self.own_title().is_none() {
+            return json!({ "title": null, "words": words(text) });
         }
+        let (title, rest) = text.trim().split_once('\n').unwrap_or((text.trim(), ""));
+        if self.words.is_empty() {
+            return json!({ "title": title.trim(), "body": Some(rest.trim()).filter(|body| !body.is_empty()) });
+        }
+        json!({ "title": title.trim(), "words": words(rest) })
+    }
+
+    /// Its title, unless that only repeats how the user's words begin, as the one that Castro gives a note does.
+    fn own_title(&self) -> Option<&str> {
+        let first = self.own_words().and_then(|own| own.lines().next()).map(str::trim);
+        let repeats = |title: &str| {
+            first.is_some_and(|first| {
+                first == title || title.strip_suffix('…').is_some_and(|cut| first.starts_with(cut))
+            })
+        };
+        self.title.as_deref().filter(|title| !repeats(title))
     }
 
     fn own_words(&self) -> Option<&str> {
@@ -308,14 +339,7 @@ pub fn add(root: &Path, words: &str, is_later: bool) -> Result<()> {
 
 /// Keeps what the user made of a note's text.
 pub fn write(root: &Path, note: &Note, text: &str) -> Result<()> {
-    let text = text.trim();
-    let set = if note.title.is_none() && !note.words.is_empty() {
-        json!({ "words": [{ "text": text }] })
-    } else {
-        let (title, body) = text.split_once('\n').unwrap_or((text, ""));
-        json!({ "title": title.trim(), "body": Some(body.trim()).filter(|body| !body.is_empty()) })
-    };
-    change(root, note, set)
+    change(root, note, note.rewritten(text))
 }
 
 pub fn put(root: &Path, note: &Note, becomes: Becomes) -> Result<()> {
@@ -466,6 +490,30 @@ mod tests {
             (menu.title(), &*menu.details(), &*menu.text()),
             ("The menu jumps", "On a phone", "The menu jumps\nOn a phone")
         );
+    }
+
+    #[test]
+    fn a_title_that_only_repeats_the_users_words_is_not_said_twice() {
+        let note = |title: &str, words: Value| -> Note {
+            let note = json!({ "id": "n1", "version": "v", "layer": "project", "state": "inbox", "title": title,
+                "words": words, "body": "By an agent", "made": { "at": "2026-12-02" } });
+            serde_json::from_value(note).unwrap()
+        };
+        let older = json!({ "text": "Before", "written": "2026-12-01" });
+        let repeated = note("The menu jumps", json!([{ "text": "The menu jumps\nOn a phone" }, older.clone()]));
+        assert_eq!(
+            (repeated.title(), &*repeated.details(), &*repeated.text()),
+            ("The menu jumps", "On a phone\n\nBy an agent", "The menu jumps\nOn a phone")
+        );
+        assert_eq!(repeated.rewritten("It jumps"), json!({ "title": null, "words": [{ "text": "It jumps" }, older] }));
+
+        let cut = note("The menu ju…", json!([{ "text": "The menu jumps" }]));
+        assert_eq!((cut.title(), &*cut.text()), ("The menu jumps", "The menu jumps"));
+
+        let own = note("Menu", json!([{ "text": "It jumps\nOn a phone" }]));
+        assert_eq!((own.title(), &*own.text()), ("Menu", "Menu\nIt jumps\nOn a phone"));
+        assert_eq!(own.rewritten("Menus\nThey jump"), json!({ "title": "Menus", "words": [{ "text": "They jump" }] }));
+        assert_eq!(own.rewritten("Menus"), json!({ "title": "Menus", "words": null }));
     }
 
     #[test]
