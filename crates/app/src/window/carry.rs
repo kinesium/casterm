@@ -60,11 +60,18 @@ pub const GRIP: f32 = 24.0;
 const PULL: Pixels = px(30.0);
 
 /// What is at the pointer once something is picked up: its name, until it is a tab among the others.
-pub fn label(of: &Entity<Workspace>, title: &SharedString, grip: f32, cx: &mut App) -> Entity<DragLabel> {
-    of.update(cx, |this, _| this.strip.grip = grip);
+/// `grip` is where it was taken, and `along` how far from its left end the pointer has it as a tab.
+pub fn label(
+    of: &Entity<Workspace>,
+    title: &SharedString,
+    grip: Point<Pixels>,
+    along: f32,
+    cx: &mut App,
+) -> Entity<DragLabel> {
+    of.update(cx, |this, _| this.strip.grip = along);
     let of = of.clone();
     let is_shown = move |cx: &App| !of.read(cx).held().is_some_and(|held| held.is_at_pointer);
-    cx.new(|_| DragLabel::new(title.clone()).shown_if(is_shown))
+    cx.new(|_| DragLabel::new(title.clone(), grip).shown_if(is_shown))
 }
 
 /// Has Escape put back whatever is dragged. What has the keyboard hears nothing of it, or it would end what an agent does.
@@ -86,8 +93,52 @@ impl Workspace {
         .on_drag_move(cx.listener(|this, event: &DragMoveEvent<DraggedPane>, _, cx| {
             this.carry(Carried::Pane(event.drag(cx).id), event.event.position, cx);
         }))
-        .on_drop(cx.listener(|this, _: &DraggedTab, window, cx| this.put_down(window, cx)))
-        .on_drop(cx.listener(|this, _: &DraggedPane, window, cx| this.put_down(window, cx)))
+    }
+
+    /// Hears where the pointer takes what it has, also over a web page: that hides all that is behind it from the
+    /// pointer, so the listeners of elements hear nothing there, and of a button let go only what listens in the capture
+    /// phase does unless something is dragged.
+    pub fn render_hearing(&self, cx: &Context<Self>) -> impl IntoElement + use<> {
+        let (moved, let_go) = (cx.weak_entity(), cx.weak_entity());
+        let hears = move |_: Bounds<Pixels>, (), window: &mut Window, _: &mut App| {
+            window.on_mouse_event(move |event: &MouseMoveEvent, phase, window, cx| {
+                if phase.capture() {
+                    let _ = moved.update(cx, |this, cx| this.pull(event, window, cx));
+                }
+            });
+            window.on_mouse_event(move |event: &MouseUpEvent, phase, window, cx| {
+                if event.button != MouseButton::Left {
+                    return;
+                }
+                let _ = let_go.update(cx, |this, cx| {
+                    if phase.capture() {
+                        this.let_go(cx);
+                    } else if cx.has_active_drag() {
+                        // Nothing in the window has taken it, as a session does with a tab.
+                        this.put_down(window, cx);
+                        this.put_down_bar(cx);
+                    }
+                });
+            });
+        };
+        canvas(|_, _, _| (), hears).absolute().size_0()
+    }
+
+    /// Makes what is beside a grip larger and smaller.
+    fn pull(&mut self, event: &MouseMoveEvent, window: &Window, cx: &mut Context<Self>) {
+        if event.pressed_button == Some(MouseButton::Left) {
+            self.drag_gap(event.position, cx);
+            self.pull_bars(event.position, window, cx);
+        } else {
+            self.let_go(cx);
+        }
+    }
+
+    fn let_go(&mut self, cx: &mut Context<Self>) {
+        if self.resizing.take().is_some() {
+            cx.notify();
+        }
+        self.let_go_of_bars(cx);
     }
 
     /// What is held among the tabs.

@@ -16,8 +16,9 @@ use gpui_kit::component::menu::{ContextMenuExt, PopupMenuItem};
 use gpui_kit::component::{ActiveTheme, Sizable, h_flex, v_flex};
 use gpui_kit::*;
 
+use super::held::{self, Hand, Holds, Stands, carried};
 use super::{branch_for, look};
-use crate::ui::{DragLabel, IconButton, Pill, elapsed, icon_button, pill, trouble};
+use crate::ui::{IconButton, Pill, elapsed, icon_button, pill, trouble};
 use crate::window::agents;
 use crate::window::hub::{self, Hub, ask, fail};
 use crate::window::theme::ActiveTones;
@@ -32,6 +33,7 @@ pub struct WorkBoard {
     starting: HashSet<String>,
     /// The tasks that an agent got and has not taken up yet, with its pane once it has one.
     handed: HashMap<String, Option<PaneId>>,
+    hand: Hand<Item>,
     focus: FocusHandle,
     _ask: Task<()>,
     _watch: Task<()>,
@@ -58,8 +60,8 @@ struct Editing {
 type Change = Box<dyn FnOnce(&Path) -> Result<()> + Send>;
 
 /// A card, by what it is about.
-#[derive(Clone)]
-enum Item {
+#[derive(Clone, PartialEq)]
+pub enum Item {
     Note(Note),
     Task(Work),
     Outcome(Outcome),
@@ -76,6 +78,33 @@ enum Move {
     Reopen,
     /// Lets go of the task that ended, so the work has not begun.
     BeginAnew,
+}
+
+impl Move {
+    fn words(&self) -> &'static str {
+        match self {
+            Self::HandOver => "Hand to an agent",
+            Self::Put(Becomes::ToDo) => "Back to To do",
+            Self::Put(Becomes::Later) => "Put off for later",
+            Self::Put(Becomes::Done) | Self::Finish => "Done",
+            Self::Put(Becomes::Dropped) => "Drop it",
+            Self::Reopen => "Open it again",
+            Self::BeginAnew => "Begin anew",
+        }
+    }
+}
+
+/// The columns as they stand beside each other.
+const COLUMNS: [Column; 5] = [Column::ToDo, Column::InProgress, Column::ForYou, Column::Done, Column::Later];
+
+fn name(column: Column) -> &'static str {
+    match column {
+        Column::ToDo => "To do",
+        Column::InProgress => "In progress",
+        Column::ForYou => "For you",
+        Column::Done => "Done",
+        Column::Later => "Later",
+    }
 }
 
 /// Who gets a note.
@@ -103,6 +132,27 @@ impl Item {
             (Self::Ended(Ended::Note(_)), Column::ToDo) => Some(Move::Put(Becomes::ToDo)),
             (Self::Ended(Ended::Note(_)), Column::Later) => Some(Move::Put(Becomes::Later)),
             _ => None,
+        }
+    }
+
+    /// The column it is in.
+    fn column(&self, state: &State) -> Column {
+        match self {
+            Self::Note(note) if note.is_put_off() => Column::Later,
+            Self::Note(_) => Column::ToDo,
+            Self::Task(task) => task.column(state),
+            Self::Outcome(_) => Column::ForYou,
+            Self::Ended(_) => Column::Done,
+        }
+    }
+
+    /// Where it can go, for someone who holds it over a column that does not take it.
+    fn goes(&self) -> String {
+        let takes: Vec<_> = COLUMNS.into_iter().filter(|column| self.put_in(*column).is_some()).map(name).collect();
+        match takes.split_last() {
+            Some((last, others)) if !others.is_empty() => format!("Goes only to {} or {last}", others.join(", ")),
+            Some((only, _)) => format!("Goes only to {only}"),
+            None => "Stays where it is".to_owned(),
         }
     }
 }
@@ -136,6 +186,7 @@ impl WorkBoard {
             editing: None,
             starting: HashSet::new(),
             handed: HashMap::new(),
+            hand: Hand::new(),
             focus,
             _ask: Task::ready(()),
             _watch: Task::ready(()),
@@ -160,6 +211,7 @@ impl WorkBoard {
 
     fn learn(&mut self, answer: Result<Option<Board>>, cx: &mut Context<Self>) {
         let was_there = matches!(self.known, Known::There(_));
+        self.hand.lands = None;
         self.known = match answer {
             Ok(Some(board)) => Known::There(board),
             Ok(None) => Known::Absent,
@@ -418,7 +470,6 @@ impl WorkBoard {
         state.panes.values().filter_map(named).collect()
     }
 
-    /// A column whose cards stay where they are let go of, if that means something for them.
     fn render_column(
         &self,
         column: Column,
@@ -427,22 +478,8 @@ impl WorkBoard {
         cards: Vec<AnyElement>,
         cx: &mut Context<Self>,
     ) -> AnyElement {
-        let (index, name) = match column {
-            Column::ToDo => (0, "To do"),
-            Column::InProgress => (1, "In progress"),
-            Column::ForYou => (2, "For you"),
-            Column::Done => (3, "Done"),
-            Column::Later => (4, "Later"),
-        };
-        look::column(index, name, count, add, cx)
-            .child(
-                look::cards(index, cx)
-                    .drag_over::<Item>(move |style, item, _, cx| {
-                        if item.put_in(column).is_some() { style.bg(cx.theme().drop_target) } else { style }
-                    })
-                    .on_drop(cx.listener(move |this, item: &Item, _, cx| this.move_to(item.clone(), column, cx)))
-                    .children(cards),
-            )
+        look::column(name(column), count, add, cx)
+            .child(look::cards(column as usize, cx).children(cards))
             .into_any_element()
     }
 
@@ -462,12 +499,9 @@ impl WorkBoard {
         if let Some(editing) = self.editing.as_ref().filter(|editing| editing.note.id == note.id) {
             return Textarea::new(&editing.input).into_any_element();
         }
-        let ink = cx.tones().ink;
-        let condition = note.condition.as_ref().filter(|_| is_later).map(|condition| format!("When {condition}"));
-        let title: SharedString = note.title().to_owned().into();
-        let (view, own, handing) = (cx.entity(), note.clone(), note.clone());
-        let card = look::card(format!("note-{}", note.id), title.clone(), &note.details(), cx)
-            .children(condition.map(|foot| div().text_size(px(12.0)).text_color(ink.faint).child(foot)))
+        let (view, own, handing, item) = (cx.entity(), note.clone(), note.clone(), Item::Note(note.clone()));
+        let card = self
+            .face(&item, cx)
             .child(look::offer("Hand to an agent", IconName::Bot, cx).on_click(cx.listener(move |this, _, _, cx| {
                 cx.stop_propagation();
                 this.hand_over(&handing, Taker::NewAgent, cx);
@@ -476,7 +510,7 @@ impl WorkBoard {
                 let note = note.clone();
                 cx.listener(move |this, _, window, cx| this.edit(note.clone(), window, cx))
             });
-        carried(card, Item::Note(note.clone()), title)
+        carried(card, item, self, cx)
             .context_menu(move |menu, _, cx| {
                 let hand = |taker: Taker| {
                     let (view, note) = (view.clone(), own.clone());
@@ -536,8 +570,8 @@ impl WorkBoard {
         self.render_column(Column::ForYou, cards.len(), None, cards, cx)
     }
 
-    /// A task with the light of the agent that works on it, which a click goes to.
-    fn render_task(&self, task: &Work, cx: &mut Context<Self>) -> AnyElement {
+    /// A task with the light of the agent that works on it.
+    fn task_face(&self, task: &Work, cx: &App) -> Stateful<Div> {
         let (state, ink) = (hub::state(cx), cx.tones().ink);
         let agent = task.pane(&state).and_then(|pane| Some((pane.id, pane.agent.as_ref()?)));
         let next = task.next_step().map(|step| format!("Next: {step}"));
@@ -560,9 +594,17 @@ impl WorkBoard {
             .child(div().flex_1().min_w_0().truncate().child(words))
             .children(task.steps().map(|(done, all)| div().flex_none().child(format!("{done}/{all}"))));
         let card = look::card(format!("task-{}", task.id), task.goal.clone(), &next.unwrap_or_default(), cx);
-        let card = card.child(foot.mt(px(2.0)));
+        card.child(foot.mt(px(2.0)))
+    }
+
+    /// A task, of which a click goes to its agent.
+    fn render_task(&self, task: &Work, cx: &mut Context<Self>) -> AnyElement {
+        let (state, item) = (hub::state(cx), Item::Task(task.clone()));
+        let is_handed = self.agent_of(&task.id, &state).is_some();
+        let agent = task.pane(&state).filter(|pane| pane.agent.is_some()).map(|pane| pane.id);
+        let card = self.face(&item, cx);
         let card = match agent {
-            Some((pane, _)) => card.on_click(move |_, _, cx| hub::focus(pane, cx)),
+            Some(pane) => card.on_click(move |_, _, cx| hub::focus(pane, cx)),
             None if is_handed => {
                 let id = task.id.clone();
                 card.on_click(cx.listener(move |this, _, _, cx| {
@@ -576,7 +618,7 @@ impl WorkBoard {
             }
         };
         let (view, id) = (cx.entity(), task.id.clone());
-        carried(card, Item::Task(task.clone()), task.goal.clone().into())
+        carried(card, item, self, cx)
             .context_menu(move |menu, _, _| {
                 let (view, id) = (view.clone(), id.clone());
                 menu.item(PopupMenuItem::new("Done").on_click(move |_, _, cx| {
@@ -588,17 +630,14 @@ impl WorkBoard {
 
     /// Work whose task has ended, which the user accepts or has go on.
     fn render_result(&self, ended: &Outcome, cx: &mut Context<Self>) -> AnyElement {
-        let title: SharedString = ended.note.title().to_owned().into();
-        let words = ended.task.end.as_ref().map_or_else(|| "It has ended, and waits for your yes".to_owned(), needs);
-        let foot = div().text_size(px(12.0)).text_color(cx.tones().asks.light).child(words);
         let item = Item::Outcome(ended.clone());
         let accept = item.clone();
-        let card = look::card(format!("result-{}", ended.note.id), title.clone(), "", cx).child(foot).child(
+        let card = self.face(&item, cx).child(
             look::offer("Accept it", IconName::Check, cx)
                 .on_click(cx.listener(move |this, _, _, cx| this.move_to(accept.clone(), Column::Done, cx))),
         );
         let (view, own) = (cx.entity(), item.clone());
-        carried(card, item, title)
+        carried(card, item, self, cx)
             .context_menu(move |menu, _, _| {
                 let to = |column: Column| {
                     let (view, item) = (view.clone(), own.clone());
@@ -614,19 +653,10 @@ impl WorkBoard {
     }
 
     fn render_done(&self, done: &[Ended], cx: &mut Context<Self>) -> AnyElement {
-        let cards = done.iter().enumerate().map(|(index, ended)| {
-            let since = ended.at().map(elapsed);
-            let since = since.map(|time| if time == "now" { "Just now".into() } else { format!("{time} ago") });
-            // An autonomous one may have ended where it needs the user.
-            let waits = if let Ended::Task(task) = ended { task.end.as_ref().map(needs) } else { None };
-            let color = if waits.is_some() { cx.tones().asks.light } else { cx.tones().ink.faint };
-            let foot = waits.or(since).map(|foot| div().text_size(px(12.0)).text_color(color).child(foot));
-            let muted = cx.theme().muted_foreground;
-            let title: SharedString = ended.title().to_owned().into();
-            let card = look::card(format!("done-{index}"), title.clone(), "", cx).text_color(muted).children(foot);
+        let cards = done.iter().map(|ended| {
             let again = if matches!(ended, Ended::Task(_)) { Column::InProgress } else { Column::ToDo };
             let (view, item) = (cx.entity(), Item::Ended(ended.clone()));
-            carried(card, item.clone(), title)
+            carried(self.face(&item, cx), item.clone(), self, cx)
                 .context_menu(move |menu, _, _| {
                     let (view, item) = (view.clone(), item.clone());
                     menu.item(PopupMenuItem::new("Open it again").on_click(move |_, _, cx| {
@@ -660,13 +690,68 @@ fn needs(end: &End) -> String {
     }
 }
 
-/// A card that can be dragged to another column.
-fn carried(card: Stateful<Div>, item: Item, title: SharedString) -> Stateful<Div> {
-    card.on_drag(item, move |_, _, _, cx| cx.new(|_| DragLabel::new(title.clone())))
+impl Holds for WorkBoard {
+    type Card = Item;
+
+    fn hand(&self) -> &Hand<Item> {
+        &self.hand
+    }
+
+    fn hand_mut(&mut self) -> &mut Hand<Item> {
+        &mut self.hand
+    }
+
+    fn face(&self, item: &Item, cx: &App) -> Stateful<Div> {
+        match item {
+            Item::Note(note) => {
+                let condition = note.condition.as_ref().filter(|_| note.is_put_off());
+                let foot = condition.map(|condition| foot(cx.tones().ink.faint).child(format!("When {condition}")));
+                look::card(format!("note-{}", note.id), note.title().to_owned(), &note.details(), cx).children(foot)
+            }
+            Item::Task(task) => self.task_face(task, cx),
+            Item::Outcome(Outcome { note, task }) => {
+                let words = task.end.as_ref().map_or_else(|| "It has ended, and waits for your yes".to_owned(), needs);
+                let foot = foot(cx.tones().asks.light).child(words);
+                look::card(format!("result-{}", note.id), note.title().to_owned(), "", cx).child(foot)
+            }
+            Item::Ended(ended) => {
+                let since = ended.at().map(elapsed);
+                let since = since.map(|time| if time == "now" { "Just now".into() } else { format!("{time} ago") });
+                // An autonomous one may have ended where it needs the user.
+                let (id, waits) = match ended {
+                    Ended::Task(task) => (&task.id, task.end.as_ref().map(needs)),
+                    Ended::Note(note) => (&note.id, None),
+                };
+                let color = if waits.is_some() { cx.tones().asks.light } else { cx.tones().ink.faint };
+                let foot = waits.or(since).map(|words| foot(color).child(words));
+                let card = look::card(format!("done-{id}"), ended.title().to_owned(), "", cx);
+                card.text_color(cx.theme().muted_foreground).children(foot)
+            }
+        }
+    }
+
+    fn stands(&self, item: &Item, column: usize, cx: &App) -> Stands {
+        let column = COLUMNS[column];
+        match item.put_in(column) {
+            Some(to) => Stands::Takes(Some(to.words())),
+            None if item.column(&hub::state(cx)) == column => Stands::Own,
+            None => Stands::Refuses(item.goes().into()),
+        }
+    }
+
+    fn put_down(&mut self, item: Item, column: usize, cx: &mut Context<Self>) {
+        self.hand.lands = Some(item.clone());
+        self.move_to(item, COLUMNS[column], cx);
+    }
+}
+
+/// What stands below on a card.
+fn foot(color: Hsla) -> Div {
+    div().text_size(px(12.0)).text_color(color)
 }
 
 impl Render for WorkBoard {
-    fn render(&mut self, _: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
+    fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
         let board = match &self.known {
             Known::There(board) => board.clone(),
             Known::Trouble(why) => {
@@ -677,13 +762,14 @@ impl Render for WorkBoard {
             }
             Known::NotYet | Known::Absent => return div().into_any_element(),
         };
-        let columns = look::board(vec![
-            self.render_notes(&board.notes, false, cx),
-            self.render_in_progress(&board, cx),
-            self.render_for_you(&board, cx),
-            self.render_done(&board.done, cx),
-            self.render_notes(&board.later, true, cx),
-        ]);
+        let columns = COLUMNS.map(|column| match column {
+            Column::ToDo => self.render_notes(&board.notes, false, cx),
+            Column::InProgress => self.render_in_progress(&board, cx),
+            Column::ForYou => self.render_for_you(&board, cx),
+            Column::Done => self.render_done(&board.done, cx),
+            Column::Later => self.render_notes(&board.later, true, cx),
+        });
+        let columns = held::board(self, columns.into(), window, cx);
         let trouble = board.trouble.map(|why| {
             div().px(px(18.0)).pt(px(10.0)).text_size(px(12.0)).text_color(cx.tones().asks.light).child(why)
         });
@@ -712,6 +798,14 @@ mod tests {
     fn task(status: &str) -> Task {
         serde_json::from_value(json!({ "id": "tax", "goal": "The tax", "status": status, "updated": "2026-12-02" }))
             .unwrap()
+    }
+
+    #[test]
+    fn a_card_says_where_it_goes() {
+        let goes = |item: Item| item.goes();
+        assert_eq!(goes(Item::Ended(Ended::Task(task("closed")))), "Goes only to In progress");
+        assert_eq!(goes(Item::Ended(Ended::Note(note("done")))), "Goes only to To do or Later");
+        assert_eq!(goes(Item::Note(note("inbox"))), "Goes only to In progress, Done or Later");
     }
 
     #[test]

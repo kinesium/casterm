@@ -375,7 +375,7 @@ impl Workspace {
                 cx.stop_propagation();
             })
             .on_drag(DraggedTab { id, title: title.clone() }, move |dragged, grip, _, cx| {
-                carry::label(&dragging, &dragged.title, grip.x.into(), cx)
+                carry::label(&dragging, &dragged.title, grip, grip.x.into(), cx)
             })
             .test_support()
             .context_menu(move |menu, _, _| {

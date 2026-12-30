@@ -7,7 +7,6 @@ use std::path::PathBuf;
 use casterm_proto::{Axis, State};
 use gpui_kit::assets::IconName;
 use gpui_kit::component::menu::{ContextMenuExt, PopupMenuItem};
-use gpui_kit::prelude::FluentBuilder;
 use gpui_kit::*;
 use serde::{Deserialize, Serialize};
 
@@ -262,7 +261,7 @@ impl Sidebars {
 }
 
 #[derive(Clone, Copy)]
-struct DraggedBar(Bar);
+struct DraggedBar;
 
 impl Workspace {
     /// The columns beside the panes. From above they step aside, since every session is in view then.
@@ -359,8 +358,10 @@ impl Workspace {
             let grips = self.sidebars.bars.grips(size);
             all.extend(grips.into_iter().map(|(grip, bounds)| render_bar_grip(grip, bounds, cx)));
         }
-        let drop = self.sidebars.drop.filter(|_| cx.has_active_drag());
-        if let Some((held, edge)) = self.sidebars.held.zip(drop) {
+        if !cx.has_active_drag() {
+            self.sidebars.drop = None;
+        }
+        if let Some((held, edge)) = self.sidebars.held.zip(self.sidebars.drop) {
             let to = self.sidebars.bars.with(held, |place| place.edge = edge).frame(held, size);
             let to = Bounds::from_corners(to.origin + point(px(4.0), px(0.0)), to.bottom_right() - point(px(4.0), GAP));
             all.push(
@@ -391,9 +392,9 @@ impl Workspace {
             Edge::Right => "Move to the left",
         };
         let header = div().id(bar.name()).flex_none().px(px(ASIDE)).child(content);
-        let header = header.text_color(cx.tones().cool.soft).on_drag(DraggedBar(bar), move |_, _, _, cx| {
+        let header = header.text_color(cx.tones().cool.soft).on_drag(DraggedBar, move |_, grip, _, cx| {
             dragging.update(cx, |this, _| this.sidebars.held = Some(bar));
-            cx.new(|_| DragLabel::new(bar.name().into()))
+            cx.new(|_| DragLabel::new(bar.name().into(), grip))
         });
         header.context_menu(move |menu, _, _| {
             let (moves, hides) = (this.clone(), this.clone());
@@ -415,27 +416,25 @@ impl Workspace {
                 cx.notify();
             }
         }))
-        .on_drop(cx.listener(|this, dragged: &DraggedBar, _, cx| {
-            if let Some(edge) = this.sidebars.drop.take() {
-                this.arrange_bars(|bars| bars.place_mut(dragged.0).edge = edge, cx);
-            }
-        }))
-        .when_some(self.sidebars.pulled, |root, grip| {
-            root.on_mouse_move(cx.listener(move |this, event: &MouseMoveEvent, window, cx| {
-                if event.pressed_button == Some(MouseButton::Left) {
-                    this.sidebars.bars.pull(grip, event.position, window.viewport_size());
-                    cx.notify();
-                } else {
-                    this.let_go_of_bars(cx);
-                }
-            }))
-            .on_mouse_up(MouseButton::Left, cx.listener(|this, _, _, cx| this.let_go_of_bars(cx)))
-        })
     }
 
-    fn let_go_of_bars(&mut self, cx: &mut Context<Self>) {
-        self.sidebars.pulled = None;
-        self.arrange_bars(|_| (), cx);
+    pub fn put_down_bar(&mut self, cx: &mut Context<Self>) {
+        if let Some((held, edge)) = self.sidebars.held.zip(self.sidebars.drop.take()) {
+            self.arrange_bars(|bars| bars.place_mut(held).edge = edge, cx);
+        }
+    }
+
+    pub fn pull_bars(&mut self, to: Point<Pixels>, window: &Window, cx: &mut Context<Self>) {
+        if let Some(grip) = self.sidebars.pulled {
+            self.sidebars.bars.pull(grip, to, window.viewport_size());
+            cx.notify();
+        }
+    }
+
+    pub fn let_go_of_bars(&mut self, cx: &mut Context<Self>) {
+        if self.sidebars.pulled.take().is_some() {
+            self.arrange_bars(|_| (), cx);
+        }
     }
 }
 

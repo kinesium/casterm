@@ -2,6 +2,7 @@
 //! the same work as the project's agents have, in Casterm or not. Where the user has no kalfa it is a file of cards.
 
 mod cards;
+mod held;
 mod look;
 mod work;
 

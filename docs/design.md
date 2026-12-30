@@ -137,6 +137,15 @@ A tab and a pane are the same thing in two places, so each becomes the other whe
   So two tabs someone goes back and forth between come together in one move.
 - Escape puts back whatever is dragged, and so does letting go of it where it cannot go.
 - The menus of a tab and of a pane's header do the same without a drag, and so does Find.
+- What is carried is where it was taken, or its name is at the pointer where it is too large for that.
+
+A card is carried over a board whole, and its place stays, with little of it left there.
+
+- The columns that take it are lit, the one under the pointer most, and the others step into the shade.
+  Which those are depends on the card: kalfa has no step from every column to every other one.
+- What letting go of it means is said on it, such as "Open it again", since a column's name does not say that.
+  Over a column that does not take it, it says where it goes instead.
+- Held at the edge of the board, it moves that along to the columns that are out of view.
 
 ## The island
 

@@ -14,8 +14,9 @@ use gpui_kit::component::{ActiveTheme, Sizable};
 use gpui_kit::prelude::FluentBuilder;
 use gpui_kit::*;
 
+use super::held::{self, Hand, Holds, Stands, carried};
 use super::{branch_for, look};
-use crate::ui::{DragLabel, icon_button};
+use crate::ui::icon_button;
 use crate::window::hub::{fail, request};
 
 pub struct Cards {
@@ -24,6 +25,7 @@ pub struct Cards {
     editing: Option<Editing>,
     /// The column whose new card is being written.
     adding: Option<(usize, Entity<InputState>, Subscription)>,
+    hand: Hand<DraggedCard>,
     focus: FocusHandle,
     _watch: Task<()>,
     _quits: Subscription,
@@ -38,10 +40,10 @@ struct Editing {
     _events: Subscription,
 }
 
-#[derive(Clone)]
-struct DraggedCard {
+#[derive(Clone, PartialEq)]
+pub struct DraggedCard {
     from: (usize, usize),
-    title: SharedString,
+    card: Card,
 }
 
 const SETTLES: Duration = Duration::from_millis(60);
@@ -59,6 +61,7 @@ impl Cards {
             board: Board::default(),
             editing: None,
             adding: None,
+            hand: Hand::new(),
             focus,
             _watch: watch,
             _quits: cx.on_app_quit(|this, cx| {
@@ -167,16 +170,8 @@ impl Cards {
         let adding = self.adding.as_ref().filter(|(column, ..)| *column == index).map(|(_, input, _)| input.clone());
         let add = icon_button("add", IconName::Plus, "Add a card")
             .on_click(cx.listener(move |this, _, window, cx| this.add(index, window, cx)));
-        look::column(index, &column.name, count, Some(add), cx).child(
-            look::cards(index, cx)
-                .drag_over::<DraggedCard>(|column, _, _, cx| column.bg(cx.theme().drop_target))
-                .on_drop(cx.listener(move |this, dragged: &DraggedCard, _, cx| {
-                    let from = dragged.from;
-                    this.change(cx, |board| board.move_card(from, (index, usize::MAX)));
-                }))
-                .children(cards)
-                .children(adding.map(|input| Input::new(&input).small())),
-        )
+        look::column(&column.name, count, Some(add), cx)
+            .child(look::cards(index, cx).children(cards).children(adding.map(|input| Input::new(&input).small())))
     }
 
     /// Hands a card to an agent, which begins to work on it.
@@ -192,10 +187,9 @@ impl Cards {
         if let Some(editing) = self.editing.as_ref().filter(|editing| editing.place == place) {
             return Textarea::new(&editing.input).into_any_element();
         }
-        let title: SharedString = card.title().to_owned().into();
-        let (view, own) = (cx.entity(), card.clone());
-        look::card(format!("card-{}-{}", place.0, place.1), title.clone(), card.details(), cx)
-            .when(card.done, |it| it.text_color(cx.theme().muted_foreground))
+        let (view, own, dragged) = (cx.entity(), card.clone(), DraggedCard { from: place, card: card.clone() });
+        let shown = self
+            .face(&dragged, cx)
             // Work that has not begun can be handed over.
             .when(place.0 == 0 && self.board.columns.len() > 2, |it| {
                 let (this, card) = (cx.entity(), card.clone());
@@ -204,10 +198,8 @@ impl Cards {
                     this.update(cx, |this, cx| this.hand_over(place, &card, false, cx));
                 }))
             })
-            .on_click(cx.listener(move |this, _, window, cx| this.edit(place, window, cx)))
-            .on_drag(DraggedCard { from: place, title }, |dragged, _, _, cx| {
-                cx.new(|_| DragLabel::new(dragged.title.clone()))
-            })
+            .on_click(cx.listener(move |this, _, window, cx| this.edit(place, window, cx)));
+        carried(shown, dragged, self, cx)
             .drag_over::<DraggedCard>(|card, _, _, cx| card.border_t_2().border_color(cx.theme().primary))
             .on_drop(cx.listener(move |this, dragged: &DraggedCard, _, cx| {
                 let from = dragged.from;
@@ -240,6 +232,32 @@ impl Cards {
     }
 }
 
+impl Holds for Cards {
+    type Card = DraggedCard;
+
+    fn hand(&self) -> &Hand<DraggedCard> {
+        &self.hand
+    }
+
+    fn hand_mut(&mut self) -> &mut Hand<DraggedCard> {
+        &mut self.hand
+    }
+
+    fn face(&self, DraggedCard { from, card }: &DraggedCard, cx: &App) -> Stateful<Div> {
+        look::card(format!("card-{}-{}", from.0, from.1), card.title().to_owned(), card.details(), cx)
+            .when(card.done, |it| it.text_color(cx.theme().muted_foreground))
+    }
+
+    /// Each takes any card, also its own to its end.
+    fn stands(&self, _: &DraggedCard, _: usize, _: &App) -> Stands {
+        Stands::Takes(None)
+    }
+
+    fn put_down(&mut self, dragged: DraggedCard, column: usize, cx: &mut Context<Self>) {
+        self.change(cx, |board| board.move_card(dragged.from, (column, usize::MAX)));
+    }
+}
+
 impl Focusable for Cards {
     fn focus_handle(&self, _: &App) -> FocusHandle {
         self.focus.clone()
@@ -247,7 +265,7 @@ impl Focusable for Cards {
 }
 
 impl Render for Cards {
-    fn render(&mut self, _: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
+    fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
         let columns: Vec<_> = self
             .board
             .columns
@@ -255,6 +273,6 @@ impl Render for Cards {
             .enumerate()
             .map(|(index, column)| self.render_column(index, column, cx).into_any_element())
             .collect();
-        look::board(columns).track_focus(&self.focus).on_key_down(cx.listener(Self::key))
+        held::board(self, columns, window, cx).track_focus(&self.focus).on_key_down(cx.listener(Self::key))
     }
 }
