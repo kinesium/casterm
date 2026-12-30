@@ -11,8 +11,10 @@ concurrency:
 
 jobs:
   check:
-    runs-on: macos-15
-    timeout-minutes: 30
+    # Intel, since GitHub is short of Apple silicon Macs and gives up on a job after 15 minutes without one
+    # (actions/runner-images#15291). What only Apple silicon shows is for the Mac it is developed on.
+    runs-on: macos-15-intel
+    timeout-minutes: 60
     steps:
       - uses: actions/checkout@v5
       - uses: Swatinem/rust-cache@v2
