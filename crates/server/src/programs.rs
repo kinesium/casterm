@@ -113,7 +113,7 @@ impl Core {
             .env(paths::SOCKET_VAR, paths::socket())
             .envs(env)
             .env(paths::PANE_VAR, id.to_string())
-            // Which program kalfa asks for sessions, and which of them this is (crates/app/src/kalfa.rs).
+            // Which program kalfa asks for sessions, and which of them this is (crates/app/src/kalfa/host.rs).
             .env("KALFA_HOST", &binary)
             .env("KALFA_SESSION", id.to_string());
         Ok(Program { command: program, cwd: pane.cwd.clone() })

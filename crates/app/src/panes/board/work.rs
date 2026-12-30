@@ -127,11 +127,11 @@ impl WorkBoard {
 
     /// Has the board change with whatever agents and the user do elsewhere.
     fn follow(&mut self, cx: &mut Context<Self>) {
-        let folders = cx.background_spawn(async { work::watched() });
+        let places = cx.background_spawn(async { work::watched() });
         self._watch = cx.spawn(async move |this, cx| {
-            let folders = folders.await;
+            let places = places.await;
             let changes = cx.update(|cx| {
-                crate::watch::folders(&folders, SETTLES, cx, move |cx| {
+                crate::watch::places(places, SETTLES, cx, move |cx| {
                     let _ = this.update(cx, |this, cx| this.load(cx));
                 })
             });

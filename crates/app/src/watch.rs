@@ -1,7 +1,9 @@
 //! Telling views when files change, whoever changes them, until the task they get is dropped. Changes that come within
 //! a moment of each other are told as one.
 
+use std::cell::RefCell;
 use std::path::{Path, PathBuf};
+use std::rc::Rc;
 use std::time::Duration;
 
 use gpui_kit::{App, AppContext, Task};
@@ -16,12 +18,54 @@ pub fn file(path: &Path, settle: Duration, cx: &App, changed: impl FnMut(&mut Ap
     watch(vec![(folder, RecursiveMode::NonRecursive)], move |path| path == file, settle, cx, changed)
 }
 
-/// Watches some folders and everything in them, but for what git keeps there.
-pub fn folders(folders: &[PathBuf], settle: Duration, cx: &App, changed: impl FnMut(&mut App) + 'static) -> Task<()> {
-    let folders = folders.iter().filter(|folder| folder.is_dir());
-    let is_gits = |path: &Path| path.components().any(|part| part.as_os_str() == ".git");
-    let folders = folders.map(|folder| (whole(folder), RecursiveMode::Recursive)).collect();
-    watch(folders, move |path| !is_gits(path), settle, cx, changed)
+/// Watches files, and folders with everything in them but what git keeps there. Any may not be there yet.
+pub fn places(places: Vec<PathBuf>, settle: Duration, cx: &App, changed: impl FnMut(&mut App) + 'static) -> Task<()> {
+    let changed = Rc::new(RefCell::new(changed));
+    cx.spawn(async move |cx| {
+        let mut is_again = false;
+        loop {
+            let seen_from: Vec<_> = places.iter().map(|place| seen_from(place)).collect();
+            let (send, moved) = flume::bounded(1);
+            let _watching = cx.update(|cx| {
+                let wanted: Vec<PathBuf> = seen_from.iter().map(|(.., place)| place.clone()).collect();
+                let is_gits = |path: &Path| path.components().any(|part| part.as_os_str() == ".git");
+                // Also the folders that a place will be in, as they come.
+                let concerns = move |path: &Path| {
+                    wanted.iter().any(|place| path.starts_with(place) || place.starts_with(path)) && !is_gits(path)
+                };
+                let folders = seen_from.iter().map(|(folder, mode, _)| (folder.clone(), *mode)).collect();
+                let (places, changed) = (places.clone(), changed.clone());
+                watch(folders, concerns, settle, cx, move |cx| {
+                    changed.borrow_mut()(cx);
+                    if places.iter().map(|place| self::seen_from(place)).ne(seen_from.iter().cloned()) {
+                        let _ = send.try_send(());
+                    }
+                })
+            });
+            if is_again {
+                // What came before this is watched is told of too.
+                cx.background_executor().timer(settle).await;
+                cx.update(|cx| changed.borrow_mut()(cx));
+            }
+            is_again = true;
+            if moved.recv_async().await.is_err() {
+                return;
+            }
+        }
+    })
+}
+
+/// The folder in which changes to a place are seen, and the place as the system tells of it: a folder itself, and for a
+/// file or what is not there yet the nearest folder that is.
+fn seen_from(place: &Path) -> (PathBuf, RecursiveMode, PathBuf) {
+    if place.is_dir() {
+        let folder = whole(place);
+        return (folder.clone(), RecursiveMode::Recursive, folder);
+    }
+    let nearest = place.ancestors().skip(1).find(|folder| folder.is_dir()).unwrap_or(Path::new("/"));
+    let folder = whole(nearest);
+    let place = folder.join(place.strip_prefix(nearest).unwrap_or(place));
+    (folder, RecursiveMode::NonRecursive, place)
 }
 
 /// Watches a folder and everything in it.
