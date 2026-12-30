@@ -369,6 +369,8 @@ impl WorkBoard {
                         prompt: Some(prompt),
                         cwd: Some(root),
                         worktree: branch,
+                        // The user may have more to hand out, and a click on the card goes there.
+                        background: true,
                         ..NewAgent::default()
                     })
                 };
@@ -392,25 +394,28 @@ impl WorkBoard {
             branch.and_then(|branch| casterm_git::checkout_of(&root, &branch)).unwrap_or(root)
         });
         cx.spawn(async move |this, cx| {
-            let agent = NewAgent { prompt: Some(prompt), cwd: Some(place.await), ..NewAgent::default() };
+            let agent =
+                NewAgent { prompt: Some(prompt), cwd: Some(place.await), background: true, ..NewAgent::default() };
             let _ = this.update(cx, |this, cx| this.give(id, Request::NewAgent(agent), cx));
         })
         .detach();
     }
 
-    /// The agents in the project's folder that have nothing to do.
+    /// The agents in the project's folder that have nothing to do, by what they said last.
     fn free_agents(&self, state: &State) -> Vec<(PaneId, String)> {
-        let is_free = |pane: &&Pane| {
-            let agent = pane.agent.as_ref().filter(|_| pane.exited.is_none());
-            agent.is_some_and(|agent| matches!(agent.state, AgentState::Idle | AgentState::Done))
-                && pane.cwd.starts_with(&self.root)
-        };
+        // However a path is written, as by a link to it, it is the same folder.
+        let whole = |path: &Path| path.canonicalize().unwrap_or_else(|_| path.to_owned());
+        let root = whole(&self.root);
         let named = |pane: &Pane| {
-            let name = pane.agent.as_ref().map(agents::name).unwrap_or_default();
-            let about: String = pane.title.chars().take(TITLE).collect();
-            (pane.id, if about.is_empty() { name.to_string() } else { format!("{name}: {about}") })
+            let agent =
+                pane.agent.as_ref().filter(|agent| matches!(agent.state, AgentState::Idle | AgentState::Done))?;
+            if pane.exited.is_some() || !whole(&pane.cwd).starts_with(&root) {
+                return None;
+            }
+            let about: String = agent.message.as_ref().unwrap_or(&pane.title).chars().take(ABOUT).collect();
+            Some((pane.id, format!("{}: {about}", agents::name(agent)).trim_end_matches(": ").to_owned()))
         };
-        state.panes.values().filter(is_free).map(named).collect()
+        state.panes.values().filter_map(named).collect()
     }
 
     /// A column whose cards stay where they are let go of, if that means something for them.
@@ -635,8 +640,8 @@ impl WorkBoard {
     }
 }
 
-/// How much of a pane's title names its agent in a menu.
-const TITLE: usize = 40;
+/// How much of what an agent said names it in a menu.
+const ABOUT: usize = 32;
 
 /// How an agent makes a task its own, in any harness.
 fn takes_up(task: &str) -> String {
