@@ -11,7 +11,9 @@ Keys go by the names the settings have for them, on an American keyboard. A plac
 first click on a window that is not in front only wakes a web page in it, as with any app. `menu` lists the menus, `first`
 says what has the keyboard, `hit x y` which views are at a place, `clipboard` and `copy words` are of a clipboard of its
 own, `wheel x y dx dy` and `drag x y x y` do as they say, and `layout com.apple.keylayout.Macedonian` is another keyboard.
-What else it knows is in script/native.m. `script/drive` works beside it with the same CASTERM_HOME, as for screenshots.
+A drag that is held is `hold x y`, `pull x y` as often as wanted, also beyond the window, and `release x y`. Of several
+windows, `windows` lists them and where they are, and `window 2` goes to one. What else it knows is in script/native.m.
+`script/drive` works beside it with the same CASTERM_HOME, as for screenshots.
 """
 import os
 import re

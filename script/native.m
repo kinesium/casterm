@@ -2,6 +2,7 @@
 // Loaded with DYLD_INSERT_LIBRARIES; listens on $INJECT_SOCKET, a line for a command, a line for its answer.
 #import <Cocoa/Cocoa.h>
 #import <Carbon/Carbon.h>
+#import <objc/message.h>
 #import <objc/runtime.h>
 #import <sys/socket.h>
 #import <sys/un.h>
@@ -14,11 +15,18 @@ static TISInputSourceRef currentLayout(void) {
 __attribute__((used)) static struct { const void *mine; const void *theirs; } interpose[]
   __attribute__((section("__DATA,__interpose"))) = { { (const void *)currentLayout, (const void *)TISCopyCurrentKeyboardLayoutInputSource } };
 
+// The app's windows in the order they opened, and the one that events go to.
+static NSArray<NSWindow *> *ownWindows(void) {
+  NSPredicate *own = [NSPredicate predicateWithBlock:^BOOL(NSWindow *w, id _) { return [NSStringFromClass(w.class) isEqual:@"GPUIWindow"]; }];
+  return [[NSApp.windows filteredArrayUsingPredicate:own] sortedArrayUsingDescriptors:@[[NSSortDescriptor sortDescriptorWithKey:@"windowNumber" ascending:YES]]];
+}
+static NSWindow __weak *chosen = nil;
 static NSWindow *theWindow(void) {
-  for (NSWindow *w in NSApp.windows) if ([NSStringFromClass(w.class) containsString:@"GPUI"]) return w;
-  return NSApp.windows.firstObject;
+  NSArray<NSWindow *> *own = ownWindows();
+  return [own containsObject:chosen] ? chosen : own.firstObject ?: NSApp.windows.firstObject;
 }
 static BOOL yes(id self, SEL _cmd) { return YES; }
+static BOOL isTheWindow(id self, SEL _cmd) { return self == theWindow(); }
 static NSWindow *key(id self, SEL _cmd) { return theWindow(); }
 static void replace(Class c, SEL s, IMP imp) {
   Method m = class_getInstanceMethod(c, s);
@@ -28,6 +36,14 @@ static BOOL terminated = NO, hid = NO;
 static void noTerminate(id self, SEL _cmd, id sender) { terminated = YES; }
 static void noHide(id self, SEL _cmd, id sender) { hid = YES; }
 
+static void tellKey(NSWindow *w, BOOL isKey) {
+  NSNotificationName name = isKey ? NSWindowDidBecomeKeyNotification : NSWindowDidResignKeyNotification;
+  NSNotification *told = [NSNotification notificationWithName:name object:w];
+  [NSNotificationCenter.defaultCenter postNotification:told];
+  SEL tell = isKey ? @selector(windowDidBecomeKey:) : @selector(windowDidResignKey:);
+  if ([w.delegate respondsToSelector:tell]) ((void (*)(id, SEL, id))objc_msgSend)(w.delegate, tell, told);
+}
+
 // The app counts as active and its window as the one with the keyboard, unseen as they are.
 static void watchKeys(void);
 static void activate(void) {
@@ -36,13 +52,12 @@ static void activate(void) {
   replace(NSApplication.class, @selector(keyWindow), (IMP)key);
   replace(NSApplication.class, @selector(mainWindow), (IMP)key);
   Class w = theWindow().class;
-  replace(w, @selector(isKeyWindow), (IMP)yes);
-  replace(w, @selector(isMainWindow), (IMP)yes);
+  replace(w, @selector(isKeyWindow), (IMP)isTheWindow);
+  replace(w, @selector(isMainWindow), (IMP)isTheWindow);
   int n = objc_getClassList(NULL, 0); Class *all = (Class *)malloc(sizeof(Class) * n); n = objc_getClassList(all, n);
   for (int i = 0; i < n; i++) if (strstr(class_getName(all[i]), "WryWebView0")) replace(all[i], @selector(acceptsFirstMouse:), (IMP)yes);
   free(all);
-  [NSNotificationCenter.defaultCenter postNotificationName:NSWindowDidBecomeKeyNotification object:theWindow()];
-  [theWindow().delegate respondsToSelector:@selector(windowDidBecomeKey:)] ? [(id)theWindow().delegate windowDidBecomeKey:[NSNotification notificationWithName:NSWindowDidBecomeKeyNotification object:theWindow()]] : (void)0;
+  tellKey(theWindow(), YES);
 }
 
 static NSString *chars(CGKeyCode code, NSEventModifierFlags flags) {
@@ -180,6 +195,27 @@ static NSString *run(NSString *line) {
     mouse(NSEventTypeMouseMoved, x1, y1, 0, 0); mouse(NSEventTypeLeftMouseDown, x1, y1, 1, 0);
     for (int i = 1; i <= 8; i++) mouse(NSEventTypeLeftMouseDragged, x1 + (x2 - x1) * i / 8, y1 + (y2 - y1) * i / 8, 1, 0);
     mouse(NSEventTypeLeftMouseUp, x2, y2, 1, 0); return @"ok";
+  }
+  // A drag that stays held: down and a little way, on to wherever it is taken, and up.
+  if ([c isEqual:@"hold"]) {
+    CGFloat x = a[1].doubleValue, y = a[2].doubleValue;
+    mouse(NSEventTypeMouseMoved, x, y, 0, 0); mouse(NSEventTypeLeftMouseDown, x, y, 1, 0); mouse(NSEventTypeLeftMouseDragged, x + 6, y, 1, 0);
+    return @"ok";
+  }
+  if ([c isEqual:@"pull"]) { for (int i = 0; i < 2; i++) mouse(NSEventTypeLeftMouseDragged, a[1].doubleValue + i, a[2].doubleValue, 1, 0); return @"ok"; }
+  if ([c isEqual:@"release"]) { mouse(NSEventTypeLeftMouseUp, a[1].doubleValue, a[2].doubleValue, 1, 0); return @"ok"; }
+  if ([c isEqual:@"windows"]) {
+    NSMutableString *s = [NSMutableString string]; CGFloat height = NSScreen.screens[0].frame.size.height; int n = 1;
+    for (NSWindow *w in ownWindows())
+      [s appendFormat:@"%d%@ %@ at %.0f %.0f, %.0f x %.0f|", n++, w == theWindow() ? @"*" : @"", w.title, w.frame.origin.x, height - NSMaxY(w.frame), w.frame.size.width, w.frame.size.height];
+    return s;
+  }
+  if ([c isEqual:@"window"]) {
+    NSArray<NSWindow *> *own = ownWindows(); NSInteger at = a[1].integerValue - 1;
+    if (at < 0 || at >= (NSInteger)own.count) return @"no such window";
+    NSWindow *was = theWindow(); chosen = own[at];
+    if (was != chosen) { tellKey(was, NO); tellKey(chosen, YES); }
+    return @"ok";
   }
   if ([c isEqual:@"clicks"]) { // x y count [flags]
     for (int i = 1; i <= a[3].intValue; i++) { NSEventModifierFlags f = a.count > 4 ? strtoul(a[4].UTF8String, 0, 0) : 0; mouse(NSEventTypeLeftMouseDown, a[1].doubleValue, a[2].doubleValue, i, f); mouse(NSEventTypeLeftMouseUp, a[1].doubleValue, a[2].doubleValue, i, f); }
