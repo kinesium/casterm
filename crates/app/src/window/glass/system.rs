@@ -225,7 +225,7 @@ impl Ground {
 
     pub fn wear(&mut self, made: &Made, melts: Duration) {
         let layers = self.view.ivars();
-        self.keep_bright(made.is_bright);
+        self.keep_bright(made);
         if self.poured != Some((made.surface, made.moves)) {
             self.poured = Some((made.surface, made.moves));
             pour(layers, made);
@@ -245,11 +245,15 @@ impl Ground {
         });
     }
 
-    /// Tells the system whether words on the window are dark, for what it draws itself.
-    fn keep_bright(&self, is_bright: bool) {
+    /// Tells the system whether words on the window are dark, for what it draws itself. A window that was told hears no more
+    /// of the system's own change from light to dark.
+    fn keep_bright(&self, made: &Made) {
         let Some(window) = self.view.window() else { return };
+        if made.follows_system {
+            return window.setAppearance(None);
+        }
         // SAFETY: Both are names of the system's.
-        let name = unsafe { if is_bright { NSAppearanceNameAqua } else { NSAppearanceNameDarkAqua } };
+        let name = unsafe { if made.is_bright { NSAppearanceNameAqua } else { NSAppearanceNameDarkAqua } };
         if window.appearance().is_none_or(|appearance| *appearance.name() != *name) {
             window.setAppearance(NSAppearance::appearanceNamed(name).as_deref());
         }

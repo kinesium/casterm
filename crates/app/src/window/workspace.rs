@@ -106,6 +106,7 @@ impl Workspace {
             cx.observe_window_activation(window, |this, window, cx| {
                 if window.is_window_active() {
                     windows::entered(this.window, cx);
+                    this.follow(window, cx);
                 }
             }),
             cx.observe_window_bounds(window, |_, _, cx| windows::keep_soon(cx)),
@@ -403,7 +404,7 @@ impl Workspace {
         });
         self.focus_watches.retain(|id, _| state.panes.contains_key(id));
         if let Some((session, tab)) = self.here(&state, cx) {
-            if window.is_window_active() || !cx.look().theme.takes_hue() {
+            if windows::is_users(self.window, cx) {
                 theme::take_hue(Some(marks::hue(&session.mark)), window, cx);
             }
             let been = self.been.entry(session.id).or_default();

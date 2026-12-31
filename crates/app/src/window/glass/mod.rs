@@ -15,7 +15,7 @@ use gpui_kit::{App, Window, WindowBackgroundAppearance};
 
 use self::water::Sea;
 pub use self::water::Surface;
-use super::config::Config;
+use super::config::{Appearance, Config};
 use super::theme::{ActiveTones, Backdrop};
 
 /// How long another theme takes to come, and another setting of this one.
@@ -29,6 +29,8 @@ struct Made {
     of: String,
     backdrop: Backdrop,
     is_bright: bool,
+    /// Whether the user has light and dark as the system has it, which the window then goes by.
+    follows_system: bool,
     sea: Sea,
     surface: Surface,
     /// Whether what is on the glass moves.
@@ -79,6 +81,7 @@ impl Glass {
             of: look.theme.id.clone(),
             backdrop: look.backdrop,
             is_bright: !look.tones(super::theme::Ground::Glass).dark,
+            follows_system: config.appearance == Appearance::System,
             sea: Sea::of(config.blur.into(), config.refraction.into()),
             surface: look.theme.surface,
             moves: config.moving_glass && !cx.reduce_motion(),

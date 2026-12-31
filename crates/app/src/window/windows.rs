@@ -304,6 +304,11 @@ fn users(cx: &App) -> Option<Shown> {
     cx.global::<Windows>().open.last().cloned()
 }
 
+/// Whether a window is the one the user is in, or was in last.
+pub fn is_users(window: AnyWindowHandle, cx: &App) -> bool {
+    cx.global::<Windows>().open.last().is_some_and(|shown| shown.window == window)
+}
+
 pub fn island_of(window: AnyWindowHandle, cx: &App) -> Option<Entity<Island>> {
     let shown = cx.global::<Windows>().open.iter().find(|shown| shown.window == window)?;
     Some(shown.island.clone())

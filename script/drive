@@ -5,6 +5,11 @@
 #   script/drive stop
 # The commands are GPUI Kit's (https://gpui-kit.com/docs/driver). A hidden window only draws while it is driven, so
 # wait before a screenshot.
+#
+# A screenshot has only what GPUI draws. To see the window's glass, start it with a picture to show behind the window, and
+# have the system's own picture of the two written to picture.png in that home:
+#   CASTERM_BEHIND=/path/to/a/picture.png script/drive start [folder]
+#   script/drive "key ctrl-alt-cmd-p" "wait 1000"
 set -eu
 cd "$(dirname "$0")/.."
 export CASTERM_HOME="${CASTERM_HOME:-/tmp/casterm-drive}"

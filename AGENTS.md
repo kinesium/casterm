@@ -14,13 +14,14 @@ It runs any agent CLI, and it is made to work best with [Castro](https://github.
 - Do not try each feature by hand as it is made.
   Write down what only the running app can show, and try all of it at once when several features are in.
   `script/drive` runs the window unseen on a throwaway home for that, takes screenshots, and ends it with `stop`.
+  Its screenshots have only what GPUI draws; the start of the script says how to see the glass as well.
   Never end a Casterm by its name, as `pkill` does: the user's own may run the session you are in.
   An unseen window is never active, so what waits for the focus to leave something does not happen in it.
 - Test what goes wrong between windows, keys and the daemon instead: the tests in `app/src/window/windows.rs` press keys in real windows on a stand-in daemon.
 
 ## Code
 
-- One place for each fact. A request, its command line, its MCP tool and its help are one enum variant; a theme is a palette; a command is one line in `commands.rs`.
+- One place for each fact. A request, its command line, its MCP tool and its help are one enum variant; a theme is a file; a command is one line in `commands.rs`.
 - Nothing is built for a need that has not come up, and nothing stays that nothing uses.
 - The crates depend downwards only: `app` on `server` and the libraries, `server` on the libraries, and those on `proto` at most.
 - The daemon's core is one thread. Anything that waits runs elsewhere and comes back as a message.
