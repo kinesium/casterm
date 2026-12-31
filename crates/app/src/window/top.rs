@@ -18,8 +18,8 @@ use super::carry::{self, DraggedTab, Held};
 use super::commands::{Cast, NewTerminal, SeeAll, SplitRight, ToggleFiles, ToggleSessions};
 use super::hub::state;
 use super::island::Mode;
-use super::light::glow;
-use super::motion::{self, fade};
+use super::light::{glow, placed};
+use super::motion::{self, fade, glide};
 use super::sidebar::{Bar, sign};
 use super::theme::ActiveTones;
 use super::windows;
@@ -269,6 +269,11 @@ impl Workspace {
         let fades = |has_more: bool| if has_more { FADES } else { 0.0 };
         let clear =
             px(self.strip.left + fades(offset > 2.0))..px(self.strip.left + shown - fades(offset < end - shown - 2.0));
+        // One plate lies under the open tab, and goes to the next one.
+        let open = places.iter().find(|(tab, _)| tab.is_open).filter(|(tab, _)| held.is_none_or(|held| held.id != tab.id));
+        let open = open.map(|(tab, x)| Bounds::new(point(px(*x), (HEIGHT - TAB) / 2.0), size(px(tab.width), TAB)));
+        let plate = open.map(|at| glide("plate", at, None, motion::TAB, window, cx));
+        let plate = plate.map(|at| placed(at).rounded_full().bg(cx.tones().select));
         // The one that is held is over the others.
         places.sort_by_key(|(tab, _)| held.is_some_and(|held| tab.id == held.id));
         let tabs: Vec<_> =
@@ -283,7 +288,7 @@ impl Workspace {
                     this.strip.goal = None;
                     cx.notify();
                 }))
-                .child(div().relative().flex_none().w(px(end)).h_full().children(tabs)),
+                .child(div().relative().flex_none().w(px(end)).h_full().children(plate).children(tabs)),
         )
     }
 

@@ -10,7 +10,7 @@ mod tools;
 
 use std::time::{Duration, Instant};
 
-use casterm_proto::{AgentState, PaneId, State};
+use casterm_proto::{AgentState, Pane, PaneId, State};
 use gpui_kit::base::ElementExt as _;
 use gpui_kit::base::motion::{Spring, spring};
 use gpui_kit::prelude::FluentBuilder;
@@ -24,8 +24,9 @@ pub use self::note::Note;
 pub use self::pairing::Pairing;
 use self::question::Question;
 pub use self::question::{ask_before_loss, ask_which};
+use super::agents;
 use super::hub::{Hub, state};
-use super::light::{self, Shines, placed};
+use super::light::{self, placed};
 use super::motion::{self, fade};
 use super::theme::{self, ActiveTones, Ground};
 use super::top;
@@ -331,16 +332,20 @@ impl Island {
         }
     }
 
-    /// Whose light it burns in. While the user looks for something, it does not draw them to who waits.
-    fn burns(&self, face: Face, state: &State) -> Option<AgentState> {
-        match face {
-            Face::Opened => None,
-            Face::News(pane) => state.panes[&pane].agent_state(),
-            _ => state
-                .panes
-                .values()
-                .any(|pane| pane.agent_state() == Some(AgentState::Blocked))
-                .then_some(AgentState::Blocked),
+    /// The light of what goes on in it. While the user has something open, it does not draw them to who waits.
+    fn burns(&self, face: Face, state: &State, cx: &App) -> Option<Hsla> {
+        let tones = cx.tones();
+        match (face, &self.opened) {
+            (Face::Opened, Some(Opened::Question(question))) if question.is_about_loss() => Some(tones.failed.light),
+            (Face::Opened, Some(Opened::Pairing(_))) => Some(tones.works.light),
+            (Face::Opened, _) => Some(tones.accent),
+            (Face::News(pane), _) => {
+                state.panes[&pane].agent_state().and_then(|state| agents::lamp(state, cx)).map(|lamp| lamp.light)
+            }
+            _ => {
+                let asks = |pane: &Pane| pane.agent_state() == Some(AgentState::Blocked);
+                state.panes.values().any(asks).then_some(tones.asks.light)
+            }
         }
     }
 }
@@ -358,7 +363,7 @@ impl Render for Island {
         self.answers = None;
         let face = self.face(&state, Hub::of(cx).read(cx).is_lost());
         let shape = self.shape(face, window);
-        let burns = self.burns(face, &state);
+        let burns = self.burns(face, &state, cx);
         let is_open = face == Face::Opened;
         // What a key opens is there sooner than what comes on its own.
         let policy = if is_open { motion::QUICK } else { motion::MORPH };
@@ -369,9 +374,15 @@ impl Render for Island {
             to("height", shape.size.height.into(), policy).max(0.0),
         );
         let corner = px(to("corner", shape.corner, policy).min(height / 2.0));
-        let shares = [AgentState::Blocked, AgentState::Done, AgentState::Failed]
-            .map(|state| (state, fade(("burns", state as usize), burns == Some(state), motion::LAMP, window, cx)));
-        let shines = Shines(shares.to_vec());
+        // One light turns into another.
+        let lights = {
+            let tones = cx.tones();
+            [tones.asks.light, tones.done.light, tones.failed.light, tones.works.light, tones.accent]
+        };
+        let lights = std::array::from_fn::<_, 5, _>(|index| {
+            (lights[index], fade(("burns", index), burns == Some(lights[index]), motion::LAMP, window, cx))
+        });
+        let burns = light::mixed(&lights);
         let spread = fade("spread", is_open, policy, window, cx);
 
         let content = self.render_face(face, &state, window, cx);
@@ -401,7 +412,7 @@ impl Render for Island {
             .rounded(corner)
             .bg(theme::island())
             .text_color(tones.ink.text)
-            .shadow(light::around_island(&shines, spread, cx))
+            .shadow(light::around_island(burns))
             // While something is dragged the pointer goes through it.
             .when(!cx.has_active_drag(), |island| island.occlude())
             .child(
@@ -414,7 +425,7 @@ impl Render for Island {
                     .items_start()
                     .child(Ground::Island.holds(content)),
             )
-            .children(light::rim_of_island(&shines, spread, cx).map(|(color, share)| light::rim(corner, color, share)));
+            .children(burns.map(|(color, share)| light::rim(corner, color, share)));
         self.place = bounds;
         let this = cx.weak_entity();
         let follows = move |_: Bounds<Pixels>, (), window: &mut Window, _: &mut App| {

@@ -11,6 +11,7 @@ use super::faces::{card, headline};
 use super::{Island, Opened};
 use crate::ui::{Pill, pill};
 use crate::window::commands::ISLAND;
+use crate::window::light::glow;
 use crate::window::theme::ActiveTones;
 
 pub struct Question {
@@ -23,6 +24,13 @@ pub struct Question {
     choose: flume::Sender<usize>,
     /// When it came, or the user last typed something that is no answer to it.
     since: Instant,
+}
+
+impl Question {
+    /// Whether something would be gone for good, so that Enter leaves everything as it is.
+    pub fn is_about_loss(&self) -> bool {
+        self.usual == self.choices.len()
+    }
 }
 
 /// Whoever goes on typing has not seen it yet, and their Enter is meant for what they were typing into.
@@ -79,7 +87,7 @@ impl Question {
             let button = pill(words, words, kind)
                 .large()
                 .on_click(cx.listener(move |this, _, window, cx| this.choose(index, window, cx)));
-            let ring = vec![BoxShadow::new(px(0.0), px(0.0), tones.asks.light.opacity(0.6)).spread_radius(px(2.0))];
+            let ring = vec![glow(tones.accent.opacity(0.8), 0.0, 2.0)];
             let is_other = index == self.chosen && index != self.usual;
             div().rounded_full().when(is_other, |it| it.shadow(ring)).child(button)
         });

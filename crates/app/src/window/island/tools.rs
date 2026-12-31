@@ -81,7 +81,7 @@ impl Island {
                         .top(px(4.0))
                         .text_size(px(11.0))
                         .font_weight(FontWeight::SEMIBOLD)
-                        .text_color(tones.asks.ink)
+                        .text_color(if index == chosen { tones.accent } else { tones.ink.hint })
                         .child(tool.letter.to_uppercase().to_string()),
                 )
                 .on_mouse_move(cx.listener(move |this, _, _, cx| {

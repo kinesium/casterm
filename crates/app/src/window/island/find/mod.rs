@@ -647,13 +647,14 @@ impl Render for Find {
                     .child(list.size_full().track_scroll(&self.scroll))
                     .into_any_element()
             };
-            h_flex()
-                .h(height)
-                .items_start()
-                .border_t_1()
-                .border_color(tones.line)
-                .child(list)
-                .children(glimpse.map(|item| self.render_glimpse(&item, cx)))
+            div().relative().child(falling(tones.accent)).child(
+                h_flex()
+                    .h(height)
+                    .items_start()
+                    .pt(px(7.0))
+                    .child(list)
+                    .children(glimpse.map(|item| self.render_glimpse(&item, cx))),
+            )
         });
         let title = title.map(|title| {
             div().px(px(19.0)).pt(px(13.0)).text_size(px(12.5)).text_color(tones.ink.soft).truncate().child(title)
@@ -661,6 +662,22 @@ impl Render for Find {
         let find = v_flex().key_context(ISLAND).capture_key_down(cx.listener(Self::key)).w(width);
         find.children(title).child(first).children(found)
     }
+}
+
+/// What is typed stands on a line of light, which falls from it on what is found.
+fn falling(light: Hsla) -> Div {
+    let between = |angle, from: f32, to: f32| {
+        linear_gradient(
+            angle,
+            linear_color_stop(light.opacity(from), 0.0),
+            linear_color_stop(light.opacity(to), 1.0),
+        )
+    };
+    let line = h_flex()
+        .h(px(1.0))
+        .child(div().flex_1().h_full().bg(between(90.0, 0.0, 0.9)))
+        .child(div().flex_1().h_full().bg(between(90.0, 0.9, 0.0)));
+    div().absolute().top_0().left_0().right_0().child(line).child(div().h(px(110.0)).bg(between(180.0, 0.1, 0.0)))
 }
 
 fn is_path(query: &str) -> bool {

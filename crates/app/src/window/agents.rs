@@ -9,7 +9,6 @@ use gpui_kit::*;
 
 use super::commands::{Answer, chord_of};
 use super::hub::request;
-use super::light::glow;
 use super::theme::{ActiveTones, Lamp};
 use crate::ui::{Pill, pill};
 
@@ -128,13 +127,18 @@ pub fn light(state: AgentState, cx: &App) -> Div {
             let light = svg().absolute().inset_0().size(px(SIZE)).text_color(tones.works.light).data(LIT);
             mark().child(light.with_timed_transformation(breath()))
         }
-        AgentState::Blocked if tones.dark => {
-            lit(tones.asks.light).shadow(vec![glow(tones.asks.light.opacity(0.26), 0.0, 3.5)])
-        }
-        // Amber that is bright enough to mean that is too pale for a bright ground, so it has a dark ring there.
         AgentState::Blocked => {
-            let rings = vec![glow(tones.asks.light.opacity(0.4), 0.0, 4.0), glow(tones.asks.ink, 0.0, 1.5)];
-            lit(tones.asks.light).shadow(rings)
+            let halo = |out: f32, color: Hsla| {
+                let side = px(SIZE + 2.0 * out);
+                div().absolute().left(px(-out)).top(px(-out)).size(side).rounded_full().bg(color)
+            };
+            // Amber that is bright enough to mean that is too pale for a bright ground, so it has a dark ring there.
+            let halos = if tones.dark {
+                vec![halo(3.5, tones.asks.light.opacity(0.26))]
+            } else {
+                vec![halo(4.0, tones.asks.light.opacity(0.4)), halo(1.5, tones.asks.ink)]
+            };
+            mark().children(halos).child(div().relative().size_full().rounded_full().bg(tones.asks.light))
         }
     }
 }

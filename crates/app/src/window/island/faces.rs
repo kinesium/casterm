@@ -1,6 +1,6 @@
 //! What the island says of agents: a light for each while nothing happens, who asks, and who is done.
 
-use casterm_proto::{AgentState, Pane, PaneId, State};
+use casterm_proto::{AgentState, Mark, Pane, PaneId, State};
 use gpui_kit::assets::IconName;
 use gpui_kit::base::ElementExt as _;
 use gpui_kit::component::{Icon, h_flex, v_flex};
@@ -12,7 +12,9 @@ use crate::ui::{elapsed, keys, keys_of};
 use crate::window::agents::{self, Offer};
 use crate::window::commands::{FindAnything, NewAgent, NextWaiting};
 use crate::window::config::Config;
-use crate::window::theme::ActiveTones;
+use crate::window::light::glow;
+use crate::window::marks;
+use crate::window::theme::{self, ActiveTones};
 use crate::window::windows;
 
 /// More lights than this say no more than their number.
@@ -34,6 +36,20 @@ pub fn agents_of(state: &State) -> Vec<&Pane> {
 fn session_of(pane: PaneId, state: &State) -> SharedString {
     let session = state.place(pane).and_then(|(session, _)| state.session(session));
     session.map(|session| session.name.clone()).unwrap_or_default().into()
+}
+
+fn mark_of(pane: PaneId, state: &State) -> Option<&Mark> {
+    let (session, _) = state.place(pane)?;
+    state.session(session).map(|session| &session.mark)
+}
+
+/// Whose call it is: a mark in a ring of light.
+fn caller(mark: &Mark, side: Pixels, light: Hsla) -> Div {
+    let corner = side * 0.32;
+    let ring = div().absolute().inset(px(-5.0)).rounded(corner + px(5.0)).border(px(2.0)).border_color(light);
+    let around = div().absolute().inset_0().rounded(corner).shadow(vec![glow(light.opacity(0.45), 12.0, 4.0)]);
+    let hollow = div().absolute().inset(px(-3.0)).rounded(corner + px(3.0)).bg(theme::island());
+    div().flex_none().relative().m(px(5.0)).child(around).child(hollow).child(ring).child(marks::tile(mark, side))
 }
 
 pub fn render_above(sessions: usize, cx: &App) -> impl IntoElement + use<> {
@@ -100,6 +116,7 @@ impl Island {
                 .when(self.around.pane == Some(id), |row| row.bg(tones.hover))
                 .child(agents::light(agent.state, cx))
                 .child(column(82.0).font_weight(FontWeight::MEDIUM).child(agents::name(agent)))
+                .children(mark_of(id, state).map(marks::small))
                 .child(column(86.0).text_color(tones.ink.faint).child(session_of(id, state)))
                 .child(div().flex_1().truncate().text_color(tones.ink.soft).child(agents::words(agent)))
                 .child(div().flex_none().text_color(tones.ink.faint).child(elapsed(agent.since)))
@@ -154,7 +171,7 @@ impl Island {
             .on_click(move |_, _, cx| windows::go_to(pane, cx))
     }
 
-    /// The question in full.
+    /// The question in full, as a call: whose it is, what is asked, and the way to it.
     pub fn render_ask(
         &self,
         pane: PaneId,
@@ -164,20 +181,21 @@ impl Island {
     ) -> impl IntoElement + use<> {
         let agent = state.panes[&pane].agent.as_ref();
         let tones = *cx.tones();
+        let more = self.asking(state).len().saturating_sub(1);
         let header = h_flex()
-            .gap(px(9.0))
-            .child(agents::light(AgentState::Blocked, cx))
-            .children(agent.map(|agent| div().font_weight(FontWeight::MEDIUM).child(agents::name(agent))))
-            .child(
-                div().min_w_0().truncate().text_color(tones.ink.faint).child(format!("in {}", session_of(pane, state))),
-            )
+            .gap(px(8.0))
+            .children(agent.map(|agent| div().font_weight(FontWeight::SEMIBOLD).child(agents::name(agent))))
+            .child(div().min_w_0().truncate().text_color(tones.ink.faint).child(session_of(pane, state)))
+            .children((more > 0).then(|| {
+                div().flex_none().text_size(px(12.5)).text_color(tones.asks.ink).child(format!("{more} more"))
+            }))
             .child(div().flex_1())
             .child(
                 h_flex()
                     .id("go")
                     .flex_none()
                     .gap(px(7.0))
-                    .text_color(tones.ink.soft)
+                    .text_color(tones.ink.faint)
                     .hover(|it| it.text_color(tones.ink.text))
                     .child("Go there")
                     .children(keys_of(&NextWaiting, cx))
@@ -191,15 +209,26 @@ impl Island {
         let detail = ask.and_then(|ask| ask.detail.clone()).filter(|detail| !words.contains(detail.as_str()));
         let config = &cx.global::<Config>().window;
         let detail = detail.map(|detail| {
-            let detail = div().mb(px(11.0)).px(px(10.0)).py(px(7.0)).rounded_lg().bg(tones.hollow).child(detail);
-            detail.font_family(config.font.clone()).text_size(px(config.font_size)).text_color(tones.ink.soft)
+            let detail = div().mt(px(10.0)).px(px(12.0)).py(px(9.0)).rounded(px(10.0)).bg(tones.hover).child(detail);
+            detail.font_family(config.font.clone()).text_size(px(config.font_size)).text_color(tones.ink.text)
         });
         let answers = agents::answers(pane, state, Offer::All, self.around.pane, cx);
-        card(self.card_width(480.0, window))
-            .child(header)
-            .child(headline(words).text_ellipsis().line_clamp(3))
-            .children(detail)
-            .children(answers.map(|answers| answers.mt(px(5.0)).flex_wrap()))
+        let caller = mark_of(pane, state).map(|mark| caller(mark, px(42.0), tones.asks.light));
+        h_flex()
+            .items_start()
+            .w(self.card_width(560.0, window))
+            .p(px(18.0))
+            .gap(px(18.0))
+            .children(caller.filter(|_| !self.is_tight()))
+            .child(
+                v_flex()
+                    .flex_1()
+                    .min_w_0()
+                    .child(header)
+                    .child(headline(words).mt(px(4.0)).mb_0().text_ellipsis().line_clamp(4))
+                    .children(detail)
+                    .children(answers.map(|answers| answers.mt(px(13.0)).flex_wrap())),
+            )
     }
 
     pub fn render_news(&self, pane: PaneId, state: &State, cx: &mut Context<Self>) -> impl IntoElement + use<> {
@@ -207,8 +236,9 @@ impl Island {
         let tones = *cx.tones();
         line("news")
             .max_w(self.line_width())
+            .children(mark_of(pane, state).map(marks::small))
             .children(agent.map(|agent| agents::light(agent.state, cx)))
-            .children(agent.map(|agent| div().font_weight(FontWeight::MEDIUM).child(agents::name(agent))))
+            .children(agent.map(|agent| div().font_weight(FontWeight::SEMIBOLD).child(agents::name(agent))))
             .children(agent.map(|agent| {
                 div()
                     .min_w_0()
@@ -231,8 +261,8 @@ pub fn headline(words: impl Into<SharedString>) -> Div {
     div()
         .mt(px(9.0))
         .mb(px(5.0))
-        .text_size(px(16.0))
-        .line_height(relative(1.3))
+        .text_size(px(17.0))
+        .line_height(relative(1.38))
         .font_weight(FontWeight::SEMIBOLD)
         .child(words.into())
 }

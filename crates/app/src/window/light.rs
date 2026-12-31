@@ -1,11 +1,9 @@
 //! What shines, and how things lie on what is under them. Light says something: a thin rim of it is around where the user
 //! is and around what they opened, and it has the color of what goes on. How strong each is was tried by eye.
 
-use casterm_proto::AgentState;
 use gpui_kit::*;
 
-use super::agents;
-use super::theme::{ActiveTones, Color, Ground, Inks, Plate, Tones};
+use super::theme::{ActiveTones, Color, Ground, Plate, Tones};
 
 /// How much of a pane shows that the user is not in.
 pub const IN_SHADE: f32 = 0.74;
@@ -136,34 +134,29 @@ pub fn floating(cx: &App) -> (Background, Vec<BoxShadow>) {
     (ground, around)
 }
 
-/// The states whose light burns in the island, each with how much of it does.
-pub struct Shines(pub Vec<(AgentState, f32)>);
-
-impl Shines {
-    /// The light of all of them together, and how much of it there is.
-    fn light(&self, cx: &App) -> Option<(Hsla, f32)> {
-        let (state, share) =
-            self.0.iter().copied().max_by(|(_, a), (_, b)| a.total_cmp(b)).filter(|(_, share)| *share > 0.0)?;
-        Some((agents::lamp(state, cx)?.light, share))
-    }
-}
-
 /// What dims the window while the user has something open in the island.
 pub fn scrim() -> Hsla {
     Hsla::from(Color::of_screen([4, 8, 12])).opacity(0.46)
 }
 
-/// What is around the island: a fine ring, what it hides of the light, and the glow of who asks, is done or failed, or that
-/// of the accent as far as the user has opened something in it.
-pub fn around_island(shines: &Shines, opened: f32, cx: &App) -> Vec<BoxShadow> {
-    let mut around = vec![below(10.0, 17.0, 0.0, black().opacity(0.38)), glow(white().opacity(0.09), 0.0, 1.0)];
-    around.extend(rim_of_island(shines, opened, cx).map(|(color, share)| glow(color.opacity(0.16 * share), 13.0, 0.0)));
-    around
+/// A light and how much of it there is, of several that turn into each other.
+pub fn mixed(lights: &[(Hsla, f32)]) -> Option<(Hsla, f32)> {
+    let whole: f32 = lights.iter().map(|(_, share)| share).sum();
+    let most = lights.iter().map(|(_, share)| *share).fold(0.0, f32::max);
+    if whole <= 0.0 {
+        return None;
+    }
+    let part = |of: fn(&Rgba) -> f32| {
+        lights.iter().map(|(color, share)| of(&Rgba::from(*color)) * share / whole).sum::<f32>()
+    };
+    Some((Rgba { r: part(|it| it.r), g: part(|it| it.g), b: part(|it| it.b), a: 1.0 }.into(), most))
 }
 
-/// The light of the island's rim, and how much of it there is.
-pub fn rim_of_island(shines: &Shines, opened: f32, cx: &App) -> Option<(Hsla, f32)> {
-    shines.light(cx).or_else(|| (opened > 0.0).then(|| (cx.look().tones(Ground::Island).accent, opened)))
+/// What is around the island: a fine ring, what it hides of the light, and the glow of what goes on in it.
+pub fn around_island(burns: Option<(Hsla, f32)>) -> Vec<BoxShadow> {
+    let mut around = vec![below(10.0, 17.0, 0.0, black().opacity(0.38)), glow(white().opacity(0.09), 0.0, 1.0)];
+    around.extend(burns.map(|(color, share)| glow(color.opacity(0.16 * share), 13.0, 0.0)));
+    around
 }
 
 /// How the light of a rim falls off with the distance from the middle of its upper side.
@@ -228,9 +221,4 @@ pub fn landing(at: Bounds<Pixels>, corner: Pixels, cx: &App) -> Div {
 /// Something at a place of its own.
 pub fn placed(at: Bounds<Pixels>) -> Div {
     div().absolute().left(at.origin.x).top(at.origin.y).w(at.size.width).h(at.size.height)
-}
-
-/// Words on their way from one ground to another, or from the shade into the light.
-pub fn between(shade: &Inks<Hsla>, light: &Inks<Hsla>, share: f32) -> Hsla {
-    shade.text.blend(light.text.opacity(share))
 }
