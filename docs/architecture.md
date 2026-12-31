@@ -245,6 +245,13 @@ phone, browser ┘   (WebSocket for these)  └─ state and screens on disk
 - **GitHub tells nobody of what changes there.**
   So a pane asks again every ten seconds while checks run, also when it is out of view, until it can say how they went, and otherwise once a minute as long as somebody looks at it.
   A push from the checkout is seen in git's own files, and asked about at once.
+- **The sessions' pull requests are asked for together**, all branches of a repository in one question, which costs one of the 5,000 points that GitHub gives an hour.
+  The window asks every 20 seconds while checks run, every minute while the user is here, and every five while they are in another app.
+  Checks that still go on an hour after anything else happened wait for somebody, and are asked for no more often than the rest.
+  Branches such as `main` are not asked for, so a session on one costs nothing.
+- **The end of checks is told once.**
+  A page, a pane and the sessions may all know of the same checks, and each hears of their end as it asks next.
+  So what was told is kept by the commit, and the first to hear that knew them to run tells it.
 - **Docker is the user's docker**, the command that is on this computer, so any engine it talks to is fine: Docker Desktop, OrbStack, Colima, or one on another computer.
   The window runs it as it runs git, without the daemon, and agents have it in their shells.
   What shows is what docker says to programs, which is to inspect every container at once, in a tenth of a second.
@@ -359,6 +366,7 @@ Each file starts with what it is, so `head -1` of a folder's files is its table 
 | How a job's log is told apart by its steps | `git/src/github/log.rs` |
 | How pull requests look, and what can be done with one | `app/src/panes/pulls`, whose `standing` in `page.rs` says what is offered when |
 | How often GitHub is asked again | `fresh.rs` beside it |
+| How the pull requests of the sessions' branches are kept up with | `app/src/window/standings.rs`; what the user was told of checks, `have_ended` in `hub.rs` beside it |
 | What is read of a container, and when one has failed | `containers/src/container.rs` |
 | What docker's troubles are, and which engines can be started | `containers/src/engine.rs` |
 | How logs are followed, and which colors of a program's are understood | `log.rs` and `paint.rs` in `containers/src` |

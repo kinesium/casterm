@@ -110,6 +110,11 @@ impl GitHub {
         Ok(Self { repo: repo.clone(), host: host.into(), owner: owner.into(), name: name.into() })
     }
 
+    /// Whether another checkout is of the same repository.
+    pub fn is_same(&self, other: &Self) -> bool {
+        (&self.host, &self.owner, &self.name) == (&other.host, &other.owner, &other.name)
+    }
+
     fn gh(&self, arguments: &[&str], input: Option<&str>) -> Result<String> {
         run(&self.repo, arguments, input)
     }

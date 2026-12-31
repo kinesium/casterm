@@ -9,7 +9,7 @@ mod drafts;
 mod form;
 mod fresh;
 mod list;
-mod look;
+pub mod look;
 mod page;
 mod talk;
 
@@ -219,17 +219,15 @@ impl PullsPane {
     }
 
     fn take(&mut self, here: Here, list: List, cx: &mut Context<Self>) {
-        let tip = |list: &List| list.tip.as_ref().map(|tip| (tip.commit.clone(), github::worst(&tip.checks)));
-        let ran = self.list.as_ref().and_then(tip).filter(|(_, state)| state.is_some_and(|state| !state.is_over()));
+        let ran = self.list.as_ref().and_then(|list| list.tip.as_ref()).filter(|_| self.runs());
+        let ran = ran.map(|tip| tip.commit.clone());
         if let Some(checks) = &self.checks {
             let of = list.tip.as_ref().map(|tip| tip.checks.clone()).unwrap_or_default();
             checks.update(cx, |checks, cx| checks.follow(of, cx));
         }
-        let ended = tip(&list).filter(|(_, state)| state.is_some_and(|state| state.is_over()));
-        if let (Some((before, _)), Some((commit, _)), Some(tip), None) = (ran, ended, &list.tip, self.open_one(&list))
-            && before == commit
-        {
-            checked(self.pane, here.at_github.as_deref().unwrap_or_default(), &tip.checks, cx);
+        if let (Some(tip), None) = (&list.tip, self.open_one(&list)) {
+            let (of, ran) = (here.at_github.as_deref().unwrap_or_default(), ran.as_ref() == Some(&tip.commit));
+            checked(self.pane, (&tip.commit, of), ran, &tip.checks, cx);
         }
         (self.here, self.list) = (here, Some(list));
         self.lay_out(cx);

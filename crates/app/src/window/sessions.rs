@@ -2,11 +2,13 @@
 //! agent there is, those that wait for the user first. One plate lies under the row the user is in, and goes with them to
 //! the next.
 
+use casterm_git::github::{CheckState, PullState};
 use casterm_proto::request::Kind;
 use casterm_proto::{AgentState, Pane, Request, Session, SessionId, State};
 use gpui_kit::assets::IconName;
 use gpui_kit::base::motion::spring;
 use gpui_kit::component::menu::{ContextMenuExt, PopupMenuItem};
+use gpui_kit::component::tooltip::Tooltip;
 use gpui_kit::component::{Icon, h_flex, v_flex};
 use gpui_kit::prelude::FluentBuilder;
 use gpui_kit::*;
@@ -21,9 +23,10 @@ use super::marks;
 use super::motion::{self, glide};
 use super::sidebar::{ASIDE, Bar};
 use super::theme::ActiveTones;
-use super::windows;
-use super::workspace::{Workspace, rename_session};
+use super::workspace::{Workspace, open_pull, rename_session};
+use super::{standings, windows};
 use crate::panes::TOOLS;
+use crate::panes::pulls::look;
 use crate::ui::{DragLabel, elapsed, icon_button, keys_of, width_of, written};
 
 /// Between two sessions.
@@ -284,7 +287,13 @@ impl Workspace {
             )
             .children(session.branch.clone().map(|branch| {
                 let ink = if is_here { tones.ink.soft } else { tones.ink.faint };
-                div().truncate().text_size(px(12.0)).line_height(px(17.0)).text_color(ink).child(branch)
+                h_flex()
+                    .gap(px(8.0))
+                    .text_size(px(12.0))
+                    .line_height(px(17.0))
+                    .text_color(ink)
+                    .child(div().flex_1().min_w_0().truncate().child(branch))
+                    .children(render_pull(session, cx))
             }))
             .on_click(cx.listener(move |this, _, _, cx| this.go_to_session(id, cx)))
             .on_drag(DraggedSession { id, name }, |dragged, grip, _, cx| {
@@ -378,6 +387,31 @@ impl Workspace {
             .on_click(move |_, _, cx| windows::go_to(id, cx));
         Some(Row { id: ("agent", id).into(), height, is_here, content: content.into_any_element() })
     }
+}
+
+/// The pull request of a session's branch, by its number and what became of its checks, or of itself.
+fn render_pull(session: &Session, cx: &App) -> Option<impl IntoElement + use<>> {
+    let (id, pull) = (session.id, standings::pull_of(session, cx)?);
+    let words = SharedString::from(format!("{} ({})", pull.title, standings::words(&pull)));
+    let sign = match (pull.state, pull.checks) {
+        (PullState::Open, Some(checks)) if checks != CheckState::Skipped => look::of_check(checks, cx),
+        (state, _) => look::of_pull(state, pull.draft, cx),
+    };
+    let lit = cx.tones().ink.text;
+    Some(
+        h_flex()
+            .id(("pull", id))
+            .flex_none()
+            .gap(px(4.0))
+            .hover(|it| it.text_color(lit))
+            .child(sign.size(px(12.0)))
+            .child(format!("#{}", pull.number))
+            .tooltip(move |window, cx| Tooltip::new(words.clone()).build(window, cx))
+            .on_click(move |_, _, cx| {
+                cx.stop_propagation();
+                open_pull(id, &pull.url, cx);
+            }),
+    )
 }
 
 fn line_of(cx: &App) -> Hsla {

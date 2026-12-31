@@ -6,7 +6,7 @@ use std::path::PathBuf;
 use std::rc::Rc;
 
 use casterm_git::github::{
-    self, CheckState, Decision, GitHub, MergeState, Method, Page, Pull, PullState, Trouble, Verdict, When, Words,
+    self, Decision, GitHub, MergeState, Method, Page, Pull, PullState, Trouble, Verdict, When, Words,
 };
 use casterm_proto::request::NewReview;
 use casterm_proto::{PaneId, Request};
@@ -253,11 +253,8 @@ impl PullPage {
         self.checks.update(cx, |checks, cx| checks.follow(of, cx));
         self.checkout = checkout;
         self.lay_out(&page.pull);
+        checked(self.pane, (&page.pull.commit, &format!("#{}", self.number)), ran, &page.pull.checks, cx);
         self.page = Some(Rc::new(page));
-        let checks = self.page.as_ref().map(|page| page.pull.checks.clone()).unwrap_or_default();
-        if ran && github::worst(&checks).is_some_and(CheckState::is_over) {
-            checked(self.pane, &format!("#{}", self.number), &checks, cx);
-        }
         if self.view == View::Changes {
             self.read_changes(cx);
         }
