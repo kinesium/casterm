@@ -12,11 +12,14 @@ use casterm_proto::{Request, paths};
 use gpui_kit::component::{Theme as KitTheme, ThemeConfig};
 use gpui_kit::*;
 
-pub use self::color::{Color, byte, to_light};
+#[cfg(all(target_os = "macos", not(test)))]
+pub use self::color::byte;
+pub use self::color::{Color, to_light};
 pub use self::file::{Mode, Theme, Themes, make};
 pub use self::ground::{ActiveTones, Ground};
 pub use self::tones::{Backdrop, Lamp, Look, Plate, Tones, island};
 use super::config::{Appearance, Config};
+use super::glass::tone::STANDARD;
 use super::hub::request;
 
 /// The themes there are, as the folder of the user's own was read last.
@@ -76,13 +79,26 @@ pub fn apply(config: &Config, window: Option<&Window>, cx: &mut App) {
         Ok(theme) => theme,
         Err(error) => return eprintln!("the theme {} is broken: {error}", look.theme.id),
     };
-    let colors = look.terminal.clone();
-    let are_others = !cx.has_global::<Look>() || *terminal_colors(cx) != colors;
+    let is_another = cx.try_global::<Look>().is_none_or(|last| last.theme != look.theme);
     cx.set_global(look);
     KitTheme::update(cx, |current| current.apply_config(&Rc::new(kit)));
-    if are_others {
-        request(Request::Colors(colors), cx);
+    if is_another {
+        tell_daemon(cx);
     }
+}
+
+/// Tells the daemon the colors that programs ask for and that the page of remote control has.
+pub fn tell_daemon(cx: &mut App) {
+    let config = cx.global::<Config>().window.clone();
+    let page = |name: &str, usual: &str| {
+        let themes = known(cx);
+        let theme = themes.find(name).or_else(|| themes.find(usual)).unwrap_or(&themes.all[0]);
+        Look::of(theme, STANDARD, None).of_page()
+    };
+    let usual = super::config::Window::default();
+    let (dark, light) = (page(&config.theme, &usual.theme), page(&config.light_theme, &usual.light_theme));
+    request(Request::Colors(terminal_colors(cx).clone()), cx);
+    request(Request::Page { dark, light }, cx);
 }
 
 /// The hue of the session the user is in.

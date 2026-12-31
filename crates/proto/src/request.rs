@@ -1119,6 +1119,9 @@ pub enum Request {
     /// The window's colors, which programs ask their terminal for.
     #[command(skip)]
     Colors(Colors),
+    /// The colors of the window's dark and its light theme, by the names the page of remote control has for them.
+    #[command(skip)]
+    Page { dark: BTreeMap<String, String>, light: BTreeMap<String, String> },
     /// Keeps the connection open for events.
     #[command(skip)]
     Subscribe {

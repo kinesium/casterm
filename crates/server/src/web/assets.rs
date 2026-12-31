@@ -19,6 +19,9 @@ const ONLY_ITS_OWN: &str = "default-src 'none'; script-src 'self'; style-src 'se
 
 const SCRIPT: &str = "text/javascript; charset=utf-8";
 
+/// Where the colors of the window's themes are, which change with those.
+pub(super) const LOOK: &str = "/look.css";
+
 macro_rules! file {
     ($path:literal, $kind:expr) => {
         file!($path, $kind, concat!("../../web/", $path))
@@ -108,7 +111,9 @@ mod tests {
     #[test]
     fn whatever_a_file_of_the_page_asks_for_is_there() {
         let asks = Regex::new(r#"(?:href="|src="|from "\./|import\("\./|url\()([\w.-]+)"#).unwrap();
-        let there: BTreeSet<&str> = FILES.iter().map(|(path, ..)| path.trim_start_matches('/')).collect();
+        // Besides the files there are the colors of the window's themes.
+        let there = FILES.iter().map(|(path, ..)| *path).chain([LOOK]);
+        let there: BTreeSet<&str> = there.map(|path| path.trim_start_matches('/')).collect();
         let texts = FILES.iter().filter(|(path, kind, _)| kind.contains("utf-8") && !path.starts_with("/xterm"));
         let texts = texts.map(|(_, _, file)| std::str::from_utf8(file).unwrap());
         let asked: BTreeSet<&str> =

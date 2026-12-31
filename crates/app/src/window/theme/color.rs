@@ -125,10 +125,13 @@ impl Color {
         self.screen().map(byte)
     }
 
-    /// As the kit reads it, with how much of it there is.
+    /// As the kit and CSS read it, with how much of it there is unless that is all.
     pub fn hex(self) -> String {
         let [r, g, b] = self.rgb();
-        format!("#{r:02x}{g:02x}{b:02x}{:02x}", byte(self.alpha))
+        match byte(self.alpha) {
+            255 => format!("#{r:02x}{g:02x}{b:02x}"),
+            alpha => format!("#{r:02x}{g:02x}{b:02x}{alpha:02x}"),
+        }
     }
 }
 

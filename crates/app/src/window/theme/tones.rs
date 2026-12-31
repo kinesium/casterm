@@ -1,6 +1,8 @@
 //! What follows from a theme: the colors of each ground a thing can lie on, those of the kit's controls and of code, and
 //! those programs in terminals get. The shares are Booster's (`frontend/src/theme/tokens.css` there).
 
+use std::collections::BTreeMap;
+
 use casterm_proto::terminal::Colors as TerminalColors;
 use gpui_kit::*;
 use serde_json::{Map, Value, json};
@@ -144,6 +146,65 @@ impl Look {
             "colors": controls(&self.theme),
             "highlight": code(&self.theme),
         })
+    }
+}
+
+impl Look {
+    /// What the page of remote control has for the same things, by its names (`page.css`). It has no window's glass to lie
+    /// in, so its ground is the theme's plain one with the lights of its corners in it.
+    pub fn of_page(&self) -> BTreeMap<String, String> {
+        let theme = &self.theme;
+        let (glass, page) = (palette(theme, Ground::Glass), palette(theme, Ground::Page));
+        let [above, below] = self.backdrop.lights.map(|light| light.over(self.backdrop.plain));
+        let sheet = if page.dark { theme.colors.paper_deep.at(0.62) } else { Color::WHITE.at(0.5) };
+        let (sheet_above, sheet_below) = (sheet.over(above), sheet.over(below));
+        let falls = |from: Color, to: Color| format!("linear-gradient({}, {})", from.hex(), to.hex());
+        let lit = if page.dark {
+            falls(Color::WHITE.at(0.16).over(above), Color::WHITE.at(0.09).over(above))
+        } else {
+            falls(Color::WHITE, Color::WHITE.at(0.86).over(above))
+        };
+        let (island, on_island) = (Color::of_screen(ISLAND), palette(theme, Ground::Island));
+        let named = [
+            ("sky", above.hex()),
+            ("foot", below.hex()),
+            ("shade", falls(glass.card.rest, glass.card.rest.faded(0.7))),
+            ("lit", lit),
+            ("page", falls(sheet_above, sheet_below)),
+            ("page-top", sheet_above.hex()),
+            ("page-foot", sheet_below.hex()),
+            ("island", falls(island, island)),
+            ("island-ink", on_island.ink.text.hex()),
+            ("island-soft", on_island.ink.soft.hex()),
+            ("island-label", on_island.ink.faint.hex()),
+            ("island-over", on_island.hover.hex()),
+            ("island-more", on_island.select.hex()),
+            ("island-line", on_island.line.hex()),
+            ("island-working", on_island.works.light.hex()),
+            ("island-done", on_island.done.light.hex()),
+            ("island-failed", on_island.failed.light.hex()),
+            ("ink", page.ink.text.hex()),
+            ("soft", page.ink.soft.hex()),
+            ("label", page.ink.faint.hex()),
+            ("cool", glass.ink.text.hex()),
+            ("cool-soft", glass.ink.soft.hex()),
+            ("cool-label", glass.ink.faint.hex()),
+            ("blocked", page.asks.light.hex()),
+            ("blocked-ink", page.asks.ink.hex()),
+            ("working", page.works.light.hex()),
+            ("done", page.done.light.hex()),
+            ("failed", page.failed.light.hex()),
+            ("over", page.hover.hex()),
+            ("over-more", page.select.hex()),
+            ("well", page.hollow.hex()),
+            ("line", page.line.hex()),
+            ("plus", page.done.ink.hex()),
+            ("minus", page.failed.ink.hex()),
+            ("change", page.modified.hex()),
+            ("yes", falls(page.asks.light, page.asks.light)),
+            ("yes-ink", page.on_asks.hex()),
+        ];
+        named.map(|(name, color)| (name.to_owned(), color)).into()
     }
 }
 
@@ -557,6 +618,18 @@ mod tests {
         let themes = Themes::read(std::path::Path::new("/nowhere"));
         let look = Look::of(themes.find(&config::Window::default().theme).unwrap(), STANDARD, None);
         assert_eq!(look.terminal, TerminalColors::default());
+    }
+
+    #[test]
+    fn the_page_of_remote_control_has_the_usual_themes_until_a_window_opens() {
+        let page = include_str!("../../../../server/web/page.css");
+        let themes = Themes::read(std::path::Path::new("/nowhere"));
+        let usual = config::Window::default();
+        for name in [&usual.theme, &usual.light_theme] {
+            for (color, value) in Look::of(themes.find(name).unwrap(), STANDARD, None).of_page() {
+                assert!(page.contains(&format!("--{color}: {value};")), "--{color}: {value}; of {name}");
+            }
+        }
     }
 
     #[test]

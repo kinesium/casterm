@@ -146,8 +146,10 @@ impl GlassView {
         }
         // Above at the left, and below at the right, where a layer counts from below.
         let ([above, below], point) = (lights, |x, y| CGPoint { x, y });
-        (above.setStartPoint(point(0.08, 1.06)), above.setEndPoint(point(0.72, 0.48)));
-        (below.setStartPoint(point(1.02, -0.04)), below.setEndPoint(point(0.46, 0.62)));
+        above.setStartPoint(point(0.08, 1.06));
+        above.setEndPoint(point(0.72, 0.48));
+        below.setStartPoint(point(1.02, -0.04));
+        below.setEndPoint(point(0.46, 0.62));
         embers.setMasksToBounds(true);
         root.addSublayer(embers);
         if let Some(grain_of) = grain_color() {
@@ -160,7 +162,8 @@ impl GlassView {
         ring.setBorderColor(Some(&CGColor::new_generic_gray(0.0, 1.0)));
         // SAFETY: A layer in no other one is what a mask has to be.
         unsafe { rim.setMask(Some(ring)) };
-        (rim.setStartPoint(point(0.0, 1.0)), rim.setEndPoint(point(1.0, 0.0)));
+        rim.setStartPoint(point(0.0, 1.0));
+        rim.setEndPoint(point(1.0, 0.0));
         root.addSublayer(rim);
     }
 

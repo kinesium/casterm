@@ -266,6 +266,10 @@ impl Core {
                 self.colors = colors;
                 now(told.map_err(Into::into))
             }
+            Request::Page { dark, light } => {
+                self.page_colors = [dark, light];
+                DONE
+            }
             Request::Answer { id, result } => {
                 self.window_answered(id, result);
                 DONE

@@ -3,7 +3,7 @@
 //!
 //! What it does for each request is in [`crate::requests`].
 
-use std::collections::HashMap;
+use std::collections::{BTreeMap, HashMap};
 use std::os::unix::net::UnixListener;
 use std::path::PathBuf;
 use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
@@ -80,6 +80,8 @@ pub(crate) struct Core {
     pub config: Config,
     pub agents: Agents,
     pub colors: Colors,
+    /// Those of the page of remote control, for the dark and for the light, once a window gave them.
+    pub page_colors: [BTreeMap<String, String>; 2],
     /// A cell's size in the terminal a window showed last, which one that none has shown yet has too: a program that
     /// starts in it asks what form its images take.
     pub cell: (u16, u16),
@@ -134,6 +136,7 @@ impl Core {
             agents: Agents::new(config.agents.clone())?,
             config,
             colors: Colors::default(),
+            page_colors: Default::default(),
             cell: DEFAULT_SIZE.cell,
             messages,
             runtime,

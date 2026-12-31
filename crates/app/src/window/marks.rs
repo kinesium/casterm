@@ -21,11 +21,6 @@ pub fn hue(mark: &Mark) -> f64 {
     HUES[mark.color % HUES.len()].0
 }
 
-/// Its color as a light.
-pub fn light(mark: &Mark) -> Hsla {
-    Color::polar(0.76, 0.12, hue(mark)).into()
-}
-
 /// A mark as large as it stands before a name, in a line of text.
 pub fn small(mark: &Mark) -> Div {
     plate(mark, size(px(20.0), px(16.0)), px(4.0), px(11.0))

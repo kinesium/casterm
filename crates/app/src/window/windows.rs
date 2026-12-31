@@ -17,6 +17,7 @@ use super::glass::Glass;
 use super::hub::{self, Hub, HubEvent, ask, fail, request, state};
 use super::island::{Island, ask_which};
 use super::kept::{self, Frame, Kept};
+use super::theme;
 use super::top;
 use super::workspace::Workspace;
 use crate::panes::Left;
@@ -169,6 +170,8 @@ pub fn start(folder: Option<PathBuf>, file: PathBuf, cx: &mut App) {
     cx.set_global(Windows { folder, file, kept: kept.clone(), ..Windows::default() });
     cx.subscribe(&Hub::of(cx), |_, event, cx| match event {
         HubEvent::State => follow(cx),
+        // It knows nothing yet of the colors programs are to have.
+        HubEvent::Connected => theme::tell_daemon(cx),
         HubEvent::Daemon(Event::Ask { id, request }) => answer(*id, request, cx),
         // Said once, where the user sees it.
         event => {

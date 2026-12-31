@@ -266,6 +266,7 @@ mod tests {
             id,
             name: format!("session {id}"),
             root: "/".into(),
+            mark: casterm_proto::Mark::default(),
             tabs: Vec::new(),
             active_tab: 0,
             branch: None,

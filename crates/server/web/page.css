@@ -1,30 +1,43 @@
-/* The window's look on a phone, Dusk and Day: whoever asks, and the pane the user is in, lie in the light, and the rest is
-   in the shade. docs/design.md says why. */
+/* The window's look on a phone, whose dark and light have the window's two themes (look.css). Until a window tells what those
+   are, they are Ember and Frost, whose colors stand here. docs/design.md says why it looks as it does. */
 @font-face { font-family: "Commit Mono"; src: url(commit-mono.otf); font-display: swap; }
 @font-face { font-family: "Commit Mono"; src: url(commit-mono-bold.otf); font-weight: 700; font-display: swap; }
 @property --lamp { syntax: "<color>"; inherits: true; initial-value: transparent; }
 
 :root {
   color-scheme: dark light;
-  --sky: #121626; --foot: #1e182a; --shade: linear-gradient(#1f2335, #1d1f30);
-  --lit: linear-gradient(#4c3d41, #312f42); --page: linear-gradient(#463a41, #312f42 46%, #2c2b3d); --page-top: #463a41; --page-foot: #2c2b3d; --island: linear-gradient(#38323f, #282838);
-  --ink: #f6efe8; --soft: #d2c4bd; --label: #b7a6a8; --cool: #c9ccdb; --cool-soft: #a0a4b9; --cool-label: #8c91a8;
-  --blocked: #ffb160; --working: #b4d5f8; --done: #92eac4; --failed: #ff9492;
-  --over: #feeadb14; --over-more: #feeadb26; --well: #0b0c1659; --line: #feeadb1a; --shadow: 0 1px 1px #05060f33, 0 10px 26px -10px #05060f80;
-  --plus: #90e7b6; --minus: #ff9398; --change: #9bbbf5; --glow: 42%; --lamp-strength: 26%; --dims: #07081180;
+  --sky: #4f291b; --foot: #4a1c21; --shade: linear-gradient(#ffffff13, #ffffff0d);
+  --lit: linear-gradient(#6b4b40, #5f3c30);
+  --page: linear-gradient(#2b1710, #291212); --page-top: #2b1710; --page-foot: #291212;
+  --island: linear-gradient(#050608, #050608); --island-ink: #f9f4f2; --island-soft: #dbd2d0; --island-label: #beafab;
+  --island-over: #f9f4f214; --island-more: #f9f4f224; --island-line: #f9f4f217;
+  --island-working: #6cd3fa; --island-done: #6ed79c; --island-failed: #ff958d;
+  --ink: #f9f4f2; --soft: #dbd2d0; --label: #beafab;
+  --cool: #fffffff5; --cool-soft: #ffffffdb; --cool-label: #ffffffc4;
+  --blocked: #fcba43; --blocked-ink: #fcba43; --working: #6cd3fa; --done: #6ed79c; --failed: #ff958d;
+  --over: #f9f4f217; --over-more: #f9f4f221; --well: #150c0973; --line: #f9f4f217;
+  --plus: #6ed79c; --minus: #ff958d; --change: #86c5fa;
+  --yes: linear-gradient(#fcba43, #fcba43); --yes-ink: #211201;
+  --shadow: 0 1px 1px #05060f33, 0 10px 26px -10px #05060f80; --glow: 42%; --lamp-strength: 20%; --dims: #04080c75;
 }
 @media (prefers-color-scheme: light) {
   :root {
-    --sky: #c4cde5; --foot: #dfcfe2; --shade: linear-gradient(#dbe1f1, #dfdfef);
-    --lit: linear-gradient(#fffefa, #fef8f2); --page: linear-gradient(#fffefa, #fef8f2); --page-top: #fffefa; --page-foot: #fef8f2; --island: linear-gradient(#fff, #fcf8f3);
-    --ink: #282638; --soft: #4f4d62; --label: #6e6c7f; --cool: #33384f; --cool-soft: #474d67; --cool-label: #50556d;
-    --blocked: #f18426; --working: #5188cd; --done: #199e6e; --failed: #d73240;
-    --over: #50527114; --over-more: #50527124; --well: #7780991f; --line: #50527126; --shadow: 0 1px 1px #2826380f, 0 10px 26px -10px #28263833;
-    --plus: #007041; --minus: #c82d40; --change: #3a5ec0; --glow: 46%; --lamp-strength: 34%; --dims: #28263840;
+    --sky: #eef2f6; --foot: #dce8f3; --shade: linear-gradient(#ffffffa8, #ffffff76);
+    --lit: linear-gradient(#ffffff, #fdfdfe);
+    --page: linear-gradient(#f7f9fa, #edf3f9); --page-top: #f7f9fa; --page-foot: #edf3f9;
+    --island: linear-gradient(#050608, #050608); --island-ink: #f2f5f9; --island-soft: #cfd5db; --island-label: #a8afb5;
+    --island-over: #f2f5f914; --island-more: #f2f5f924; --island-line: #f2f5f917;
+    --island-working: #6cd3fa; --island-done: #6ed79c; --island-failed: #ff958d;
+    --ink: #0e141ef2; --soft: #0e141ed1; --label: #0e141eb8;
+    --cool: #0e141ef2; --cool-soft: #0e141ed1; --cool-label: #0e141eb8;
+    --blocked: #f2a635; --blocked-ink: #7e4000; --working: #0073af; --done: #006235; --failed: #a51f1b;
+    --over: #1018240f; --over-more: #1018241a; --well: #ffffff9e; --line: #10182417;
+    --plus: #006235; --minus: #a51f1b; --change: #00579a;
+    --yes: linear-gradient(#f2a635, #f2a635); --yes-ink: #211201;
+    --shadow: 0 1px 1px #1018240f, 0 10px 26px -10px #10182433; --glow: 46%; --lamp-strength: 30%; --dims: #10182440;
   }
 }
 :root {
-  --yes: linear-gradient(#ffd19b, #ffb365); --yes-ink: #371f17;
   --top: max(env(safe-area-inset-top), 12px); --bottom: max(env(safe-area-inset-bottom), 12px);
   /* Held sideways the camera is at one side, and on a tablet lines would be too long to read. */
   --left: max(env(safe-area-inset-left), (100vw - 46rem) / 2); --right: max(env(safe-area-inset-right), (100vw - 46rem) / 2);
@@ -37,6 +50,12 @@
 }
 /* An iPhone has the size its user likes to read at. */
 @supports (-webkit-touch-callout: none) { :root { font: -apple-system-body; line-height: 1.42; } }
+
+/* The island is black in both, and so is what comes from below. */
+.there #away, .rest, .start, .down, .pane > footer > .asks, #island button, #below > div {
+  --ink: var(--island-ink); --soft: var(--island-soft); --label: var(--island-label); --cool: var(--island-ink); --cool-soft: var(--island-soft); --cool-label: var(--island-label);
+  --over: var(--island-over); --over-more: var(--island-more); --line: var(--island-line); --well: var(--island-over); --working: var(--island-working); --done: var(--island-done); --failed: var(--island-failed);
+}
 
 * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
 /* Safari paints its bars in the color of what is fixed at the page's edges, also where that is behind everything, but not
@@ -58,7 +77,7 @@ b { font-weight: 600; } p, h3, h4 { margin: 0; } em { font-style: normal; } time
 #ground, #lamp { position: absolute; inset: 0; pointer-events: none; }
 /* It begins in the color of the bar above it, out of which the light comes. */
 #ground { background: linear-gradient(var(--above), var(--sky) 150px, var(--foot)); } :root:has(.pane) #ground { background: var(--page-foot); }
-#lamp { --lamp: #ffd3b2; bottom: 40%; opacity: .55; transition: --lamp 700ms, opacity 500ms; -webkit-mask-image: linear-gradient(transparent, #000 130px); mask-image: linear-gradient(transparent, #000 130px);
+#lamp { --lamp: var(--cool-soft); bottom: 40%; opacity: .4; transition: --lamp 700ms, opacity 500ms; -webkit-mask-image: linear-gradient(transparent, #000 130px); mask-image: linear-gradient(transparent, #000 130px);
   background: radial-gradient(105% 58% at 50% 0, color-mix(in oklab, var(--lamp) var(--lamp-strength), transparent), color-mix(in oklab, var(--lamp) 7%, transparent) 52%, transparent 78%); }
 [data-lamp=blocked] #lamp { --lamp: var(--blocked); opacity: 1; } [data-lamp=done] #lamp { --lamp: var(--done); opacity: .75; } [data-lamp=failed] #lamp { --lamp: var(--failed); opacity: .9; }
 #view { position: absolute; inset: 0 0 var(--keyboard, 0px); transition: inset var(--keys); }
@@ -73,10 +92,10 @@ b { font-weight: 600; } p, h3, h4 { margin: 0; } em { font-style: normal; } time
 
 /* An agent's light says what it does. */
 .light { flex: none; width: 9px; height: 9px; border-radius: 50%; box-shadow: inset 0 0 0 1.5px var(--cool-label); }
-.light:is(.blocked, .working, .done, .failed) { background: var(--burns); box-shadow: 0 0 10px 1px color-mix(in srgb, var(--burns) 55%, transparent); }
+.light:is(.blocked, .working, .done, .failed) { background: var(--burns); box-shadow: none; } .light.blocked { box-shadow: 0 0 0 3.5px color-mix(in srgb, var(--burns) 28%, transparent); }
 .blocked { --burns: var(--blocked); } .working { --burns: var(--working); } .done { --burns: var(--done); } .failed { --burns: var(--failed); }
-.light.working { animation: breathe 3.4s ease-in-out infinite; }
-@keyframes breathe { 50% { opacity: .42; } }
+.light.working { animation: breathe 2.4s ease-in-out infinite; }
+@keyframes breathe { 50% { opacity: .34; } }
 
 .scroll { flex: 1; min-height: 0; overflow: hidden auto; overscroll-behavior: contain; scrollbar-width: none; }
 .scroll::-webkit-scrollbar { display: none; }
