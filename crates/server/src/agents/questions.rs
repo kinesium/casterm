@@ -18,6 +18,10 @@ const MARKS: &str = "❯›→▶●◉>";
 const BESIDE: &str = "▏│┃║";
 /// Where a frame's edge begins, into which some agents write names and keys.
 const CORNERS: &str = "╭╰┌└┏┗╔╚";
+/// Those of them that a frame starts with.
+const TOPS: &str = "╭┌┏╔";
+/// What sets apart an answer from what is said of it on the same line, such as that it is recommended.
+const APART: &str = "  ";
 /// Lines that belong to an answer, such as what it means and what it would look like, before the next one.
 const LINES_BETWEEN: usize = 12;
 /// Lines below the answers, such as how to choose. An agent that asks does so at the end of its screen, and what has
@@ -63,8 +67,9 @@ impl Question {
         if below.count() > LINES_BELOW {
             return None;
         }
-        let answers: Vec<String> = places.iter().map(|at| Line::of(lines[*at]).words.to_owned()).collect();
-        let (question, detail) = asked(&lines[..places[0]]);
+        let words = |at: &usize| Line::of(lines[*at]).words.split(APART).next().unwrap_or_default().to_owned();
+        let answers: Vec<String> = places.iter().map(words).collect();
+        let (question, detail) = asked(within_frame(&lines[..places[0]]));
         // Lines without numbers may be anything, unless something is asked before them.
         let question = question.filter(|question| is_numbered || question.ends_with(['?', ':']))?;
         let ask = Ask { question, detail, answers };
@@ -102,6 +107,14 @@ fn inside_frame(line: &str) -> &str {
 fn is_blank(line: &str) -> bool {
     line.trim_start().starts_with(|c| CORNERS.contains(c))
         || line.chars().all(|c| c.is_whitespace() || ('\u{2500}'..='\u{257f}').contains(&c) || c == '-')
+}
+
+/// The last lines without those above the frame they are in, which are about something else.
+fn within_frame<'a, 'b>(lines: &'b [&'a str]) -> &'b [&'a str] {
+    let begins_with = |at: usize, any: &str| lines[at].trim_start().starts_with(|c| any.contains(c));
+    let edge = (0..lines.len()).rev().find(|at| begins_with(*at, CORNERS)).filter(|at| begins_with(*at, TOPS));
+    let within = edge.map(|at| &lines[at + 1..]).filter(|within| !within.iter().all(|line| is_blank(line)));
+    within.unwrap_or(lines)
 }
 
 /// The lines of the answers around the marked one, whether they are numbered, and which of them has the mark.
@@ -253,8 +266,8 @@ mod tests {
   harbor  main                                                         7.5k/300k";
         let question = Question::read(wide).unwrap();
         assert_eq!(question.ask.question, "Where should the calls be kept?");
-        assert_eq!(question.ask.detail.as_deref(), Some("● Asks  Storage, Answer"));
-        assert_eq!(question.ask.answers, ["In memory  recommended", "In Redis", "Something else…"]);
+        assert_eq!(question.ask.detail, None, "what stands above the frame is something else");
+        assert_eq!(question.ask.answers, ["In memory", "In Redis", "Something else…"]);
         assert_eq!(keys(&question, 1), [Key::Digit2]);
 
         let narrow = "\
@@ -274,8 +287,28 @@ mod tests {
         let question = Question::read(narrow).unwrap();
         assert_eq!(
             (question.ask.answers.as_slice(), question.ask.detail),
-            (["In memory  recommended".to_owned(), "In Redis".to_owned()].as_slice(), None)
+            (["In memory", "In Redis"].map(Into::into).as_slice(), None)
         );
+    }
+
+    #[test]
+    fn what_a_question_is_about_may_have_a_frame_of_its_own_above_it() {
+        let screen = "\
+╭──────────────────────────────╮
+│ rm -r target                 │
+╰──────────────────────────────╯
+
+Run this command?
+
+❯ 1. Yes
+  2. No";
+        let question = Question::read(screen).unwrap();
+        assert_eq!(question.ask.question, "Run this command?");
+        assert_eq!(question.ask.detail.as_deref(), Some("rm -r target"));
+
+        // The answers alone in a frame, below what asks.
+        let screen = "Run this command?\n\n╭──────────╮\n│ ❯ 1. Yes │\n│   2. No  │\n╰──────────╯";
+        assert_eq!(Question::read(screen).unwrap().ask.question, "Run this command?");
     }
 
     #[test]
