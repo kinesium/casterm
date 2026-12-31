@@ -9,7 +9,9 @@ use casterm_proto::debugger::Program;
 use casterm_proto::http::{self, Exchange};
 use casterm_proto::request::{Browse, Debugging, Kind, NewAgent as StartAgent, NewReview, Open};
 use casterm_proto::testing::{Outcome, TestState};
-use casterm_proto::{Ask, Event, Pane, PaneId, Request, Session, SessionId, Side, State, Tab, TabId, paths};
+use casterm_proto::{
+    AgentState, Ask, Event, Pane, PaneId, Request, Session, SessionId, Side, State, Tab, TabId, paths,
+};
 use gpui_kit::component::notification::Notification;
 use gpui_kit::component::{ActiveTheme, WindowExt};
 
@@ -24,9 +26,11 @@ use super::closing::close_pane;
 use super::commands::*;
 use super::config::{self, Config};
 use super::files::Files;
+use super::flight::{ARRIVES, Flight, Places};
 use super::glass::Glass;
 use super::hub::{self, Hub, HubEvent, ask_for_text, request, state};
 use super::island::{Around, Island, Mode, Note};
+use super::marks;
 use super::motion::{self, fade};
 use super::sidebar::{Bar, Sidebars};
 use super::text_scale::TextScale;
@@ -47,6 +51,11 @@ pub struct Workspace {
     /// Tell the daemon where the user is, as a pane gets the focus.
     focus_watches: HashMap<PaneId, Subscription>,
     glass: Glass,
+    /// Where the marks of agents are, and the lights that are on their way from them.
+    pub places: Places,
+    pub flights: Vec<Flight>,
+    /// What each agent did as the window last heard of it.
+    pub agents: HashMap<PaneId, AgentState>,
     pub island: Entity<Island>,
     pub sidebars: Sidebars,
     pub above: Above,
@@ -115,6 +124,9 @@ impl Workspace {
             views: HashMap::new(),
             focus_watches: HashMap::new(),
             glass: Glass::lay(window),
+            places: Places::default(),
+            flights: Vec::new(),
+            agents: HashMap::new(),
             island,
             sidebars: Sidebars::new(files),
             above: Above::new(cx),
@@ -182,6 +194,15 @@ impl Workspace {
                     }
                 });
                 match pane.filter(|_| *of_agent) {
+                    // The island opens as the light comes in.
+                    Some(pane) if self.leaves_from(pane).is_some() && !cx.reduce_motion() => {
+                        let island = self.island.downgrade();
+                        cx.spawn(async move |_, cx| {
+                            cx.background_executor().timer(ARRIVES).await;
+                            let _ = island.update(cx, |island, cx| island.tell_of(pane, cx));
+                        })
+                        .detach();
+                    }
                     Some(pane) => self.island.update(cx, |island, cx| island.tell_of(pane, cx)),
                     None => self.say(told(*pane, title, body), cx),
                 }
@@ -380,6 +401,9 @@ impl Workspace {
         });
         self.focus_watches.retain(|id, _| state.panes.contains_key(id));
         if let Some((session, tab)) = self.here(&state, cx) {
+            if window.is_window_active() || !cx.look().theme.takes_hue() {
+                theme::take_hue(Some(marks::hue(&session.mark)), window, cx);
+            }
             let been = self.been.entry(session.id).or_default();
             been.retain(|it| *it != tab.id && session.tab(*it).is_some());
             been.push(tab.id);
@@ -389,6 +413,7 @@ impl Workspace {
                 self.title = title;
             }
         }
+        self.send_lights(&state, cx);
         self.follow_from_above(&state, window, cx);
         self.follow_focus(window, cx);
         self.follow_asked(&state, cx);
@@ -812,6 +837,7 @@ impl Render for Workspace {
     fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
         self.follow_focus(window, cx);
         self.glass.follow(cx);
+        self.places = Places::default();
         if !cx.has_active_drag() {
             self.carrying = None;
         }
@@ -859,6 +885,7 @@ impl Render for Workspace {
             .children(sidebars)
             .child(top)
             // Deferred, so they are drawn over web pages too.
+            .children(self.render_flights(window, cx).map(|lights| deferred(lights).with_priority(1)))
             .child(deferred(self.island.clone()).with_priority(1))
     }
 }

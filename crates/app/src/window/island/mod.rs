@@ -185,6 +185,11 @@ impl Island {
         self.opened.is_some()
     }
 
+    /// The middle of its lower side, where a light comes in.
+    pub fn foot(&self) -> Point<Pixels> {
+        point(self.place.center().x, self.place.bottom())
+    }
+
     /// Tells that an agent asks, is done or failed.
     pub fn tell_of(&mut self, pane: PaneId, cx: &mut Context<Self>) {
         self.news = Some((pane, Instant::now()));

@@ -7,6 +7,7 @@ pub mod closing;
 pub mod commands;
 pub mod config;
 mod files;
+mod flight;
 pub mod glass;
 pub mod hub;
 pub mod island;

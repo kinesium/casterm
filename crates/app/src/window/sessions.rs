@@ -203,9 +203,12 @@ impl Workspace {
                 is_here: is_whole,
                 content: self.render_session(session, is_here, !agents.is_empty(), cx),
             }];
+            // How far below the middle of the session's mark each row begins.
+            let mut above = SESSION / 2.0;
             for (place, pane) in agents.iter().enumerate() {
                 let hangs = if place + 1 == agents.len() { Hangs::Last } else { Hangs::Between };
-                rows.extend(self.agent_row(pane, hangs, state, window, cx));
+                rows.extend(self.agent_row(pane, hangs, above, state, window, cx));
+                above += rows.last().map_or(0.0, |row| row.height);
             }
             groups.push(Group { id: ("area", session.id).into(), rows, session: Some((session.id, index)) });
         }
@@ -244,7 +247,7 @@ impl Workspace {
             }
             let mut rows = vec![title(words, cx)];
             for pane in panes {
-                rows.extend(self.agent_row(pane, Hangs::Alone, state, window, cx));
+                rows.extend(self.agent_row(pane, Hangs::Alone, 0.0, state, window, cx));
             }
             groups.push(Group { id: format!("group {words}").into(), rows, session: None });
         }
@@ -302,6 +305,7 @@ impl Workspace {
         &self,
         pane: &Pane,
         hangs: Hangs,
+        above: f32,
         state: &State,
         window: &mut Window,
         cx: &mut Context<Self>,
@@ -349,8 +353,9 @@ impl Workspace {
             let line = div().text_size(px(12.0)).line_height(px(LINE)).text_color(says_in).child(says);
             if lines == 1 { line.truncate() } else { line.text_ellipsis().line_clamp(lines) }
         });
-        let light =
-            div().absolute().left(px(at_light)).top(px((AGENT - 8.0) / 2.0)).child(agents::light(agent.state, cx));
+        let place = self.places.of_row(id, px(AT_LIGHT - AT_LINE + 3.0), px(above + AGENT / 2.0));
+        let light = agents::light(agent.state, cx).children((hangs != Hangs::Alone).then_some(place));
+        let light = div().absolute().left(px(at_light)).top(px((AGENT - 8.0) / 2.0)).child(light);
         let content = div()
             .id(("agent", id))
             .relative()

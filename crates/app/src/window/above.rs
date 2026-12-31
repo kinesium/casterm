@@ -14,6 +14,7 @@ use super::agents;
 use super::hub::state;
 use super::island::Mode;
 use super::light::{self, placed};
+use super::marks;
 use super::motion::{self, fade, glide};
 use super::places::Places;
 use super::theme::{ActiveTones, Ground};
@@ -578,20 +579,19 @@ fn render_session(
     let tones = cx.tones();
     let room = Bounds::new(point(px(NAME), top), size(px(LEFT - NAME - 14.0), px(slots.step - NAMES)));
     let ink = if is_mine { tones.ink.text } else { tones.ink.soft };
-    placed(room).child(
+    placed(room).flex().items_center().gap(px(10.0)).child(marks::tile(&session.mark, px(26.0))).child(
         v_flex()
-            .h_full()
-            .justify_center()
-            .text_color(tones.ink.soft)
+            .min_w_0()
+            .text_color(tones.ink.faint)
             .child(
                 div()
                     .truncate()
-                    .text_size(px(16.0))
+                    .text_size(px(15.0))
                     .font_weight(FontWeight::SEMIBOLD)
                     .text_color(ink)
                     .child(session.name.clone()),
             )
-            .children(session.branch.clone().map(|branch| div().truncate().child(branch)))
+            .children(session.branch.clone().map(|branch| div().truncate().text_size(px(12.0)).child(branch)))
             .children(is_scrolled.then(|| format!("{tabs} tabs"))),
     )
 }

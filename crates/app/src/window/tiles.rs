@@ -245,7 +245,7 @@ impl Workspace {
         let ink = cx.tones().ink;
         let title = pane.agent.as_ref().map_or_else(|| pane.title.clone().into(), agents::name);
         let mark = match &pane.agent {
-            Some(agent) => agents::light(agent.state, cx).into_any_element(),
+            Some(agent) => agents::light(agent.state, cx).child(self.places.of_header(id)).into_any_element(),
             None => Icon::new(panes::icon(&pane.content)).xsmall().into_any_element(),
         };
         let says = pane.agent.as_ref().map(|agent| {

@@ -70,7 +70,7 @@ pub fn chosen<'a>(config: &Config, window: Option<&Window>, cx: &'a App) -> &'a 
 /// Puts the configured theme on.
 pub fn apply(config: &Config, window: Option<&Window>, cx: &mut App) {
     let through = f64::from(config.window.transparency.min(100)) / 100.0;
-    let hue = cx.default_global::<Hue>().0;
+    let hue = hue(cx);
     let look = Look::of(chosen(config, window, cx), through, hue);
     let kit: ThemeConfig = match serde_json::from_value(look.of_kit(&config.window)) {
         Ok(theme) => theme,
@@ -85,9 +85,14 @@ pub fn apply(config: &Config, window: Option<&Window>, cx: &mut App) {
     }
 }
 
+/// The hue of the session the user is in.
+pub fn hue(cx: &App) -> Option<f64> {
+    cx.try_global::<Hue>().and_then(|hue| hue.0)
+}
+
 /// Has the glass take the hue of the session the user is in, where the theme gives it that.
 pub fn take_hue(hue: Option<f64>, window: &Window, cx: &mut App) {
-    if cx.default_global::<Hue>().0 != hue {
+    if self::hue(cx) != hue {
         cx.set_global(Hue(hue));
         if cx.look().theme.takes_hue() {
             apply(&cx.global::<Config>().clone(), Some(window), cx);

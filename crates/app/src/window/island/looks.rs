@@ -293,7 +293,7 @@ impl Island {
                 .p(px(AROUND_PICTURE))
                 .rounded(px(16.0))
                 .when(!is_worn, |it| it.hover(|it| it.bg(tones.hover)))
-                .child(picture(&theme, is_worn.then_some(tones.accent)))
+                .child(picture(&theme, is_worn.then_some(tones.accent), cx))
                 .child(
                     div()
                         .pt(px(6.0))
@@ -441,8 +441,8 @@ impl Island {
 }
 
 /// A theme as a small picture of the window in it, with a rim where it is the one that is on.
-fn picture(theme: &Theme, rim: Option<Hsla>) -> Div {
-    let look = theme::Look::of(theme, 0.5, None);
+fn picture(theme: &Theme, rim: Option<Hsla>, cx: &App) -> Div {
+    let look = theme::Look::of(theme, 0.5, theme::hue(cx));
     let (glass, well) = (look.tones(theme::Ground::Glass), look.tones(theme::Ground::Well));
     let plain = look.backdrop.plain;
     let [above, below] = look.backdrop.lights.map(|light| Hsla::from(light.faded(1.6).over(plain)));
