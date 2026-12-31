@@ -1,7 +1,8 @@
 //! What views are made of besides the kit's components: how rows, panels and small buttons look everywhere.
 
 use gpui_kit::assets::IconName;
-use gpui_kit::component::input::{Editor, EditorState};
+use gpui_kit::component::input::{Editor, EditorState, GutterStyle};
+use gpui_kit::component::text::{TextView, TextViewStyle};
 use gpui_kit::component::tooltip::Tooltip;
 use gpui_kit::component::{ActiveTheme, Icon, h_flex, v_flex};
 use gpui_kit::prelude::FluentBuilder;
@@ -9,9 +10,9 @@ use gpui_kit::*;
 
 use crate::window::commands::{READING, chord_of};
 use crate::window::config::Config;
-use crate::window::light::glow;
+use crate::window::light::floating;
 use crate::window::text_scale::TextScale;
-use crate::window::theme::ActiveTones;
+use crate::window::theme::{ActiveTones, Ground};
 
 /// A small button that is only an icon, in the color of what it lies on, with what it does as its tooltip.
 #[derive(IntoElement)]
@@ -74,7 +75,7 @@ impl IconButton {
 
 impl RenderOnce for IconButton {
     fn render(self, _: &mut Window, cx: &mut App) -> impl IntoElement {
-        let (hover, select, radius) = (cx.tones().hover, cx.tones().select, cx.theme().radius);
+        let (hover, select) = (cx.tones().hover, cx.tones().select);
         let Self { tip, command, act, .. } = self;
         let button = h_flex()
             .id(self.id)
@@ -83,7 +84,7 @@ impl RenderOnce for IconButton {
             .flex_none()
             .size(self.size)
             .justify_center()
-            .rounded(radius)
+            .rounded(self.size * 0.31)
             .when_some(self.color, |button, color| button.text_color(color))
             .when(self.is_selected, |button| button.bg(select))
             .child(Icon::new(self.icon).size(self.size * 0.54))
@@ -97,6 +98,7 @@ impl RenderOnce for IconButton {
         }
         button
             .hover(|button| button.bg(hover))
+            .active(|button| button.bg(select))
             .on_mouse_down(MouseButton::Left, keep_press)
             .when_some(act, |button, act| button.on_click(act))
     }
@@ -148,16 +150,17 @@ impl PillButton {
 
 impl RenderOnce for PillButton {
     fn render(self, _: &mut Window, cx: &mut App) -> impl IntoElement {
-        let (tones, theme) = (*cx.tones(), cx.theme());
-        let (height, aside, small) = if self.is_large { (29.0, 13.0, 13.0) } else { (24.0, 10.0, 12.5) };
-        let (ground, over, ink) = match self.kind {
-            Pill::Lit => (
-                tones.answer.paint(),
-                tones.answer.map(|color| color.blend(white().opacity(0.2))).paint(),
-                tones.answer_ink,
-            ),
-            Pill::Main => (theme.primary.into(), theme.primary.opacity(0.88).into(), theme.primary_foreground),
-            Pill::Soft => (tones.hover.into(), tones.select.into(), tones.ink.text),
+        let tones = *cx.tones();
+        let (height, aside, small) = if self.is_large { (32.0, 14.0, 13.0) } else { (24.0, 11.0, 12.0) };
+        // A round plate in the light of what it does.
+        let lit = |color: Hsla| (color, color.blend(tones.ink.text.opacity(0.1)), color.blend(black().opacity(0.06)));
+        let ((ground, over, pressed), ink) = match self.kind {
+            Pill::Lit => (lit(tones.asks.light), tones.on_asks),
+            Pill::Main => (lit(tones.accent), tones.on_accent),
+            Pill::Soft => {
+                let of = |share| tones.ink.text.opacity(share);
+                ((of(0.11), of(0.17), of(0.22)), tones.ink.text)
+            }
         };
         h_flex()
             .id(self.id)
@@ -171,9 +174,10 @@ impl RenderOnce for PillButton {
             .bg(ground)
             .text_color(ink)
             .text_size(px(small))
-            .font_weight(FontWeight::MEDIUM)
+            .font_weight(if self.kind == Pill::Soft { FontWeight::MEDIUM } else { FontWeight::SEMIBOLD })
             .whitespace_nowrap()
             .hover(|button| button.bg(over))
+            .active(|button| button.bg(pressed))
             .on_mouse_down(MouseButton::Left, keep_press)
             .child(div().min_w_0().max_w(px(430.0)).truncate().child(self.words))
             .children(self.chord.map(|chord| div().opacity(0.7).child(caps(&chord).concat())))
@@ -239,7 +243,7 @@ pub fn width_of(words: &str, weight: FontWeight, window: &Window, cx: &App) -> P
     let run = TextRun {
         len: words.len(),
         font: Font { weight, ..font(theme.font_family.clone()) },
-        color: theme.foreground,
+        color: cx.tones().ink.text,
         background_color: None,
         underline: None,
         strikethrough: None,
@@ -254,11 +258,10 @@ pub trait Looks: InteractiveElement + Styled + FluentBuilder + Sized {
         if is_chosen { self.bg(select) } else { self.hover(|row| row.bg(hover)) }
     }
 
-    /// A panel over what is behind it.
+    /// A panel over what is behind it: a piece of the window's glass.
     fn floating(self, cx: &App) -> Self {
-        let tones = cx.tones();
-        let below = BoxShadow::new(px(0.0), px(10.0), tones.shadow).blur_radius(px(15.0));
-        self.rounded(cx.theme().radius_lg).bg(tones.raised).shadow(vec![below, glow(tones.line, 0.0, 1.0)])
+        let (ground, around) = floating(cx);
+        self.rounded(px(15.0)).bg(ground).shadow(around).text_color(cx.look().tones(Ground::Glass).ink.text)
     }
 }
 
@@ -274,7 +277,7 @@ pub enum Tick {
 
 /// A box to tick.
 pub fn tick(id: impl Into<ElementId>, ticked: Tick, label: impl Into<SharedString>, cx: &App) -> Stateful<Div> {
-    let theme = cx.theme();
+    let tones = cx.tones();
     let mark = match ticked {
         Tick::None => None,
         Tick::Some => Some(IconName::Minus),
@@ -295,11 +298,17 @@ pub fn tick(id: impl Into<ElementId>, ticked: Tick, label: impl Into<SharedStrin
         .rounded(px(5.0))
         .map(|tick| match mark {
             Some(mark) => {
-                let mark = Icon::new(mark).size(px(11.0)).text_color(theme.primary_foreground);
-                tick.bg(theme.primary).child(mark)
+                let mark = Icon::new(mark).size(px(11.0)).text_color(tones.on_accent);
+                tick.bg(tones.accent).child(mark)
             }
             None => tick.border_1().border_color(cx.tones().ink.faint.opacity(0.8)),
         })
+}
+
+/// A box to tick with what it is about, which ticks it too.
+pub fn to_tick(id: &'static str, words: &'static str, is_on: bool, cx: &App) -> Stateful<Div> {
+    let ticked = if is_on { Tick::All } else { Tick::None };
+    h_flex().id(id).gap(px(8.0)).cursor_pointer().child(tick("tick", ticked, words, cx)).child(words)
 }
 
 /// How many lines were added and removed.
@@ -307,15 +316,15 @@ pub fn line_counts(added: usize, removed: usize, cx: &App) -> Div {
     let count = |sign: &str, count: usize, color: Hsla| {
         (count > 0).then(|| div().text_color(color).child(format!("{sign}{count}")))
     };
-    let theme = cx.theme();
+    let tones = cx.tones();
     let counts = h_flex().flex_none().gap(px(6.0)).text_size(px(11.5));
-    counts.children(count("+", added, theme.green)).children(count("−", removed, theme.red))
+    counts.children(count("+", added, tones.done.ink)).children(count("−", removed, tones.failed.ink))
 }
 
 /// Words where there is nothing to show.
 pub fn nothing(words: impl Into<SharedString>, cx: &App) -> Div {
     let place = div().size_full().p_4().flex().items_center().justify_center().text_center();
-    place.text_color(cx.tones().ink.faint).child(words.into())
+    place.text_color(cx.tones().ink.faint).child(div().max_w(px(440.0)).child(words.into()))
 }
 
 /// Why there is nothing to show, with the ways out of it.
@@ -340,14 +349,35 @@ pub fn trouble(
 /// A text that is only read, in the font of code. It can be searched and copied, as in any editor.
 pub fn reading(editor: &Entity<EditorState>, cx: &App) -> Div {
     let config = &cx.global::<Config>().window;
-    let text = Editor::new(editor)
+    let text = code(editor, cx)
         .h_full()
-        .appearance(false)
-        .bordered(false)
         .readonly(true)
         .font_family(config.font.clone())
         .text_size(cx.global::<TextScale>().code(config) * 0.94);
-    div().size_full().key_context(READING).child(text)
+    in_well(text, cx).key_context(READING)
+}
+
+/// Code in an editor, in the colors of the well, which it has in every theme.
+pub fn code(editor: &Entity<EditorState>, cx: &App) -> Editor {
+    let ink = cx.look().tones(Ground::Well).ink;
+    let gutter = GutterStyle::default().with_line_number_color(ink.hint).with_active_line_number_color(ink.soft);
+    Editor::new(editor).appearance(false).bordered(false).text_color(ink.text).gutter_style(gutter)
+}
+
+/// Markdown in the colors of what it lies on. Code in it lies in the dark, as everywhere.
+pub fn marked(id: impl Into<ElementId>, text: impl Into<SharedString>, cx: &App) -> TextView {
+    let view = TextView::markdown(id, text).text_color(cx.tones().ink.text);
+    if cx.tones().dark {
+        return view;
+    }
+    view.style(TextViewStyle::default().code_block(StyleRefinement::default().bg(cx.look().solid)))
+}
+
+/// Where code lies on a page, which in a light theme has a dark ground of its own for that.
+pub fn in_well(code: impl IntoElement, cx: &App) -> Div {
+    let place = div().size_full();
+    let place = if cx.tones().dark { place } else { place.rounded(px(12.0)).overflow_hidden().bg(cx.look().solid) };
+    place.child(Ground::Well.holds(code))
 }
 
 /// The title over a group of rows.
@@ -368,8 +398,8 @@ pub fn tab(words: &'static str, is_shown: bool, cx: &App) -> Stateful<Div> {
         .h(px(26.0))
         .px(px(10.0))
         .gap(px(6.0))
-        .rounded(px(7.0))
-        .text_color(if is_shown { ink.text } else { ink.soft })
+        .rounded_full()
+        .text_color(if is_shown { ink.text } else { ink.faint })
         .choice(is_shown, cx)
         .child(words)
 }
@@ -414,15 +444,15 @@ impl DragLabel {
 
 impl Render for DragLabel {
     fn render(&mut self, _: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
-        let tones = cx.tones();
+        let ((ground, around), ink) = (floating(cx), cx.look().tones(Ground::Glass).ink.text);
         div().relative().left(self.at.x).top(self.at.y).when((self.is_shown)(cx), |label| {
             label
                 .px(px(10.0))
                 .py(px(5.0))
-                .rounded(px(9.0))
-                .bg(tones.raised)
-                .text_color(tones.ink.text)
-                .shadow(vec![BoxShadow::new(px(0.0), px(14.0), tones.shadow).blur_radius(px(17.0))])
+                .rounded_full()
+                .bg(ground)
+                .text_color(ink)
+                .shadow(around)
                 .child(self.words.clone())
         })
     }

@@ -66,7 +66,7 @@ impl Find {
     pub fn render_glimpse(&self, item: &Item, cx: &mut Context<Self>) -> impl IntoElement + use<> {
         let tones = *cx.tones();
         let aside = v_flex().flex_none().w(WIDTH).h_full().px(px(17.0)).py(px(14.0)).gap(px(5.0)).overflow_hidden();
-        let aside = aside.border_l_1().border_color(tones.line).bg(tones.well);
+        let aside = aside.border_l_1().border_color(tones.line).bg(tones.hollow);
         let title = |words: SharedString| div().truncate().font_weight(FontWeight::MEDIUM).child(words);
         match &self.glimpse {
             Some(Glimpse::Terminal(pane, view)) => {
@@ -90,7 +90,7 @@ impl Find {
                             .flex_1()
                             .min_h_0()
                             .mt_1()
-                            .text_color(tones.plain)
+                            .text_color(tones.ink.text)
                             .child(view.clone().cached(StyleRefinement::default().size_full())),
                     )
                     .children(self.asks_yes_or_no(cx).map(|_| {
@@ -113,7 +113,7 @@ impl Find {
                         .font_family(config.font.clone())
                         .text_size(size)
                         .line_height(size * config.line_height)
-                        .text_color(tones.plain)
+                        .text_color(tones.ink.text)
                         .children(lines),
                 )
             }

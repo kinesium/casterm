@@ -32,7 +32,6 @@ use self::form::Form;
 use self::fresh::{Fresh, KeepsUp};
 use self::list::{Key, Row};
 use self::page::PullPage;
-use crate::panes::InLight;
 use crate::ui::{self, Pill, bar, icon_button, pill};
 use crate::window::commands::Find;
 use crate::window::hub::{checked, fail, request};
@@ -42,7 +41,6 @@ use crate::window::windows;
 pub struct PullsPane {
     pane: PaneId,
     repo: Repo,
-    light: InLight,
     github: Option<GitHub>,
     /// Why GitHub said nothing the last time it was asked.
     trouble: Option<Trouble>,
@@ -112,7 +110,6 @@ impl PullsPane {
         pane: PaneId,
         root: PathBuf,
         content: &PaneContent,
-        light: InLight,
         window: &mut Window,
         cx: &mut Context<Self>,
     ) -> Self {
@@ -147,7 +144,6 @@ impl PullsPane {
         let mut pulls = Self {
             pane,
             repo: Repo { root },
-            light,
             github: None,
             trouble: None,
             here: Here::default(),
@@ -284,12 +280,12 @@ impl PullsPane {
 
     fn open(&mut self, number: u64, window: &mut Window, cx: &mut Context<Self>) -> Option<Entity<PullPage>> {
         let github = self.github.clone()?;
-        let (pane, light) = (self.pane, self.light.clone());
+        let pane = self.pane;
         if let Some(page) = self.pages.get(&number) {
             return Some(page.clone());
         }
         let drafts = self.drafts.clone();
-        let page = cx.new(|cx| PullPage::new(pane, github, number, light, drafts, window, cx));
+        let page = cx.new(|cx| PullPage::new(pane, github, number, drafts, window, cx));
         cx.subscribe_in(&page, window, |this, _, event: &page::Said, window, cx| match event {
             page::Said::Back => this.show_list(window, cx),
             page::Said::Title => this.tell_shown(cx),

@@ -31,8 +31,18 @@ pub fn config() -> PathBuf {
     home().join("config.toml")
 }
 
+/// The user's own themes, a file each.
+pub fn themes() -> PathBuf {
+    home().join("themes")
+}
+
 pub fn state() -> PathBuf {
     home().join("state.json")
+}
+
+/// The marks of the folders that were ever sessions.
+pub fn marks() -> PathBuf {
+    home().join("marks.json")
 }
 
 /// The app's windows, as they come back.

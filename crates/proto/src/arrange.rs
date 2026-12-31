@@ -193,8 +193,15 @@ mod tests {
 
     /// Two sessions: 1 with the tabs 11, of the panes 101 beside 102, and 12, and 2 with the tab 21.
     fn state() -> State {
-        let session =
-            |id| Session { id, name: String::new(), root: "/".into(), tabs: Vec::new(), active_tab: 0, branch: None };
+        let session = |id| Session {
+            id,
+            name: String::new(),
+            root: "/".into(),
+            mark: Default::default(),
+            tabs: Vec::new(),
+            active_tab: 0,
+            branch: None,
+        };
         let mut state = State { sessions: vec![session(1), session(2)], active_session: 1, ..State::default() };
         for (session, tab, pane) in [(1, 11, 101), (1, 12, 120), (2, 21, 210)] {
             state.last_id = tab - 1;

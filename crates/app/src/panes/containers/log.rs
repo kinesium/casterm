@@ -5,7 +5,6 @@ use std::ops::Range;
 use std::time::{Duration, Instant};
 
 use casterm_containers::{Color, Ink, Line, Log, MOST, Of};
-use gpui_kit::component::ActiveTheme;
 use gpui_kit::component::input::{EditorState, RopeExt, TextDecoration, TextDecorationCollection};
 use gpui_kit::*;
 use jiff::SignedDuration;
@@ -210,8 +209,8 @@ impl LogView {
             text.push_str("  ");
         }
         if let Some(name) = &line.of {
-            let theme = cx.theme();
-            let hues = [theme.blue, theme.magenta, theme.cyan, theme.green, theme.yellow];
+            let tones = cx.tones();
+            let hues = [tones.modified, tones.unsaved, tones.works.ink, tones.done.ink, tones.asks.ink];
             let at = self.names.iter().position(|known| known == name).unwrap_or(0);
             let width = self.names.iter().map(|name| short(name).len()).max().unwrap_or(0);
             let name = short(name);

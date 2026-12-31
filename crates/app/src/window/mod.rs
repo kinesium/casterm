@@ -7,12 +7,17 @@ pub mod closing;
 pub mod commands;
 pub mod config;
 mod files;
+mod flight;
+pub mod glass;
 pub mod hub;
 pub mod island;
 mod kept;
 pub mod light;
+pub mod marks;
 mod menus;
 pub mod motion;
+#[cfg(all(feature = "driver", target_os = "macos"))]
+mod pictured;
 mod places;
 mod sessions;
 mod sidebar;
@@ -59,9 +64,15 @@ pub fn open(folder: Option<PathBuf>) -> Result<()> {
         cx.set_app_identity("dev.casterm.Casterm", "Casterm");
         cx.set_global(TextScale::default());
         cx.set_global(config.clone());
+        // Before the commands, which bind theirs anew with each change of the settings.
+        #[cfg(all(feature = "driver", target_os = "macos"))]
+        pictured::bind(cx);
         commands::bind(&config, cx);
         menus::show(cx);
         Hub::start(cx);
+        for fault in theme::read(cx) {
+            eprintln!("{fault}");
+        }
         theme::apply(&config, None, cx);
         watch_config(cx);
         take_app_commands(cx);
@@ -82,14 +93,23 @@ fn take_app_commands(cx: &mut App) {
     cx.on_action(|_: &ShowAll, cx| cx.unhide_other_apps());
 }
 
-/// Takes up `config.toml` as soon as it changes.
+/// Takes up `config.toml` and the user's themes as soon as they change.
 fn watch_config(cx: &mut App) {
-    crate::watch::file(&paths::config(), Duration::from_millis(100), cx, |cx| match Config::load() {
+    let settle = Duration::from_millis(100);
+    crate::watch::places(vec![paths::themes()], settle, cx, |cx| {
+        for fault in theme::read(cx) {
+            hub::fail(fault, cx);
+        }
+        theme::apply(&cx.global::<Config>().clone(), None, cx);
+        cx.refresh_windows();
+    })
+    .detach();
+    crate::watch::file(&paths::config(), settle, cx, |cx| match Config::load() {
         Ok(config) => {
             commands::bind(&config, cx);
             menus::show(cx);
+            cx.set_global(config.clone());
             theme::apply(&config, None, cx);
-            cx.set_global(config);
             cx.refresh_windows();
         }
         Err(error) => hub::fail(error, cx),

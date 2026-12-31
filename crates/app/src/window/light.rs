@@ -1,16 +1,12 @@
-//! What shines, and what is in its way. A light is a shadow with a color, and it is felt more than seen: how strong each
-//! one is was tried by eye, for a dark window and for a bright one, on which white light hardly shows.
+//! What shines, and how things lie on what is under them. Light says something: a thin rim of it is around where the user
+//! is and around what they opened, and it has the color of what goes on. How strong each is was tried by eye.
 
-use casterm_proto::AgentState;
 use gpui_kit::*;
 
-use super::agents;
-use super::theme::ActiveTones;
+use super::theme::{ActiveTones, Color, Ground, Plate, Tones};
 
-/// How much of a pane in the shade shows, whose colors need more on a bright ground.
-pub fn in_shade(cx: &App) -> f32 {
-    if cx.tones().dark { 0.78 } else { 0.93 }
-}
+/// How much of a pane shows that the user is not in.
+pub const IN_SHADE: f32 = 0.74;
 
 /// A light all around something, in that thing's shape. GPUI's blur is a standard deviation, half of what CSS calls blur.
 pub fn glow(color: Hsla, blur: f32, spread: f32) -> BoxShadow {
@@ -22,114 +18,192 @@ pub fn edge(color: Hsla) -> BoxShadow {
     glow(color, 0.0, 1.0).inset()
 }
 
-/// The upper edge of a surface, on which light falls first.
-pub fn brink(share: f32) -> BoxShadow {
-    BoxShadow::new(px(0.0), px(1.0), white().opacity(share)).inset()
+fn below(y: f32, blur: f32, spread: f32, color: Hsla) -> BoxShadow {
+    BoxShadow::new(px(0.0), px(y), color).blur_radius(px(blur)).spread_radius(px(spread))
 }
 
-/// The light the user's pane lies in, which goes with them from one to the next.
-pub fn pool(at: Bounds<Pixels>, strength: f32, cx: &App) -> Div {
-    let tones = cx.tones();
-    let light = if tones.dark {
-        glow(tones.shine.opacity(0.14), 40.0, 14.0)
+/// Shade on a bright ground, which is that of ink rather than black.
+fn shade(share: f32) -> Hsla {
+    Hsla::from(Color::of_screen([16, 24, 36])).opacity(share)
+}
+
+/// How something one can see through lies in the glass: a hairline is around it and light on its lower lip, or a rim of
+/// light with its glow, as far as that is there. A shadow of GPUI's lies below the whole of a thing, which would show
+/// through it, so all of this is drawn only where the thing is not.
+pub fn around_pane(corner: Pixels, is_dark: bool, rim: Option<(Hsla, f32)>) -> impl IntoElement {
+    let (lip, hairline) =
+        if is_dark { (white().opacity(0.13), black().opacity(0.35)) } else { (white().opacity(0.6), shade(0.16)) };
+    let paint = move |bounds: Bounds<Pixels>, (), window: &mut Window, _: &mut App| {
+        let ring = |out: f32, width: f32, color: Hsla| {
+            quad(bounds.dilate(px(out)), corner + px(out), transparent_black(), px(width), color, BorderStyle::Solid)
+        };
+        let (color, share) = rim.unwrap_or((lip, 0.0));
+        let mut below = ring(1.0, 1.0, lip);
+        below.bounds.origin.y += px(0.5);
+        let foot = Bounds::from_corners(
+            bounds.bottom_left() - point(px(1.0), corner * 0.7),
+            bounds.bottom_right() + point(px(1.0), px(2.0)),
+        );
+        window.with_content_mask(Some(ContentMask { bounds: foot }), |window| window.paint_quad(below));
+        window.paint_quad(ring(0.5, 0.5, hairline.opacity(1.0 - share)));
+        if share > 0.0 {
+            let glow = [glow(color.opacity(0.16 * share), 13.0, 0.0)];
+            outside(bounds, corner, px(GLOW), window, |window| window.paint_drop_shadows(bounds, corner.into(), &glow));
+            paint_rim(bounds.dilate(px(1.0)), corner + px(1.0), color, share, window);
+        }
+    };
+    canvas(|_, _, _| (), paint).absolute().inset_0()
+}
+
+/// How far a glow is seen.
+const GLOW: f32 = 40.0;
+
+/// Draws something only outside a thing with round corners, piece by piece along those.
+fn outside(at: Bounds<Pixels>, corner: Pixels, reach: Pixels, window: &mut Window, mut paint: impl FnMut(&mut Window)) {
+    let (left, right, top, bottom) = (at.left() - reach, at.right() + reach, at.top(), at.bottom());
+    let mut pieces = vec![
+        (point(left, top - reach), point(right, top)),
+        (point(left, bottom), point(right, bottom + reach)),
+        (point(left, top + corner), point(at.left(), bottom - corner)),
+        (point(at.right(), top + corner), point(right, bottom - corner)),
+    ];
+    let round = f32::from(corner);
+    for row in 0..round.ceil() as usize {
+        let (from, to) = (px(row as f32), px((row as f32 + 1.0).min(round)));
+        let up = round - row as f32 - 0.5;
+        let within = px(round - (round * round - up * up).max(0.0).sqrt());
+        for (from, to) in [(top + from, top + to), (bottom - to, bottom - from)] {
+            pieces.push((point(left, from), point(at.left() + within, to)));
+            pieces.push((point(at.right() - within, from), point(right, to)));
+        }
+    }
+    for (from, to) in pieces {
+        window.with_content_mask(Some(ContentMask { bounds: Bounds::from_corners(from, to) }), &mut paint);
+    }
+}
+
+/// What a pane's content lies on.
+pub fn of_pane(ground: Ground, cx: &App) -> Hsla {
+    if ground == Ground::Page { cx.look().page } else { cx.look().well }
+}
+
+/// A plate of light, which lies on a page as a thing of its own. One that asks is amber as a whole.
+pub fn plate(asks: bool, tones: &Tones) -> Plate<Background> {
+    let falls =
+        |above: Hsla, below: Hsla| linear_gradient(180.0, linear_color_stop(above, 0.0), linear_color_stop(below, 1.0));
+    match (asks, tones.dark) {
+        (false, _) => Plate { rest: tones.card.rest.into(), lit: tones.card.lit.into() },
+        (true, true) => {
+            let amber = |share| tones.asks.light.opacity(share);
+            Plate { rest: falls(amber(0.15), amber(0.09)), lit: falls(amber(0.21), amber(0.14)) }
+        }
+        (true, false) => {
+            let [above, below] = [[255, 243, 220], [255, 235, 200]].map(|it| Hsla::from(Color::of_screen(it)));
+            Plate { rest: falls(above.opacity(0.92), below.opacity(0.86)), lit: falls(above, below.opacity(0.95)) }
+        }
+    }
+}
+
+/// How a plate lies on what is under it, which shows through.
+pub fn around_plate(asks: bool, tones: &Tones) -> Vec<BoxShadow> {
+    match (asks, tones.dark) {
+        (false, true) => vec![below(1.0, 0.0, 0.0, white().opacity(0.09)).inset()],
+        (true, true) => {
+            vec![below(1.0, 0.0, 0.0, tones.asks.light.opacity(0.32)).inset(), edge(tones.asks.light.opacity(0.13))]
+        }
+        (asks, false) => vec![edge(if asks { tones.asks.ink.opacity(0.24) } else { shade(0.09) })],
+    }
+}
+
+/// What floats over everything is a piece of the window's own glass: lit from above, with a bright upper edge, a fine rim
+/// and a shadow below it.
+pub fn floating(cx: &App) -> (Background, Vec<BoxShadow>) {
+    let [above, under] = cx.look().floats;
+    let ground = linear_gradient(180.0, linear_color_stop(above, 0.0), linear_color_stop(under, 1.0));
+    let (upper, rim, shadow) = if cx.look().tones(Ground::Glass).dark {
+        (white().opacity(0.3), white().opacity(0.11), black().opacity(0.5))
     } else {
-        glow(tones.shine.opacity(0.5), 35.0, 26.0)
+        (white(), shade(0.12), shade(0.35))
     };
-    placed(at).rounded(px(40.0)).opacity(strength).shadow(vec![light])
+    let around = vec![
+        below(9.0, 20.0, -6.0, shadow),
+        below(1.0, 1.0, 0.0, shadow.opacity(0.4)),
+        below(1.0, 0.0, 0.0, upper).inset(),
+        edge(rim),
+    ];
+    (ground, around)
 }
 
-/// What the user's pane hides of the light. It is nearest to the lamp, so that falls to the side that is away from it:
-/// `aside` is how far the pane is from the middle, as a share of the window.
-pub fn shadow_of_lit(aside: f32, strength: f32, cx: &App) -> Vec<BoxShadow> {
-    let shade = cx.tones().shadow.opacity(strength);
-    vec![
-        BoxShadow::new(px(aside * 14.0), px(2.0), shade).blur_radius(px(2.5)),
-        BoxShadow::new(px(aside * 90.0), px(20.0), shade).blur_radius(px(22.0)).spread_radius(px(-14.0)),
-    ]
+/// What dims the window while the user has something open in the island.
+pub fn scrim() -> Hsla {
+    Hsla::from(Color::of_screen([4, 8, 12])).opacity(0.46)
 }
 
-/// The light behind a pane that asks, which is seen from the corner of the eye.
-pub fn behind_asking(cx: &App) -> BoxShadow {
-    glow(cx.tones().asks.light.opacity(0.31), 20.0, 3.0)
-}
-
-/// The states whose light burns in the island, each with how much of it does.
-pub struct Shines(pub Vec<(AgentState, f32)>);
-
-impl Shines {
-    fn of(&self, wanted: AgentState) -> f32 {
-        self.0.iter().find(|(state, _)| *state == wanted).map_or(0.0, |(_, share)| *share)
+/// A light and how much of it there is, of several that turn into each other.
+pub fn mixed(lights: &[(Hsla, f32)]) -> Option<(Hsla, f32)> {
+    let whole: f32 = lights.iter().map(|(_, share)| share).sum();
+    let most = lights.iter().map(|(_, share)| *share).fold(0.0, f32::max);
+    if whole <= 0.0 {
+        return None;
     }
-
-    /// How much is left for the lamp's own light.
-    fn calm(&self) -> f32 {
-        1.0 - self.0.iter().fold(0.0, |most: f32, (_, share)| most.max(*share))
-    }
+    let part =
+        |of: fn(&Rgba) -> f32| lights.iter().map(|(color, share)| of(&Rgba::from(*color)) * share / whole).sum::<f32>();
+    Some((Rgba { r: part(|it| it.r), g: part(|it| it.g), b: part(|it| it.b), a: 1.0 }.into(), most))
 }
 
-/// What falls from the island on the panes: the light of the lamp, or that of who asks, is done or failed. It is an
-/// ellipse above the window whose shadow is thrown into it, and `spread` widens it for what the user opened.
-pub fn from_island(center: f32, spread: f32, shines: &Shines, cx: &App) -> Div {
-    let tones = cx.tones();
-    let thrown = |color: Hsla, share: f32| {
-        BoxShadow::new(px(0.0), px(56.0), color.opacity(share)).blur_radius(px(43.0)).spread_radius(px(24.0))
-    };
-    let strength = |state| match (tones.dark, state) {
-        (true, AgentState::Blocked) => 0.24,
-        (true, AgentState::Failed) | (false, AgentState::Failed) => 0.22,
-        (true, _) => 0.18,
-        (false, _) => 0.4,
-    };
-    // On a bright ground a light has to be brighter than the ground to be one, but it falls on dark words too, which are
-    // to stay dark.
-    let bright = |color: Hsla| if tones.dark { color } else { color.blend(white().opacity(0.45)) };
-    let mut lights = vec![thrown(tones.shine, shines.calm() * if tones.dark { 0.11 } else { 0.38 })];
-    lights.extend(
-        shines.0.iter().filter(|(_, share)| *share > 0.0).filter_map(|(state, share)| {
-            Some(thrown(bright(agents::lamp(*state, cx)?.light), strength(*state) * share))
-        }),
-    );
-    let width = 420.0 + 340.0 * spread;
-    placed(Bounds::new(point(px(center - width / 2.0), px(-96.0)), size(px(width), px(90.0))))
-        .rounded_full()
-        .shadow(lights)
-}
-
-/// What is around the island: its edge, which burns while an agent asks, and what it hides of its own light.
-pub fn around_island(shines: &Shines, is_card: bool, cx: &App) -> Vec<BoxShadow> {
-    let tones = cx.tones();
-    let asks = shines.of(AgentState::Blocked);
-    let edge = if tones.dark { tones.shine.opacity(0.16) } else { tones.line };
-    let below = |y: f32, blur: f32, spread: f32| {
-        BoxShadow::new(px(0.0), px(y), tones.shadow).blur_radius(px(blur)).spread_radius(px(spread))
-    };
-    let mut around =
-        if is_card { vec![below(14.0, 15.0, -6.0), below(40.0, 45.0, -10.0)] } else { vec![below(8.0, 13.0, 0.0)] };
-    around.push(glow(edge.opacity(1.0 - asks), 0.0, 1.0));
-    if asks > 0.0 {
-        around.push(glow(tones.asks.light.opacity(0.35 * asks), 0.0, 1.0));
-        around.push(glow(tones.asks.light.opacity(0.24 * asks), 18.0, 1.0));
-    }
-    around.push(BoxShadow::new(px(0.0), px(-1.0), tones.shine.opacity(0.24)).inset());
+/// What is around the island: a fine ring, what it hides of the light, and the glow of what goes on in it.
+pub fn around_island(burns: Option<(Hsla, f32)>) -> Vec<BoxShadow> {
+    let mut around = vec![below(10.0, 17.0, 0.0, black().opacity(0.38)), glow(white().opacity(0.09), 0.0, 1.0)];
+    around.extend(burns.map(|(color, share)| glow(color.opacity(0.16 * share), 13.0, 0.0)));
     around
 }
 
-/// Around a sheet in the sidebar, as far as it lies in the light, which is a shadow on a bright ground, and amber where an
-/// agent on it asks. There is little room for it, so it is narrower than around panes.
-pub fn around_small(strength: f32, asks: bool, cx: &App) -> Vec<BoxShadow> {
-    let tones = cx.tones();
-    let mut around = if tones.dark {
-        vec![glow(tones.shine.opacity(0.13 * strength), 7.0, 1.0)]
-    } else {
-        vec![BoxShadow::new(px(0.0), px(2.0), tones.shadow.opacity(strength)).blur_radius(px(5.0))]
+/// How the light of a rim falls off with the distance from the middle of its upper side.
+const FALLS: [(f32, f32); 5] = [(0.0, 0.92), (0.18, 0.72), (0.42, 0.44), (0.64, 0.26), (1.0, 0.16)];
+
+/// How much light there is on a rim, at a place that goes from 0 to 1 in both directions.
+fn on_rim(x: f32, y: f32) -> f32 {
+    let away = ((x - 0.5) / 1.2).hypot(y / 1.4).min(1.0);
+    let after = FALLS.iter().position(|(at, _)| away <= *at).unwrap_or(FALLS.len() - 1).max(1);
+    let ((from, bright), (to, dim)) = (FALLS[after - 1], FALLS[after]);
+    bright + (dim - bright) * (away - from) / (to - from)
+}
+
+/// A thin rim of light around something, brightest at the middle of its upper side.
+pub fn rim(corner: Pixels, color: Hsla, share: f32) -> impl IntoElement {
+    let paint = move |bounds: Bounds<Pixels>, (), window: &mut Window, _: &mut App| {
+        paint_rim(bounds.dilate(px(1.0)), corner + px(1.0), color, share, window);
     };
-    around.extend(asks.then(|| glow(tones.asks.light.opacity(0.28), 6.0, 0.0)));
-    around
+    canvas(|_, _, _| (), paint).absolute().inset_0()
+}
+
+/// A border has one color, so a rim is drawn piece by piece, each too small for its step to be seen.
+fn paint_rim(bounds: Bounds<Pixels>, corner: Pixels, color: Hsla, share: f32, window: &mut Window) {
+    const ACROSS: usize = 40;
+    const DOWN: usize = 24;
+    let head = (corner / bounds.size.height).min(0.5);
+    let mut piece = |x: f32, y: f32, wide: f32, high: f32, light: f32| {
+        let at = |x: f32, y: f32| bounds.origin + point(bounds.size.width * x, bounds.size.height * y);
+        let mask = Bounds::from_corners(at(x, y), at(x + wide, y + high));
+        window.with_content_mask(Some(ContentMask { bounds: mask }), |window| {
+            let color = color.opacity(light * share);
+            window.paint_quad(quad(bounds, corner, transparent_black(), px(1.0), color, BorderStyle::Solid));
+        });
+    };
+    for step in 0..ACROSS {
+        let (x, wide) = (step as f32 / ACROSS as f32, 1.0 / ACROSS as f32);
+        piece(x, 0.0, wide, head, on_rim(x + wide / 2.0, 0.0));
+    }
+    for step in 0..DOWN {
+        let high = (1.0 - head) / DOWN as f32;
+        let y = head + high * step as f32;
+        piece(0.0, y, 1.0, high, on_rim(0.0, y + high / 2.0));
+    }
 }
 
 /// What an agent has just used of a page, with the light of one that works around it. A shadow would lie over it too.
 pub fn touched(at: Bounds<Pixels>, strength: f32, cx: &App) -> Div {
-    let color = agents::lamp(AgentState::Working, cx).map_or(cx.tones().shine, |lamp| lamp.light);
+    let color = cx.look().tones(Ground::Well).works.light;
     let ring = |width: f32, out: f32, share: f32| {
         let line = placed(at.dilate(px(out))).rounded(px(4.0 + out)).border(px(width));
         line.border_color(color.opacity(share * strength))
@@ -139,8 +213,8 @@ pub fn touched(at: Bounds<Pixels>, strength: f32, cx: &App) -> Div {
 
 /// The place where what is dragged would land.
 pub fn landing(at: Bounds<Pixels>, corner: Pixels, cx: &App) -> Div {
-    let color = cx.tones().shine;
-    placed(at).rounded(corner).bg(color.opacity(0.16)).shadow(vec![glow(color.opacity(0.22), 25.0, 6.0)])
+    let color = cx.look().tones(Ground::Glass).accent;
+    placed(at).rounded(corner).bg(color.opacity(0.16)).shadow(vec![edge(color.opacity(0.8))])
 }
 
 /// Something at a place of its own.

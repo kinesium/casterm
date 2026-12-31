@@ -14,8 +14,6 @@ use crate::search::{self, Place};
 use crate::ui::elapsed;
 use crate::window::agents;
 use crate::window::commands::{self, COMMANDS};
-use crate::window::config::Config;
-use crate::window::theme;
 use crate::window::top;
 
 /// What choosing an item does.
@@ -29,7 +27,6 @@ pub enum Act {
     OpenFile(PathBuf, Option<u32>),
     OpenSession(PathBuf),
     Run(String),
-    Theme(String),
 }
 
 #[derive(Clone)]
@@ -274,16 +271,6 @@ pub fn runs(answer: &Value) -> Vec<Item> {
         Some(Item { note: running.then(|| "running".into()), ..item })
     });
     runs.collect()
-}
-
-pub fn themes(config: &Config) -> Vec<Item> {
-    let themes = theme::all(config).into_iter();
-    themes
-        .map(|theme| {
-            let detail = if theme.is_dark() { "dark" } else { "light" };
-            Item::new("Themes", IconName::Palette, theme.name.clone(), Act::Theme(theme.name)).detail(detail)
-        })
-        .collect()
 }
 
 fn name(path: &Path) -> String {

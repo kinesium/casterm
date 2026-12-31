@@ -3,7 +3,7 @@
 use casterm_proto::request::Data;
 use gpui_kit::assets::IconName;
 use gpui_kit::base::ElementExt as _;
-use gpui_kit::component::input::{Editor, Input};
+use gpui_kit::component::input::Input;
 use gpui_kit::component::menu::{DropdownMenu, PopupMenuItem};
 use gpui_kit::component::resizable::{resizable_panel, v_resizable};
 use gpui_kit::component::table::DataTable;
@@ -14,7 +14,7 @@ use gpui_kit::*;
 use super::console::Console;
 use super::grid::Grid;
 use super::{DatabasePane, View, rows_of};
-use crate::ui::{Pill, bar, icon_button, nothing, pill};
+use crate::ui::{Pill, bar, code, icon_button, in_well, nothing, pill};
 use crate::window::commands::{DATABASE, RunStatement, chord_of};
 use crate::window::config::Config;
 use crate::window::hub::Hub;
@@ -149,7 +149,7 @@ impl DatabasePane {
                 .p(px(12.0))
                 .gap(px(9.0))
                 .rounded(px(10.0))
-                .bg(tones.well)
+                .bg(tones.hollow)
                 .child(
                     div()
                         .id("changes")
@@ -175,7 +175,7 @@ impl DatabasePane {
     }
 
     fn render_table(&self, name: &str, cx: &mut Context<Self>) -> AnyElement {
-        let well = cx.tones().well;
+        let well = cx.tones().hollow;
         let is_open = self.grid.read(cx).delegate().table.is_some();
         let selected = self.grid.read(cx).selected_cell().map(|(row, _)| row);
         let facts = self.render_facts(cx);
@@ -203,6 +203,7 @@ impl DatabasePane {
             .child(
                 div().flex_1().min_w_0().rounded(px(8.0)).bg(well).child(
                     Input::new(&self.condition)
+                        .text_color(cx.tones().ink.text)
                         .small()
                         .appearance(false)
                         .font_family(cx.global::<Config>().window.font.clone()),
@@ -226,7 +227,7 @@ impl DatabasePane {
     }
 
     fn render_console(&self, console: &Console, cx: &mut Context<Self>) -> AnyElement {
-        let editor = Editor::new(&console.editor).h_full().appearance(false).bordered(false);
+        let editor = in_well(code(&console.editor, cx).h_full(), cx);
         let run = pill("run", "Run", Pill::Soft)
             .keys(chord_of(&RunStatement, cx))
             .on_click(cx.listener(|this, _, window, cx| this.run_console(window, cx)));

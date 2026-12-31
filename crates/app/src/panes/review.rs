@@ -10,10 +10,9 @@ use casterm_proto::{PaneId, Request};
 use gpui_kit::assets::IconName;
 use gpui_kit::base::ElementExt as _;
 use gpui_kit::component::diff::{DiffFile, DiffLineRange, DiffSide};
-use gpui_kit::component::{ActiveTheme, Disableable, Sizable, button::*, h_flex, v_flex};
+use gpui_kit::component::{Disableable, Sizable, button::*, h_flex, v_flex};
 use gpui_kit::*;
 
-use super::InLight;
 use super::patch::{Patch, count, covered, these_lines};
 use crate::ui::{bar, icon_button, line_counts, nothing};
 use crate::window::commands::{NextChange, PreviousChange, RevertLines, SendToAgent, UndoRevert};
@@ -58,14 +57,7 @@ const WITH_FILES: Pixels = px(820.0);
 
 impl ReviewPane {
     /// A review in which some things were `reverted` before.
-    pub fn new(
-        pane: PaneId,
-        review: Review,
-        reverted: Vec<Done>,
-        light: InLight,
-        window: &mut Window,
-        cx: &mut Context<Self>,
-    ) -> Self {
+    pub fn new(pane: PaneId, review: Review, reverted: Vec<Done>, window: &mut Window, cx: &mut Context<Self>) -> Self {
         let this = cx.weak_entity();
         // What lies between two commits stays as it is.
         let watch = review.to.is_none().then(|| {
@@ -76,7 +68,7 @@ impl ReviewPane {
                 });
             })
         });
-        let (patch, focus) = (Patch::new(light, cx), cx.focus_handle());
+        let (patch, focus) = (Patch::new(cx), cx.focus_handle());
         let subscriptions = [
             // Its buttons follow what is selected in it.
             cx.observe(&patch.view, |_, _, cx| cx.notify()),
@@ -310,7 +302,7 @@ impl ReviewPane {
                 let (index, this) = (index as usize, marked.clone());
                 let is_gone = gone.contains(&index);
                 let icon = if is_gone { IconName::Check } else { IconName::Undo2 };
-                let color = if is_gone { cx.tones().ink.faint } else { cx.theme().primary };
+                let color = if is_gone { cx.tones().ink.faint } else { cx.tones().accent };
                 icon_button("revert", icon, marker.label().clone())
                     .color(color)
                     .disabled(is_gone)

@@ -2,14 +2,13 @@
 
 use casterm_git::{Change, ChangeKind, Repo};
 use gpui_kit::assets::IconName;
-use gpui_kit::component::checkbox::Checkbox;
 use gpui_kit::component::input::Textarea;
 use gpui_kit::component::{Disableable, Sizable, button::*, h_flex, v_flex};
 use gpui_kit::*;
 
 use super::{GitPane, View};
 use crate::panes::patch::{file_name, kind_letter};
-use crate::ui::{Looks, Tick, icon_button, line_counts, nothing, rows, tab, tick};
+use crate::ui::{Looks, Tick, icon_button, line_counts, nothing, rows, tab, tick, to_tick};
 use crate::window::hub::tell;
 use crate::window::island::Note;
 use crate::window::theme::ActiveTones;
@@ -231,7 +230,7 @@ impl GitPane {
             },
         ));
         // Over the counts, which matter less while the row is pointed at.
-        let button = div().absolute().right(px(4.0)).rounded(px(7.0)).bg(cx.tones().raised).child(button);
+        let button = div().absolute().right(px(4.0)).rounded(px(7.0)).bg(cx.tones().over).child(button);
         button.invisible().group_hover(group, |button| button.visible())
     }
 
@@ -271,18 +270,16 @@ impl GitPane {
             .child(
                 div()
                     .rounded(px(10.0))
-                    .bg(cx.tones().well)
+                    .bg(cx.tones().hollow)
                     .px(px(3.0))
-                    .child(Textarea::new(&self.message).appearance(false)),
+                    .child(Textarea::new(&self.message).text_color(cx.tones().ink.text).appearance(false)),
             )
             .child(
                 h_flex()
                     .gap(px(8.0))
                     .child(
-                        Checkbox::new("amend")
-                            .label("Amend")
-                            .checked(self.amend)
-                            .on_click(cx.listener(|this, amend: &bool, window, cx| this.set_amend(*amend, window, cx))),
+                        to_tick("amend", "Amend", self.amend, cx)
+                            .on_click(cx.listener(|this, _, window, cx| this.set_amend(!this.amend, window, cx))),
                     )
                     .child(div().flex_1())
                     .child(

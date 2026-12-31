@@ -8,9 +8,9 @@ use casterm_paper::board::{Board, Card, Column};
 use casterm_proto::Request;
 use casterm_proto::request::NewAgent;
 use gpui_kit::assets::IconName;
+use gpui_kit::component::Sizable;
 use gpui_kit::component::input::{Input, InputEvent, InputState, Textarea, TextareaState};
 use gpui_kit::component::menu::{ContextMenuExt, PopupMenuItem};
-use gpui_kit::component::{ActiveTheme, Sizable};
 use gpui_kit::prelude::FluentBuilder;
 use gpui_kit::*;
 
@@ -18,6 +18,7 @@ use super::held::{self, Hand, Holds, Stands, carried};
 use super::{branch_for, look};
 use crate::ui::icon_button;
 use crate::window::hub::{fail, request};
+use crate::window::theme::ActiveTones;
 
 pub struct Cards {
     path: PathBuf,
@@ -170,8 +171,11 @@ impl Cards {
         let adding = self.adding.as_ref().filter(|(column, ..)| *column == index).map(|(_, input, _)| input.clone());
         let add = icon_button("add", IconName::Plus, "Add a card")
             .on_click(cx.listener(move |this, _, window, cx| this.add(index, window, cx)));
-        look::column(&column.name, count, Some(add), cx)
-            .child(look::cards(index, cx).children(cards).children(adding.map(|input| Input::new(&input).small())))
+        look::column(&column.name, count, Some(add), cx).child(
+            look::cards(index)
+                .children(cards)
+                .children(adding.map(|input| Input::new(&input).text_color(cx.tones().ink.text).small())),
+        )
     }
 
     /// Hands a card to an agent, which begins to work on it.
@@ -185,7 +189,7 @@ impl Cards {
 
     fn render_card(&self, place: (usize, usize), card: &Card, cx: &mut Context<Self>) -> AnyElement {
         if let Some(editing) = self.editing.as_ref().filter(|editing| editing.place == place) {
-            return Textarea::new(&editing.input).into_any_element();
+            return Textarea::new(&editing.input).text_color(cx.tones().ink.text).into_any_element();
         }
         let (view, own, dragged) = (cx.entity(), card.clone(), DraggedCard { from: place, card: card.clone() });
         let shown = self
@@ -200,7 +204,7 @@ impl Cards {
             })
             .on_click(cx.listener(move |this, _, window, cx| this.edit(place, window, cx)));
         carried(shown, dragged, self, cx)
-            .drag_over::<DraggedCard>(|card, _, _, cx| card.border_t_2().border_color(cx.theme().primary))
+            .drag_over::<DraggedCard>(|card, _, _, cx| card.border_t_2().border_color(cx.tones().accent))
             .on_drop(cx.listener(move |this, dragged: &DraggedCard, _, cx| {
                 let from = dragged.from;
                 cx.stop_propagation();
@@ -245,7 +249,7 @@ impl Holds for Cards {
 
     fn face(&self, DraggedCard { from, card }: &DraggedCard, cx: &App) -> Stateful<Div> {
         look::card(format!("card-{}-{}", from.0, from.1), card.title().to_owned(), card.details(), cx)
-            .when(card.done, |it| it.text_color(cx.theme().muted_foreground))
+            .when(card.done, |it| it.text_color(cx.tones().ink.faint))
     }
 
     /// Each takes any card, also its own to its end.

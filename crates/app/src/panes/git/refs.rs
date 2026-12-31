@@ -3,7 +3,7 @@
 use casterm_git::{Branch, Stash};
 use gpui_kit::assets::IconName;
 use gpui_kit::component::menu::{ContextMenuExt, PopupMenuItem};
-use gpui_kit::component::{ActiveTheme, Icon, Sizable, h_flex, v_flex};
+use gpui_kit::component::{Icon, Sizable, h_flex, v_flex};
 use gpui_kit::prelude::FluentBuilder;
 use gpui_kit::*;
 
@@ -56,7 +56,7 @@ impl GitPane {
         let (at, chosen, this) = (name.clone(), name.clone(), cx.entity());
         let current = branch.current;
         row(SharedString::from(format!("branch-{name}")), icon, name.into(), cx)
-            .when(current, |row| row.text_color(cx.theme().primary))
+            .when(current, |row| row.text_color(cx.tones().accent))
             .child(div().flex_none().text_xs().text_color(cx.tones().ink.faint).child(track))
             .on_click(cx.listener(move |this, event: &ClickEvent, _, cx| {
                 if event.click_count() == 2 && !current {
@@ -137,7 +137,7 @@ fn row(id: SharedString, icon: IconName, name: SharedString, cx: &App) -> Statef
         .px_2()
         .py(px(3.0))
         .gap_1p5()
-        .rounded(cx.theme().radius)
+        .rounded(px(8.0))
         .choice(false, cx)
         .child(Icon::new(icon).xsmall())
         .child(div().flex_1().truncate().child(name))

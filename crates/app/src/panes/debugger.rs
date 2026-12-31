@@ -8,7 +8,7 @@ use casterm_proto::request::Debugging;
 use casterm_proto::{Event, PaneId, Request};
 use gpui_kit::assets::IconName;
 use gpui_kit::component::input::{Input, InputEvent, InputState};
-use gpui_kit::component::{ActiveTheme, Icon, Sizable, h_flex, v_flex};
+use gpui_kit::component::{Icon, Sizable, h_flex, v_flex};
 use gpui_kit::prelude::FluentBuilder;
 use gpui_kit::*;
 
@@ -133,7 +133,7 @@ impl DebuggerPane {
                     row.choice(false, cx).on_click(cx.listener(move |this, _, _, cx| this.toggle(reference, cx)))
                 })
                 .child(div().flex_none().w(px(14.0)).children((reference > 0).then(|| Icon::new(icon).xsmall())))
-                .child(div().flex_none().text_color(cx.theme().info).child(variable.name.clone()))
+                .child(div().flex_none().text_color(cx.tones().works.ink).child(variable.name.clone()))
                 .child(div().truncate().child(variable.value.clone()))
                 .children(
                     variable
@@ -221,7 +221,7 @@ impl Render for DebuggerPane {
         let output = program.output[above..].to_owned();
         let column =
             |id: &'static str| v_flex().id(id).flex_1().min_w_0().h_full().overflow_y_scroll().px(px(7.0)).py_1();
-        let well = || div().flex_none().mx(px(10.0)).mb(px(10.0)).rounded(px(10.0)).bg(cx.tones().well);
+        let well = || div().flex_none().mx(px(10.0)).mb(px(10.0)).rounded(px(10.0)).bg(cx.tones().hollow);
         v_flex()
             .size_full()
             .track_focus(&self.focus)
@@ -243,9 +243,11 @@ impl Render for DebuggerPane {
                     .track_scroll(&self.output)
                     .p_3()
                     .font_family(cx.global::<Config>().window.font.clone())
-                    .text_color(cx.theme().muted_foreground)
+                    .text_color(cx.tones().ink.faint)
                     .child(output),
             )
-            .child(well().p_1().child(Input::new(&self.input).small().appearance(false)))
+            .child(
+                well().p_1().child(Input::new(&self.input).text_color(cx.tones().ink.text).small().appearance(false)),
+            )
     }
 }

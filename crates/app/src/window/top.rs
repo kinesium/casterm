@@ -19,7 +19,7 @@ use super::commands::{Cast, NewTerminal, SeeAll, SplitRight, ToggleFiles, Toggle
 use super::hub::state;
 use super::island::Mode;
 use super::light::{glow, placed};
-use super::motion::{self, fade};
+use super::motion::{self, fade, glide};
 use super::sidebar::{Bar, sign};
 use super::theme::ActiveTones;
 use super::windows;
@@ -38,7 +38,7 @@ pub const WINDOWS_BUTTONS: Point<Pixels> = point(px(17.0), px(21.0));
 const AFTER_WINDOWS_BUTTONS: f32 = 87.0;
 
 /// A tab is its name with some space before it, and behind it room for the ×, which is there while it is pointed at.
-const TAB: Pixels = px(28.0);
+const TAB: Pixels = px(30.0);
 const BEFORE_NAME: f32 = 10.0;
 const AFTER_NAME: f32 = 23.0;
 const LONGEST_NAME: f32 = 168.0;
@@ -176,7 +176,7 @@ impl Workspace {
             .h(TAB)
             .px_2()
             .gap(px(5.0))
-            .rounded_lg()
+            .rounded_full()
             .hover(|it| it.bg(ground.hover))
             .child(div().min_w_0().truncate().font_weight(FontWeight::SEMIBOLD).child(name))
             .child(Icon::new(IconName::ChevronDown).flex_none().size(px(12.0)))
@@ -209,7 +209,7 @@ impl Workspace {
             .left_0()
             .right_0()
             .h(HEIGHT)
-            .text_color(ground.cool.soft)
+            .text_color(ground.ink.soft)
             .window_control_area(WindowControlArea::Drag)
             // Whatever is in it keeps a press to itself, so this is where there is nothing to take but the window.
             .on_mouse_down(MouseButton::Left, cx.listener(|this, _, _, _| this.has_window = true))
@@ -269,6 +269,12 @@ impl Workspace {
         let fades = |has_more: bool| if has_more { FADES } else { 0.0 };
         let clear =
             px(self.strip.left + fades(offset > 2.0))..px(self.strip.left + shown - fades(offset < end - shown - 2.0));
+        // One plate lies under the open tab, and goes to the next one.
+        let open =
+            places.iter().find(|(tab, _)| tab.is_open).filter(|(tab, _)| held.is_none_or(|held| held.id != tab.id));
+        let open = open.map(|(tab, x)| Bounds::new(point(px(*x), (HEIGHT - TAB) / 2.0), size(px(tab.width), TAB)));
+        let plate = open.map(|at| glide("open-tab", at, None, motion::TAB, window, cx));
+        let plate = plate.map(|at| placed(at).rounded_full().bg(cx.tones().select));
         // The one that is held is over the others.
         places.sort_by_key(|(tab, _)| held.is_some_and(|held| tab.id == held.id));
         let tabs: Vec<_> =
@@ -283,7 +289,7 @@ impl Workspace {
                     this.strip.goal = None;
                     cx.notify();
                 }))
-                .child(div().relative().flex_none().w(px(end)).h_full().children(tabs)),
+                .child(div().relative().flex_none().w(px(end)).h_full().children(plate).children(tabs)),
         )
     }
 
@@ -343,19 +349,12 @@ impl Workspace {
             .h(TAB)
             .w(px(*width))
             .pl(px(BEFORE_NAME))
-            .rounded_lg()
+            .rounded_full()
             .when(is_open, |it| it.text_color(tones.ink.text).font_weight(FontWeight::MEDIUM))
             .when(held.is_none(), |it| {
-                let ink = if is_open { tones.ink.text } else { tones.cool.text };
-                it.hover(|it| it.bg(tones.hover).text_color(ink))
+                it.hover(|it| if is_open { it } else { it.bg(tones.hover) }.text_color(tones.ink.text))
             })
-            .when(held.is_some(), |it| it.bg(tones.raised).shadow(vec![glow(tones.shadow, 12.0, 0.0)]))
-            // The light the open one lies in.
-            .when(is_open && tones.dark, |it| {
-                let under = vec![glow(tones.shine.opacity(0.16), 9.0, 2.0)];
-                let middle = Bounds::new(point(px(BEFORE_NAME + 6.0), px(13.0)), size(px(width - 45.0), px(2.0)));
-                it.child(placed(middle).rounded_full().shadow(under))
-            })
+            .when(held.is_some(), |it| it.bg(tones.over).shadow(vec![glow(black().opacity(0.4), 12.0, 0.0)]))
             .child(fading(title.clone(), clear).flex_none().w(px(width - BEFORE_NAME - AFTER_NAME)).h_full())
             .when(held.is_none(), |it| {
                 it.child(div().absolute().right(px(4.0)).invisible().group_hover(group, |it| it.visible()).child(close))

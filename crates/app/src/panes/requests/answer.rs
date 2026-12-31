@@ -454,7 +454,7 @@ impl RequestsPane {
                     .mx(px(8.0))
                     .mb(px(8.0))
                     .rounded(px(10.0))
-                    .bg(tones.well)
+                    .bg(tones.hollow)
                     .overflow_hidden()
                     .when(is_old, |it| it.opacity(0.5))
                     .child(content),
@@ -469,14 +469,14 @@ fn render_times(details: &Details, cx: &App) -> Option<impl IntoElement + use<>>
     if done <= 0.0 {
         return None;
     }
-    let (tones, theme) = (cx.tones(), gpui_kit::component::ActiveTheme::theme(cx));
+    let tones = cx.tones();
     let ready = connected.max(secured);
     let parts = [
-        ("Name", found, theme.cyan),
-        ("Connection", (connected - found).max(0.0), theme.blue),
-        ("Encryption", (secured - connected).max(0.0), theme.magenta),
-        ("Server", (answered - ready).max(0.0), theme.green),
-        ("Answer", (done - answered).max(0.0), theme.yellow),
+        ("Name", found, tones.works.ink),
+        ("Connection", (connected - found).max(0.0), tones.modified),
+        ("Encryption", (secured - connected).max(0.0), tones.unsaved),
+        ("Server", (answered - ready).max(0.0), tones.done.ink),
+        ("Answer", (done - answered).max(0.0), tones.asks.ink),
     ];
     let words =
         |millis: f32| if millis < 10.0 { format!("{millis:.1} ms") } else { answers::time(millis.round() as u64) };

@@ -234,6 +234,12 @@ impl Engine {
         self.mode(Mode::FOCUS_EVENT).then(|| report.to_vec())
     }
 
+    /// What a program that asked to know gets as its terminal's colors change, upon which it asks for them again.
+    pub fn encode_colors(&self, dark: bool) -> Option<Vec<u8>> {
+        let report: &[u8] = if dark { b"\x1b[?997;1n" } else { b"\x1b[?997;2n" };
+        self.mode(Mode::COLOR_SCHEME_REPORT).then(|| report.to_vec())
+    }
+
     /// Scrolls the view, up when negative.
     pub fn scroll(&mut self, rows: isize) {
         let _ = self.terminal.scroll_viewport(ScrollViewport::Delta(rows));
@@ -346,6 +352,15 @@ pub(crate) mod tests {
 
     pub fn engine() -> Engine {
         Engine::new(Size { cols: 20, rows: 4, cell: (10, 20) }, 1000, &Colors::default()).unwrap()
+    }
+
+    #[test]
+    fn a_program_hears_of_other_colors_only_where_it_asked_to() {
+        let mut engine = engine();
+        assert_eq!(engine.encode_colors(true), None);
+        engine.write(b"\x1b[?2031h");
+        assert_eq!(engine.encode_colors(true).unwrap(), b"\x1b[?997;1n");
+        assert_eq!(engine.encode_colors(false).unwrap(), b"\x1b[?997;2n");
     }
 
     #[test]

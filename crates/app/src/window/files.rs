@@ -11,7 +11,7 @@ use casterm_proto::request::Open;
 use casterm_proto::{PaneId, Request, paths};
 use gpui_kit::assets::IconName;
 use gpui_kit::component::menu::{ContextMenuExt, PopupMenuItem};
-use gpui_kit::component::{ActiveTheme, Icon, Sizable, h_flex, v_flex};
+use gpui_kit::component::{Icon, Sizable, h_flex, v_flex};
 use gpui_kit::*;
 
 use super::hub::request;
@@ -263,7 +263,7 @@ impl Files {
             .pl(px(9.0))
             .gap_2()
             .child(div().flex_none().font_weight(FontWeight::MEDIUM).text_color(tones.ink.text).child("Files"))
-            .child(div().flex_1().min_w_0().truncate().text_color(tones.cool.faint).child(folder))
+            .child(div().flex_1().min_w_0().truncate().text_color(tones.ink.faint).child(folder))
             .child(close)
     }
 
@@ -273,13 +273,13 @@ impl Files {
         let name = path.file_name().unwrap_or_default().to_string_lossy().into_owned();
         let change = self.changed.get(&path).copied();
         let color = match change {
-            Some(ChangeKind::Added | ChangeKind::Untracked) => cx.theme().success,
-            Some(ChangeKind::Deleted | ChangeKind::Conflicted) => cx.theme().danger,
-            Some(_) => cx.theme().blue,
-            None if self.touched.contains(&path) => cx.theme().blue.opacity(0.85),
-            None => cx.tones().cool.text,
+            Some(ChangeKind::Added | ChangeKind::Untracked) => cx.tones().done.ink,
+            Some(ChangeKind::Deleted | ChangeKind::Conflicted) => cx.tones().failed.ink,
+            Some(_) => cx.tones().modified,
+            None if self.touched.contains(&path) => cx.tones().modified.opacity(0.85),
+            None => cx.tones().ink.text,
         };
-        let faint = cx.tones().cool.faint;
+        let faint = cx.tones().ink.faint;
         let fold = if self.open.contains(&path) { IconName::ChevronDown } else { IconName::ChevronRight };
         let icon = match (row.folder, self.open.contains(&path)) {
             (true, true) => IconName::FolderOpen,

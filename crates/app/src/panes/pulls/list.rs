@@ -155,7 +155,7 @@ impl PullsPane {
                 .color(tones.failed.ink)
                 .on_click(cx.listener(|this, _, _, cx| this.load(cx)))
         });
-        let find = Input::new(&self.find).small().appearance(false).cleanable(true);
+        let find = Input::new(&self.find).text_color(cx.tones().ink.text).small().appearance(false).cleanable(true);
         let content = if self.list.is_none() && self.found.is_none() {
             match &self.trouble {
                 Some(trouble) => nothing(trouble.to_string(), cx).into_any_element(),
@@ -182,7 +182,7 @@ impl PullsPane {
                     .child(tab("Closed", true))
                     .child(div().flex_1().min_w(px(4.0)))
                     .children(stale)
-                    .child(h_flex().min_w_0().w(px(250.0)).h(px(28.0)).rounded(px(8.0)).bg(tones.well).child(find))
+                    .child(h_flex().min_w_0().w(px(250.0)).h(px(28.0)).rounded(px(8.0)).bg(tones.hollow).child(find))
                     .child(
                         icon_button("again", IconName::RefreshCw, "Ask GitHub again")
                             .on_click(cx.listener(|this, _, _, cx| this.load(cx))),

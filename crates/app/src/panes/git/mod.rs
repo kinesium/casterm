@@ -17,10 +17,9 @@ use casterm_proto::PaneId;
 use gpui_kit::assets::IconName;
 use gpui_kit::base::ElementExt as _;
 use gpui_kit::component::input::{InputEvent, InputState, TextareaState};
-use gpui_kit::component::{ActiveTheme, Sizable, button::*, h_flex, v_flex};
+use gpui_kit::component::{Sizable, button::*, h_flex, v_flex};
 use gpui_kit::*;
 
-use crate::panes::InLight;
 use crate::panes::patch::Patch;
 use crate::ui::{Pill, bar, icon_button, pill, tab};
 use crate::window::commands::{OpenPullRequests, SendToAgent};
@@ -95,14 +94,7 @@ const SETTLES: Duration = Duration::from_millis(500);
 const NARROW: Pixels = px(860.0);
 
 impl GitPane {
-    pub fn new(
-        pane: PaneId,
-        root: PathBuf,
-        draft: Draft,
-        light: InLight,
-        window: &mut Window,
-        cx: &mut Context<Self>,
-    ) -> Self {
+    pub fn new(pane: PaneId, root: PathBuf, draft: Draft, window: &mut Window, cx: &mut Context<Self>) -> Self {
         let this = cx.weak_entity();
         let watch = crate::watch::project(&root, SETTLES, cx, move |cx| {
             let _ = this.update(cx, |this, cx| {
@@ -115,7 +107,7 @@ impl GitPane {
             message.placeholder("What it does (⌘↩ commits)")
         });
         let search = cx.new(|cx| InputState::new(window, cx).placeholder("Search messages"));
-        let patch = Patch::new(light, cx);
+        let patch = Patch::new(cx);
         let subscriptions = [
             cx.subscribe(&search, |this, _, event: &InputEvent, cx| {
                 if matches!(event, InputEvent::PressEnter { .. }) {
@@ -346,7 +338,7 @@ impl GitPane {
                 .px_3()
                 .py_1()
                 .gap_2()
-                .bg(cx.theme().warning.opacity(0.14))
+                .bg(cx.tones().asks.ink.opacity(0.14))
                 .child(div().flex_1().child(words))
                 .child(finish("Continue", false))
                 .child(finish("Abort", true)),

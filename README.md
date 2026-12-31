@@ -6,8 +6,8 @@ Your sessions, tabs and panes live in a daemon, so closing a window ends nothing
 It runs any agent CLI, shows which of them work and which wait for you, and works best with [Castro](https://github.com/kinesium/castro).
 
 <picture>
-  <source media="(prefers-color-scheme: light)" srcset="assets/day.webp">
-  <img src="assets/dusk.webp" alt="An agent at work beside the editor, while another one asks a question at the top of the window, with its answers as buttons">
+  <source media="(prefers-color-scheme: light)" srcset="assets/frost.webp">
+  <img src="assets/ember.webp" alt="An agent at work beside the editor, while another one asks a question at the top of the window, with its answers as buttons">
 </picture>
 
 ## What it does
@@ -17,6 +17,7 @@ It runs any agent CLI, shows which of them work and which wait for you, and work
 - **Agents at a glance.** Claude Code, Codex, Castro, omp, pi, OpenCode, Gemini and more: what each does, and one key (⌘J) to the one that waits for you.
 - **Questions that come to you.** When an agent asks, its question is at the top of the window with its answers, and ⌘↩ gives the first one from wherever you are.
 - **Every session in view.** ⌘E steps back until all of them are side by side, live, with a glow where someone waits.
+- **A window of glass**, through which what is behind it shows, blurred and bent, with sparks that rise in it or water that drifts over it. Six themes, sliders for how much shows through, how soft it is and how much it bends, and themes of your own as files.
 - **An editor** that saves on its own and works on a file together with your agents, with 25 language servers, which it finds or offers to install, formatters, go to definition and implementations, usages, any symbol of the project, rename, and a Markdown preview.
 - **Git** like a desktop client: stage by file, hunk or line, and the history as a graph.
 - **Pull requests** through GitHub's own `gh`: read what they say and change, comment on lines, approve and merge them, and open one from your branch. Their checks show as they run, and what a job wrote that failed goes to an agent with one click.
@@ -79,7 +80,7 @@ The page begins with whoever waits for you, and an answer is one tap.
 A Castro agent is a conversation there: what you said, a line for all it did, which unfolds down to each change and picture, and its answer.
 Any other agent, and every shell, is a terminal as wide as the phone.
 
-<img src="assets/phone.webp" alt="Three pages of remote control on a phone: who waits for an answer, a conversation with an agent, and a terminal">
+<img src="assets/phone.webp" alt="Three pages of remote control on a phone: who waits for an answer, in the dark theme and in the light one, and a terminal">
 
 From then on the phone reaches Casterm wherever it is, for as long as the Mac is awake.
 On its charger Casterm keeps it awake, with the lid open.
@@ -129,4 +130,5 @@ See [AGENTS.md](AGENTS.md), [docs/architecture.md](docs/architecture.md) and, fo
 ## License
 
 [MIT](LICENSE).
+The six themes, and what the glass does to what is behind it, are from [Booster](https://github.com/kinesium/booster), under [MIT](crates/app/src/window/glass/booster.LICENSE).
 Commit Mono comes under the [OFL](assets/fonts/OFL.txt), and xterm.js, which reads what programs write for the phone's page, under [MIT](crates/server/web/xterm.LICENSE).

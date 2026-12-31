@@ -8,7 +8,7 @@ use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
 
 use crate::request::Kind;
-use crate::{Agent, AgentState, Layout, Revert};
+use crate::{Agent, AgentState, Layout, Mark, Revert};
 
 pub type SessionId = u64;
 pub type TabId = u64;
@@ -94,6 +94,8 @@ pub struct Session {
     pub id: SessionId,
     pub name: String,
     pub root: PathBuf,
+    #[serde(default)]
+    pub mark: Mark,
     pub tabs: Vec<Tab>,
     pub active_tab: TabId,
     /// The checkout's branch, when the folder is in a git repository.

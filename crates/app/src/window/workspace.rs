@@ -9,10 +9,13 @@ use casterm_proto::debugger::Program;
 use casterm_proto::http::{self, Exchange};
 use casterm_proto::request::{Browse, Debugging, Kind, NewAgent as StartAgent, NewReview, Open};
 use casterm_proto::testing::{Outcome, TestState};
-use casterm_proto::{Ask, Event, Pane, PaneId, Request, Session, SessionId, Side, State, Tab, TabId, paths};
+use casterm_proto::{
+    AgentState, Ask, Event, Pane, PaneId, Request, Session, SessionId, Side, State, Tab, TabId, paths,
+};
 use gpui_kit::component::notification::Notification;
 use gpui_kit::component::{ActiveTheme, WindowExt};
 
+use gpui_kit::prelude::FluentBuilder;
 use gpui_kit::*;
 use serde_json::Value;
 
@@ -23,8 +26,11 @@ use super::closing::close_pane;
 use super::commands::*;
 use super::config::{self, Config};
 use super::files::Files;
+use super::flight::{ARRIVES, Flight, Places};
+use super::glass::Glass;
 use super::hub::{self, Hub, HubEvent, ask_for_text, request, state};
 use super::island::{Around, Island, Mode, Note};
+use super::marks;
 use super::motion::{self, fade};
 use super::sidebar::{Bar, Sidebars};
 use super::text_scale::TextScale;
@@ -44,6 +50,12 @@ pub struct Workspace {
     views: HashMap<PaneId, PaneView>,
     /// Tell the daemon where the user is, as a pane gets the focus.
     focus_watches: HashMap<PaneId, Subscription>,
+    pub glass: Glass,
+    /// Where the marks of agents are, and the lights that are on their way from them.
+    pub places: Places,
+    pub flights: Vec<Flight>,
+    /// What each agent did as the window last heard of it.
+    pub agents: HashMap<PaneId, AgentState>,
     pub island: Entity<Island>,
     pub sidebars: Sidebars,
     pub above: Above,
@@ -66,6 +78,8 @@ pub struct Workspace {
     _subscriptions: [Subscription; 8],
 }
 
+/// How far what is in the window rises as it opens.
+const RISES: f32 = 18.0;
 /// How often the window is drawn for what says since when something is so.
 const TIME_SHOWS_EVERY: Duration = Duration::from_secs(30);
 /// A question that is in view for less than this has not been read.
@@ -92,6 +106,7 @@ impl Workspace {
             cx.observe_window_activation(window, |this, window, cx| {
                 if window.is_window_active() {
                     windows::entered(this.window, cx);
+                    this.follow(window, cx);
                 }
             }),
             cx.observe_window_bounds(window, |_, _, cx| windows::keep_soon(cx)),
@@ -111,6 +126,10 @@ impl Workspace {
             title: String::new(),
             views: HashMap::new(),
             focus_watches: HashMap::new(),
+            glass: Glass::lay(window),
+            places: Places::default(),
+            flights: Vec::new(),
+            agents: HashMap::new(),
             island,
             sidebars: Sidebars::new(files),
             above: Above::new(cx),
@@ -178,6 +197,15 @@ impl Workspace {
                     }
                 });
                 match pane.filter(|_| *of_agent) {
+                    // The island opens as the light comes in.
+                    Some(pane) if self.leaves_from(pane).is_some() && !cx.reduce_motion() => {
+                        let island = self.island.downgrade();
+                        cx.spawn(async move |_, cx| {
+                            cx.background_executor().timer(ARRIVES).await;
+                            let _ = island.update(cx, |island, cx| island.tell_of(pane, cx));
+                        })
+                        .detach();
+                    }
                     Some(pane) => self.island.update(cx, |island, cx| island.tell_of(pane, cx)),
                     None => self.say(told(*pane, title, body), cx),
                 }
@@ -376,6 +404,9 @@ impl Workspace {
         });
         self.focus_watches.retain(|id, _| state.panes.contains_key(id));
         if let Some((session, tab)) = self.here(&state, cx) {
+            if windows::is_users(self.window, cx) {
+                theme::take_hue(Some(marks::hue(&session.mark)), window, cx);
+            }
             let been = self.been.entry(session.id).or_default();
             been.retain(|it| *it != tab.id && session.tab(*it).is_some());
             been.push(tab.id);
@@ -385,6 +416,7 @@ impl Workspace {
                 self.title = title;
             }
         }
+        self.send_lights(&state, cx);
         self.follow_from_above(&state, window, cx);
         self.follow_focus(window, cx);
         self.follow_asked(&state, cx);
@@ -658,7 +690,7 @@ impl Workspace {
             OpenFolder => |this, window, cx| this.find(Mode::Folders, window, cx);
             Run => |this, window, cx| this.find(Mode::Runs { debug: false }, window, cx);
             DebugRun => |this, window, cx| this.find(Mode::Runs { debug: true }, window, cx);
-            ChooseTheme => |this, window, cx| this.find(Mode::Themes, window, cx);
+            Appearance => |this, window, cx| this.island.update(cx, |island, cx| island.show_looks(window, cx));
             RenameTab => |this, _window, cx| this.with_here(cx, |_, _, tab, cx| rename_tab(tab, cx));
             RenameSession => |this, _window, cx| this.with_here(cx, |_, session, _, cx| rename_session(session, cx));
 
@@ -807,6 +839,8 @@ impl Focusable for Workspace {
 impl Render for Workspace {
     fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
         self.follow_focus(window, cx);
+        self.glass.follow(cx);
+        self.places = Places::default();
         if !cx.has_active_drag() {
             self.carrying = None;
         }
@@ -829,6 +863,9 @@ impl Render for Workspace {
         }
         let sessions = self.above.is_open.then(|| self.sessions(&state, cx).len());
         let sidebars = self.render_sidebars(follows, window, cx);
+        // As the window opens, what is in it rises into the glass. Keys do not wait for that.
+        let comes = motion::rise("opens", motion::OPENS, window, cx);
+        let rising = |it: Div| it.absolute().inset_0().top(px(RISES * (1.0 - comes))).opacity(comes);
         let top = self.render_top(window, cx).into_any_element();
         let columns = self.columns(window);
         let middle = f32::from(window.viewport_size().width + columns.left - columns.right) / 2.0;
@@ -844,16 +881,16 @@ impl Render for Workspace {
         self.with_commands(root, cx)
             .size_full()
             .relative()
-            .bg(cx.tones().ground.paint())
-            .text_color(cx.tones().cool.text)
+            .when(!self.glass.is_laid(), |root| root.bg(Hsla::from(cx.look().backdrop.plain)))
+            .text_color(cx.tones().ink.text)
             .text_size(cx.theme().font_size)
             // Behind all else, which has what is let go before it.
             .child(self.render_hearing(cx))
             .children(above)
-            .children(tiles)
-            .children(sidebars)
+            .child(rising(div()).children(tiles).children(sidebars))
             .child(top)
             // Deferred, so they are drawn over web pages too.
+            .children(self.render_flights(window, cx).map(|lights| deferred(lights).with_priority(1)))
             .child(deferred(self.island.clone()).with_priority(1))
     }
 }

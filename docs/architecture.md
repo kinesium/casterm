@@ -42,6 +42,23 @@ phone, browser ┘   (WebSocket for these)  └─ state and screens on disk
   It draws natively on the GPU, and its kit has the dock, code editor, diff and Markdown views that Casterm would otherwise write.
   A web view app measured 3.5 times the memory for the same terminals, Swift would tie Casterm to macOS and leave the editor to write, and Tern's libraries are two million lines on a nightly compiler, made for another app.
   The `gpui-fast` backend draws menus above web pages.
+- **The window has glass below it, which macOS draws.**
+  It is a view of ours at the bottom of the window, under GPUI's own, which is clear wherever nothing is painted.
+  The layer with what is behind a window and its filters are the system's own and in none of its headers, as in Booster, from which the numbers are: the material it offers instead puts a gray of its own over what is behind, and its newer glass bends light only at its edge.
+  So each part is asked for first, and without it the window has the theme's plain ground.
+  What moves on the glass is layers with animations of 10 to 30 pictures a second, which the system draws without the app; its own particles would be drawn at every refresh of the screen.
+  A window that lets something through costs GPUI the tiles in which it keeps what is scrolled, as it can only make those over one solid color, so a list is painted anew as it scrolls.
+  GPUI paints a shadow below the whole of a thing, which shows where one can see through that, so whatever is outside a pane is painted outside it alone (`light.rs`).
+- **What is drawn asks for the colors of what it lies on.**
+  Buttons and rows are made by functions that know nothing of their place, and in a light theme that is a light page, a dark well or the black island.
+  So the ground is known while something is made and drawn (`theme/ground.rs`), and `cx.tones()` answers for it.
+  The kit has one theme for all of a window, and gpui-fast draws every view that asked for a global again once that changes, so it cannot be another one for each ground.
+  It has the colors of pages, but for those of code and the one its diffs have for text, which lie in the well.
+- **Themes are Booster's, in Booster's form.**
+  One set of files for Booster, Casterm and Castro means that a theme looks the same in all three, and that one of the user's own can go from one to the other.
+  Fourteen colors to a theme, from which light and shade followed, made a small file and could say nothing of glass.
+- **A folder's mark is the daemon's.**
+  It gives one as a folder first becomes a session, and keeps all it ever gave in `marks.json` rather than with the sessions, so that a session has its own again when it comes back.
 - **One enum is the API.**
   `Request` in `crates/proto` is the socket's messages, the command line's commands and the MCP tools; its doc comments are their help.
   A new capability is a variant and its handler.
@@ -292,12 +309,15 @@ Each file starts with what it is, so `head -1` of a folder's files is its table 
 | What the island shows, and when | `Reasons::face` in `app/src/window/island/mod.rs`, and its faces beside it; anything can tell the user something with `Note`, or ask them with `ask_which` |
 | What Find finds, and what is behind it | `items.rs` and `glimpse.rs` in `app/src/window/island/find` |
 | The tools and their letters | `TOOLS` in `app/src/panes/mod.rs` |
-| A theme, and what light and shade follow from it | `themes.toml`, `palette.rs` and `mod.rs` in `app/src/window/theme`; how things should look, and why, [design.md](design.md) |
+| A theme | its file in `app/src/window/theme/presets`, word for word Booster's; the form of one, `file.rs` beside them; the colors that follow from it on each ground, for the kit, for code and for the phone, `tones.rs`; how things should look, and why, [design.md](design.md) |
+| What the window's glass does to what is behind it | `app/src/window/glass`: how bright and colorful it may be, `tone.rs`; how the surface on it bends and gathers light, `water.rs`; the embers, `embers.rs`; the layers that macOS draws, `system.rs` |
+| What the user sets of the look, and how | `app/src/window/island/looks.rs`, on the settings in `config.rs` |
+| A session's mark | `proto/src/mark.rs` for who gets which; how it looks, `app/src/window/marks.rs` |
 | The app's icon, also on a phone's home screen | `assets/icon/Casterm.icon`, which Icon Composer opens, and then run `script/icon`; why it looks as it does, [design.md](design.md#the-icon) |
-| How strong and how large each light is | `app/src/window/light.rs`; an agent's light and its words, `agents.rs` beside it |
+| How strong and how large each light is, and how things lie on what is under them | `app/src/window/light.rs`; an agent's mark and its words, `agents.rs` beside it; light on its way, `flight.rs` |
 | How fast things move | `app/src/window/motion.rs` |
 | Rows, buttons, bars and keys, as they look everywhere | `app/src/ui.rs` |
-| Where panes are in a tab, and how one lies in the light | `places.rs` and `tiles.rs` in `app/src/window` |
+| Where panes are in a tab, and how one lies in the glass | `places.rs` and `tiles.rs` in `app/src/window` |
 | How tabs and panes are carried, and become each other | `app/src/window/carry.rs` |
 | The tabs and the island's room, and the view from above | `top.rs` and `above.rs` in `app/src/window` |
 | Where the sidebars are and how large, and what is in them | `sidebar.rs`, and `sessions.rs` and `files.rs` beside it |

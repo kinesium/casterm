@@ -8,11 +8,11 @@ use casterm_git::{Origin, Repo, parse_diff};
 use casterm_lang::text;
 use casterm_proto::debugger::{Breakpoint, DebuggerState, Program};
 use gpui_kit::assets::IconName;
-use gpui_kit::component::ActiveTheme;
 use gpui_kit::component::input::{LineDecoration, LineDecorationProvider};
 use gpui_kit::*;
 
 use crate::panes::{requests, testing};
+use crate::window::theme::ActiveTones;
 
 /// What has a sign beside its line, of which there is room for one.
 #[derive(Clone, Debug, Default)]
@@ -35,7 +35,7 @@ impl Start {
             Self::Test(sign) => sign.map(|sign| (sign.icon(), sign.color(cx))),
             Self::Request(sign) => sign.map(|sign| (sign.icon(), sign.color(cx))),
         };
-        sign.unwrap_or_else(|| (IconName::Play, cx.theme().muted_foreground.opacity(0.75)))
+        sign.unwrap_or_else(|| (IconName::Play, cx.tones().ink.faint.opacity(0.75)))
     }
 }
 
@@ -127,16 +127,16 @@ impl DebugMarks {
     }
 
     fn marks(&self, rows: &Range<usize>, cx: &App) -> Vec<LineDecoration> {
-        let theme = cx.theme();
+        let tones = cx.tones();
         let mut marks: Vec<LineDecoration> = self
             .breakpoints
             .iter()
             .filter(|(row, ..)| rows.contains(row) && self.stopped != Some(*row))
             .map(|(row, does, verified)| {
                 let color = match does {
-                    _ if !verified => theme.muted_foreground,
-                    Does::Write => theme.info,
-                    Does::Stop | Does::StopWhere => theme.danger,
+                    _ if !verified => tones.ink.faint,
+                    Does::Write => tones.works.ink,
+                    Does::Stop | Does::StopWhere => tones.failed.ink,
                 };
                 LineDecoration::new(*row)
                     .with_background(color.opacity(0.09))
@@ -146,8 +146,8 @@ impl DebugMarks {
         if let Some(row) = self.stopped.filter(|row| rows.contains(row)) {
             marks.push(
                 LineDecoration::new(row)
-                    .with_background(theme.warning.opacity(0.2))
-                    .with_gutter_icon(IconName::ArrowRight.path(), theme.warning),
+                    .with_background(tones.asks.ink.opacity(0.2))
+                    .with_gutter_icon(IconName::ArrowRight.path(), tones.asks.ink),
             );
         }
         marks

@@ -4,13 +4,14 @@ use casterm_git::{Repo, parse_diff};
 use gpui_kit::assets::IconName;
 use gpui_kit::component::diff::{DiffEvent, DiffFile, DiffState};
 use gpui_kit::component::menu::{ContextMenuExt, PopupMenuItem};
-use gpui_kit::component::{ActiveTheme, Sizable, button::*, h_flex};
+use gpui_kit::component::{Sizable, button::*, h_flex};
 use gpui_kit::*;
 
 use super::GitPane;
 use crate::panes::patch::{count, covered, these_lines};
 use crate::ui::icon_button;
 use crate::window::hub::fail;
+use crate::window::theme::ActiveTones;
 
 /// What becomes of changed lines.
 #[derive(Clone, Copy, PartialEq, Eq)]
@@ -103,7 +104,7 @@ impl GitPane {
             let (this, discard) = (markers.clone(), markers.clone());
             // Boxed and colored, so it is not taken for the sign of a changed line.
             let icon = if staged { IconName::SquareMinus } else { IconName::SquarePlus };
-            let button = icon_button("act", icon, marker.label().clone()).color(cx.theme().primary);
+            let button = icon_button("act", icon, marker.label().clone()).color(cx.tones().accent);
             let button = button.on_click(move |_, window, cx| {
                 this.update(cx, |this, cx| this.act(act, move |at, _| at == hunk, window, cx));
             });

@@ -1,7 +1,6 @@
 //! Drawing the canvas: its elements as Excalidraw looks, in colors that suit the window's theme.
 
 use casterm_paper::canvas::{Element, LINE_HEIGHT, Shape};
-use gpui_kit::component::ActiveTheme;
 use gpui_kit::*;
 
 use super::{CanvasPane, Gesture, HANDLE};
@@ -14,7 +13,7 @@ impl CanvasPane {
         for element in self.scene.visible().filter(|element| Some(&element.id) != written) {
             self.paint_element(element, window, cx);
         }
-        let accent = cx.theme().primary;
+        let accent = cx.tones().accent;
         for element in self.selected.iter().filter_map(|id| self.scene.element(id)) {
             let [left, top, right, bottom] = element.bounds();
             let (from, to) = (self.on_screen(left, top), self.on_screen(right, bottom));
@@ -198,8 +197,8 @@ fn paint_line(points: &[Point<Pixels>], smooth: bool, color: Hsla, width: Pixels
 
 /// A drawing's color in the window: black ink, made for white paper, is the text's color on a dark one.
 pub fn ink(color: &str, cx: &App) -> Hsla {
-    let parsed: Hsla = Rgba::try_from(color).map_or(cx.theme().foreground, Into::into);
-    match (cx.theme().is_dark(), parsed.s < 0.12) {
+    let parsed: Hsla = Rgba::try_from(color).map_or(cx.tones().ink.text, Into::into);
+    match (cx.tones().dark, parsed.s < 0.12) {
         (true, true) => hsla(parsed.h, parsed.s, 1.0 - parsed.l, parsed.a),
         (true, false) => hsla(parsed.h, parsed.s, parsed.l.max(0.68), parsed.a),
         (false, _) => parsed,
@@ -209,8 +208,7 @@ pub fn ink(color: &str, cx: &App) -> Hsla {
 /// A fill, softened on a dark ground, where Excalidraw's pastels would glare.
 fn wash(color: &str, cx: &App) -> Option<Hsla> {
     let parsed: Hsla = Rgba::try_from(color).ok()?.into();
-    (color != "transparent")
-        .then(|| if cx.theme().is_dark() { hsla(parsed.h, parsed.s * 0.55, 0.26, 1.0) } else { parsed })
+    (color != "transparent").then(|| if cx.tones().dark { hsla(parsed.h, parsed.s * 0.55, 0.26, 1.0) } else { parsed })
 }
 
 #[cfg(test)]

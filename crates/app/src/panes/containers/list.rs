@@ -5,7 +5,7 @@ use std::rc::Rc;
 
 use casterm_containers::{Act, Container, Grouped, Of, Project, State};
 use gpui_kit::assets::IconName;
-use gpui_kit::component::{ActiveTheme, Icon, h_flex};
+use gpui_kit::component::{Icon, h_flex};
 use gpui_kit::prelude::FluentBuilder;
 use gpui_kit::*;
 
@@ -121,7 +121,7 @@ impl ContainersPane {
                 let said = match doing {
                     Some(doing) => aside(doing_words(doing).into()),
                     None if due == 0 => aside("done".into()),
-                    None => aside(format!("{up}/{due}")).when(is_bad, |it| it.text_color(cx.theme().danger)),
+                    None => aside(format!("{up}/{due}")).when(is_bad, |it| it.text_color(cx.tones().failed.ink)),
                 };
                 let buttons = match doing {
                     Some(_) => Vec::new(),

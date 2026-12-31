@@ -3,13 +3,12 @@
 use casterm_git::Commit;
 use casterm_git::github::{GitHub, Words};
 use gpui_kit::assets::IconName;
-use gpui_kit::component::checkbox::Checkbox;
 use gpui_kit::component::input::{Input, InputEvent, InputState, Textarea, TextareaState};
 use gpui_kit::component::{h_flex, v_flex};
 use gpui_kit::*;
 
 use super::drafts::{Drafts, New};
-use crate::ui::{Pill, bar, icon_button, pill};
+use crate::ui::{Pill, bar, icon_button, pill, to_tick};
 use crate::window::hub::{fail, tell};
 use crate::window::island::Note;
 use crate::window::theme::ActiveTones;
@@ -244,19 +243,23 @@ impl Render for Form {
             (Purpose::Reword { number }, true) => (format!("#{number}"), "Saving…"),
             (Purpose::Reword { number }, false) => (format!("#{number}"), "Save"),
         };
-        let field = |content: AnyElement| div().rounded(px(9.0)).bg(tones.well).px(px(4.0)).py(px(2.0)).child(content);
+        let field =
+            |content: AnyElement| div().rounded(px(9.0)).bg(tones.hollow).px(px(4.0)).py(px(2.0)).child(content);
         let into = h_flex()
             .gap(px(8.0))
             .children(self.branch().map(|branch| div().min_w_0().truncate().child(branch.to_owned())))
             .child(div().flex_none().text_color(tones.ink.faint).child("goes into"))
-            .child(field(Input::new(&self.base).appearance(false).into_any_element()).w(px(190.0)));
+            .child(
+                field(Input::new(&self.base).text_color(cx.tones().ink.text).appearance(false).into_any_element())
+                    .w(px(190.0)),
+            );
         let draft = self.branch().is_some().then(|| {
-            Checkbox::new("draft").label("A draft, which cannot be merged yet").checked(self.is_draft).on_click(
-                cx.listener(|this, is_draft: &bool, _, cx| {
-                    this.is_draft = *is_draft;
+            to_tick("draft", "A draft, which cannot be merged yet", self.is_draft, cx).on_click(cx.listener(
+                |this, _, _, cx| {
+                    this.is_draft = !this.is_draft;
                     this.keep(cx);
-                }),
-            )
+                },
+            ))
         });
         let may_send = self.may_send(cx);
         let send = pill("send", verb, Pill::Main).large();
@@ -280,8 +283,18 @@ impl Render for Form {
                         .px(px(18.0))
                         .pb(px(24.0))
                         .gap(px(12.0))
-                        .child(field(Input::new(&self.title).appearance(false).into_any_element()))
-                        .child(field(Textarea::new(&self.body).appearance(false).into_any_element()))
+                        .child(field(
+                            Input::new(&self.title)
+                                .text_color(cx.tones().ink.text)
+                                .appearance(false)
+                                .into_any_element(),
+                        ))
+                        .child(field(
+                            Textarea::new(&self.body)
+                                .text_color(cx.tones().ink.text)
+                                .appearance(false)
+                                .into_any_element(),
+                        ))
                         .child(into)
                         .children(draft)
                         .children(self.render_commits(cx))

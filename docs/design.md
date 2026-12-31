@@ -1,10 +1,11 @@
 # How Casterm looks and moves
 
-The look is Penumbra: one lamp over many sheets.
-The pane you are in lies in the light, and the others in the half shadow beside it.
+The window is one piece of glass.
+What lies behind it shows through, blurred and bent and in the tone of the theme.
+Terminals, code and pages lie in it as smoked sheets, and a black island at the top finds, asks, answers and tells.
 
-Under an open sky shade is blue and light is warm, and nobody has to be told which is which.
-That alone says which pane has the keyboard, so no pane has a border.
+This is the design language of [Booster](https://github.com/kinesium/booster), which Casterm and Castro share: the same six themes, the same file for one of your own, and the same words for what color and light mean.
+The layout is Casterm's own.
 
 This page says how things look and why.
 How strong, how large and how fast is in the code, each in one place, which [architecture.md](architecture.md#where-to-change-what) finds.
@@ -12,9 +13,8 @@ How strong, how large and how fast is in the code, each in one place, which [arc
 ## What decides
 
 - **Light is attention.**
-  Yours is warm and white.
-  An agent that asks burns amber behind its pane, which you see from the corner of your eye.
-  The light is felt more than seen, so it is never as strong as it could be.
+  A thin rim of it is around the pane you are in, and around what you opened in the island.
+  An agent that asks burns amber, which you see from the corner of your eye, and nothing else is amber.
 - **One place for whatever is not a pane.**
   The island finds, asks, answers and tells.
   There is no status bar and no pile of notices, and no sidebars until you call them.
@@ -25,9 +25,9 @@ How strong, how large and how fast is in the code, each in one place, which [arc
   While the sessions are in their sidebar, agents ask there, and the island only burns.
   An editor's bar says where its file is, as the header over it has the name, and that it is only read where nobody may write it, as nothing happens then when one types.
 - **Nothing is squeezed.**
-  Tabs, and sheets from above, keep a size at which one can tell them apart, and what does not fit is scrolled to.
+  Tabs, and panes seen from above, keep a size at which one can tell them apart, and what does not fit is scrolled to.
 - **Step back to see, step in to work.**
-  ⌘E shows every session side by side, and glows where someone waits.
+  ⌘E shows every session side by side, with a rim of amber where someone waits.
 - **Keys never wait for motion.**
   What a key starts is done at once, and what is seen of it comes after.
 - **Nothing is approved unread.**
@@ -35,40 +35,63 @@ How strong, how large and how fast is in the code, each in one place, which [arc
 - **Nothing ends by accident.**
   Whatever closes is asked about first, but for a terminal in which nothing runs.
 
-## Light
+## The glass
 
-A light is a shadow with a color.
-The layers are the ground, the sheets, what the island casts on them, and the island, in this order, so that its light falls on the panes.
-Over a web page, which the system draws, it is painted with what lies over the window.
+The ground of the window is what lies behind it.
+macOS draws it, so it keeps step with the window as that moves, other windows show through too, and an app at rest does nothing for it.
 
-- **From the island** falls the light of the lamp.
-  It is an ellipse above the window whose shadow is thrown into it, and it turns amber while an agent asks, and to the color of what happened as one is done or fails.
-- **Around your pane** is the widest and softest light, which goes with you from one pane to the next.
-  Your pane is nearest to the lamp and casts a shadow away from it: to the left on the left, to the right on the right.
-- **Behind a pane that asks** is amber, with a line of it at the edge.
-- **Around your session's sheet in the sidebar** is the light of your pane.
-  On a bright ground, where it would not show, it is a shadow.
-- **Around what an agent uses of a page** is the moon's light, as of any agent that works, in a ring that fades within a second.
+- **It is blurred and bent.**
+  The picture of a surface says for each point how far what is behind it moves.
+  A soft picture has little left to bend, so what makes it water to the eye is the light: rays that fall evenly on the waves gather in lines, and where they do, what is behind is brighter.
+- **Water drifts over it**, two layers over each other, by a tile in a minute, so it never looks the same twice.
+  In Ember the air over the glow shimmers instead: its waves stand upright and rise, embers breathe at the foot of the window, and sparks climb from them, sway and go out.
+- **The tone of the theme lies over all of it**, as one color to see through.
+  Whatever moves below, what a word lies on stays within a band in which it can be read, over a white window and over a black one, and a test holds every theme to that.
+- **A soft light comes from two corners**, and a fine grain hides the steps of a soft picture.
+
+What has no glass is what must not let anything through: the island, menus and what is dragged, which are pieces of the same glass with light of their own, and what stays in place while a list scrolls below it.
+Before macOS 26 there is no such glass, and the ground is the theme's plain one with its lights.
+
+*Appearance* in ⌘K has the themes and three sliders, over the window they change, which is not dimmed for once: how much shows through, how soft that is, and how much it bends.
+Above the middle quiet words get harder to read over something bright, which the slider says.
+The sliders go in steps that look alike, not in ones that count alike, since the eye sees a blur by its share.
+
+## The sheets
+
+- **A pane lies in the glass** as smoked glass, darker and calmer than what is around it, with a hairline around it and light on its lower lip.
+- **The rim of light is where you are.**
+  It is brightest above, in the accent of the theme, and goes along to the next pane below the others, through whose glass it shows as it passes.
+  A pane that is alone has none, as there is nothing to tell it from.
+- **What you are not in steps back** a little, and shows less of itself.
+- **What lies on a page as a thing of its own is a plate of light**, as a card of the board.
+  One that asks is amber as a whole.
+- **The light on what an agent uses of a page** is blue, as of any agent that works, in a ring that fades within a second.
   You see where it clicks as you would see someone's hand.
-
-What is in the shade shows less of itself.
-White light hardly shows on a bright ground, so the light look takes more of it, and its shade takes less away, as colors on a bright ground need more.
-Every strength was found by eye, for both looks.
 
 ## Color
 
-At dusk Earth's own shadow rises in the east, slate blue under a band of rose.
-Dusk, the default, takes its colors from there, and Day, the light look, from noon.
+Six themes ship.
+**Ember**, warm and the usual one, **Deep water**, blue with a green light, **Plum**, violet, and **Smoke**, without a color of its own.
+**Agent light** takes the color of the session you are in, so you know the place before you read a word.
+**Frost** is light glass for a bright room: its pages are light too, while terminals, code and the island stay dark in every theme.
 
-A theme is fourteen colors.
-What the light needs besides them follows from them, mixed in OKLab with the color of a warm lamp: the ground is darker than the panes in a dark theme and bluer in a light one, a lit pane is lighter and warmer than one in the shade, and the island is the lightest of the dark surfaces.
-What an agent does has the theme's yellow, blue, green and red.
-Dusk and Day name what is theirs instead: amber for who asks, moon for who works, dawn for who is done and ember for who failed.
+A theme has the colors of two grounds, since a word needs another ink on light glass than in a dark well.
+So whatever is drawn asks for the colors of what it lies on: the glass, the well, a page or the island.
+One of your own is a file in `~/.casterm/themes`, in Booster's form: it names only what it changes of the theme it is `from`, and an edit shows at once.
 
-Amber is kept for who waits for you, so a file that changed is blue.
+A program in a terminal has the theme's colors for its own, and Castro draws in the theme they are of.
+One that asked to hear of it (mode 2031, as Castro does) is told as they change, so what already runs goes along with the window.
 
-Text is at least 4.5:1 against what it lies on, and line numbers 3:1.
-A color that falls short is moved away from its ground until it does not, so a theme cannot be hard to read, and a test holds every theme to it.
+In every theme amber is waiting, the cool blue is working, green is done and red failed.
+The accent is where you are, and the main thing to do.
+Violet is what is not saved.
+
+## Marks
+
+A name must be read, and a color is seen.
+So each session has a mark: two letters on a color, which no other folder has, and which it keeps for good, also while it is closed.
+The mark stands wherever a session is named, and looks the same in every theme.
+Its colors keep away from those of the states, and it is square where those are round.
 
 ## The icon
 
@@ -91,19 +114,20 @@ They burn amber, as whoever waits for you does.
 - The interface has the system's own font, and only a question is larger, so that words stay quiet and the light does the talking.
 - Terminals and code have Commit Mono.
   It lacks a few signs agents write, such as `❯` and `✻`, which come from the font behind it.
-- The larger a thing, the rounder its corners: rows, the sheets of sessions, panes, the island.
+- The larger a thing, the rounder its corners: rows, cards, panes, the island.
+- A button is a round plate in the light of what it does: quiet, the main way on, or the answer that lets an agent go on.
 - What is written into lies in a hollow, and what can be picked up lies on the pane.
 
 ## States
 
-Each agent has a light, and how it burns says what its color says.
+Each agent has a mark for its state, and its shape says what its color says.
 
-| State | Light |
+| State | Mark |
 | --- | --- |
-| Asks | Amber, with a wide glow |
-| Works | Moon, breathing |
-| Done, not seen yet | Dawn |
-| Failed | Ember |
+| Asks | Amber, with a halo |
+| Works | Blue, breathing |
+| Done, not seen yet | A green tick |
+| Failed | A red cross |
 | Idle | A ring, not lit |
 
 ## The top
@@ -117,7 +141,7 @@ In a narrow window only the last two of the buttons stay.
   A session and its first tab often have the same name, and next to each other they looked like two tabs.
   The tabs begin there without a sidebar too, so calling one moves nothing in the top, unless you made it wider than it is at first.
   Only a narrow window has them follow the name, with a space between.
-- A tab is its name, and the open one is lit.
+- A tab is its name, and the open one lies on a round plate, which goes along to the next one.
   The × is there while the tab is pointed at, in space that is always kept for it, so nothing moves.
 - Tabs that do not fit are scrolled to, and fade at the end where there are more.
   The open one is always in view, with a little of the one beside it.
@@ -141,7 +165,7 @@ A tab and a pane are the same thing in two places, so each becomes the other whe
 
 A card is carried over a board whole, and its place stays, with little of it left there.
 
-- The columns that take it are lit, the one under the pointer most, and the others step into the shade.
+- The columns that take it are lit, the one under the pointer most, and the others step back.
   Which those are depends on the card: kalfa has no step from every column to every other one.
 - What letting go of it means is said on it, such as "Open it again", since a column's name does not say that.
   Over a column that does not take it, it says where it goes instead.
@@ -167,9 +191,13 @@ The first of these that applies is what it shows:
 | It is pointed at | Every agent, with what it says and since when |
 | Otherwise | A light for each agent, and how many ask, work and are done |
 
+- It is black in every theme, so its light is a sign and no ground.
+  A thin rim of that lies around it: amber while an agent asks, green or red as one is done or fails, red where something would be gone for good, and the accent around what you opened.
+- An agent's question is a call: the mark of its session in a ring of amber, who asks and what, and the answers.
+- What you type to find something stands on a line of light, which falls from it on what is found.
 - It is over the middle of the panes.
-  More tabs move it aside, as far as the buttons, and its light goes with it.
-- Only what the user opened lies over the tabs, which fade meanwhile.
+  More tabs move it aside, as far as the buttons.
+- Only what the user opened lies over the tabs, which fade meanwhile, and dims the window.
 - In a narrow room the question goes before the name of who asks.
   In a tight one it says only what is asked, or how many ask, and its card opens below the bar, over the whole width.
 - A pointer that moves over it opens it, and one that rests where it grows does not.
@@ -196,13 +224,12 @@ From above they step aside, since every session is in view then.
 
 ### The sessions
 
-- **Sessions**: each is a sheet, as the panes are, with its name, its branch and its agents on it.
-  Names and agents on the bare ground ran into one list, in which nobody saw where one session ended and the next began.
-  The sheets are small and many, so unlike panes they have a line around them.
-  Yours is the one in the light, and on it the row of the agent you are in stands out.
-  One on which an agent asks burns amber at its edge.
+- **Sessions**: each is its mark with its name and its branch, and its agents hang from that on a line.
+  The marks and the lines say where one session ends and the next begins, so they lie on the glass without a surface of their own.
+  One plate lies under the row the user is in, and goes with them to the next.
+  An agent that asks has its question there in amber, with the answers.
   After the last one is a row for a new session.
-- **All agents**: those that wait for the user first, then those that work, then the idle, each with its session, and a sheet for each of the three.
+- **All agents**: those that wait for the user first, then those that work, then the idle, each with the mark of its session.
   These are the agents of every window, and going to one goes to its window.
 
 An agent has one line, and a second one only for its own words, so that idle ones take little room.
@@ -244,7 +271,7 @@ Arrows and the pointer choose, Enter and a click step in, and Escape goes back.
   Pages are pictures.
   The other panes show their sign, which says more than they would at that size.
 - Terminals keep their columns and rows: from above nothing asks a program for another size.
-- Stepping in, the light of the whole tab gathers on the pane the user will be in.
+- Stepping in, the rim of light stays around the pane the user will be in.
   That pane has the keyboard from the first moment, though it is seen only once its picture has grown to its size.
 
 ## Motion
@@ -254,9 +281,13 @@ Things change their shape and place rather than come and go, on springs.
 - A pane that goes to another size gives its content the new one at once and moves only its frame, since a program would otherwise draw itself anew on every frame.
 - A motion that runs is left alone unless its goal changes, or it stutters while agents write.
 - The box of Find takes letters before it is open, so that none typed after ⌘K is lost.
-- As Casterm starts, the lamp is switched on, and its light reaches the pane in about a second.
+- **Light says what came from where.**
+  A question sends it from its agent to the island, which opens as it comes in.
+  Work that is done sends green light up its line to the session, where it ends as a ring, and work that begins sends blue light down.
+- As Casterm starts, the panes rise into the glass, and the island opens from its middle.
 - What the user types is there at once.
-- With the system's reduced motion nothing moves, and the lights do not breathe.
+- With the system's reduced motion nothing moves, no light is on its way, and the glass is still.
+  *The glass moves* in Appearance stills it alone.
 
 ## Tests
 
@@ -332,14 +363,15 @@ It does so where the keys have no meaning yet: they send the selection in an edi
 
 ## On a phone
 
-The page of remote control has the same light and the same two looks, Dusk and Day, of which it takes the phone's.
+The page of remote control has the window's two themes, the dark and the light one, of which it takes the phone's.
+A phone has nothing behind its page, so the ground there is the theme's plain one, with its lights.
 
 - **Who waits comes first.**
   The list begins with the questions, each with its answers, and then those who are done or failed, with their last words.
   Who works has a line for what it does now, and who rests has little room.
   The sessions are at the end by their names alone, since most have nothing open but a terminal at rest.
-- **What you step into lies in the light.**
-  The list is in the shade, and a card grows into its page, which is lit, and back into its place.
+- **What you step into is a page of its own.**
+  A card grows into it, and back into its place.
   The phone's own way back, a swipe from its edge, leads there too.
 - **A turn is what you said, one line for all the agent did, and its answer.**
   An agent that is done opens where its answer begins.
@@ -361,13 +393,14 @@ Each number is the window's thread for one frame.
 | Situation | Median | 95 of 100 below |
 | --- | --- | --- |
 | Three panes, one of which writes without a pause | 1 ms | 2 ms |
-| The light goes from pane to pane | 3 ms | 4 ms |
+| The rim of light goes from pane to pane | 3 ms | 4 ms |
 | With the sessions beside the panes | 3 ms | 5 ms |
 | Find, with a look at a terminal | 4 ms | 6 ms |
 | Stepping back and in | 10 ms | 13 ms |
 | From above | 9 ms | 13 ms |
 
-- The files beside the panes as well add about 1 ms, and a sheet around each session a few tenths, side by side with the version before them.
+- These are from before the window had glass below it, which the system draws and which is not part of them.
+- The files beside the panes as well add about 1 ms.
 - A light that breathes is a picture that the scene itself dims, so an agent at work has nothing laid out or painted anew.
 - Terminals drawn small are views of their own, which are only drawn again as they change.
 - Their letters come in sizes a tenth apart, or each step of a zoom would have to make all of them anew.

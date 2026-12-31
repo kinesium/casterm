@@ -3,12 +3,13 @@
 use casterm_term::Engine;
 use gpui_kit::assets::IconName;
 use gpui_kit::component::input::{Input, InputEvent, InputState};
-use gpui_kit::component::{ActiveTheme, Sizable, h_flex};
+use gpui_kit::component::{Sizable, h_flex};
 use gpui_kit::*;
 
 use super::TerminalView;
 use crate::ui::{Looks, icon_button};
 use crate::window::commands::Find;
+use crate::window::theme::ActiveTones;
 
 pub struct Finding {
     input: Entity<InputState>,
@@ -70,8 +71,8 @@ impl TerminalView {
                     view.end_find(window, cx);
                 }
             }))
-            .child(Input::new(&finding.input).small().w(px(200.0)).appearance(false))
-            .child(div().px_1().text_xs().text_color(cx.theme().muted_foreground).child(count))
+            .child(Input::new(&finding.input).text_color(cx.tones().ink.text).small().w(px(200.0)).appearance(false))
+            .child(div().px_1().text_xs().text_color(cx.tones().ink.faint).child(count))
             .child(
                 icon_button("older", IconName::ChevronUp, "The one before")
                     .on_click(cx.listener(|view, _, _, cx| view.find_next(true, cx))),

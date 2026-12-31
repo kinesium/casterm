@@ -47,12 +47,15 @@ native-tls = "0.2"
 notify = "9"
 nucleo-matcher = "0.3"
 objc2 = "0.6.5"
-objc2-app-kit = { version = "0.3.2", default-features = false, features = ["std", "NSBitmapImageRep", "NSEvent", "NSGraphicsContext", "NSImage", "NSImageRep", "NSResponder", "NSView", "NSWindow", "objc2-quartz-core"] }
+objc2-app-kit = { version = "0.3.2", default-features = false, features = ["std", "NSAppearance", "NSBitmapImageRep", "NSCell", "NSColor", "NSControl", "NSEvent", "NSGraphicsContext", "NSImage", "NSImageCell", "NSImageRep", "NSImageView", "NSResponder", "NSView", "NSWindow", "objc2-core-graphics", "objc2-quartz-core"] }
 objc2-foundation = { version = "0.3.2", default-features = false, features = ["std", "NSArray", "NSData", "NSDate", "NSDictionary", "NSError", "NSGeometry", "NSProcessInfo", "NSString", "NSURL", "NSURLResponse", "NSValue"] }
-objc2-quartz-core = { version = "0.3.2", default-features = false, features = ["std", "CALayer"] }
+objc2-core-foundation = { version = "0.3.2", default-features = false, features = ["std", "CFArray", "CFData", "CFCGTypes"] }
+objc2-core-graphics = { version = "0.3.2", default-features = false, features = ["std", "CGColor", "CGColorSpace", "CGDataProvider", "CGImage", "CGPath", "CGWindow"] }
+objc2-quartz-core = { version = "0.3.2", default-features = false, features = ["std", "CAAnimation", "CADisplayLink", "CAFrameRateRange", "CAGradientLayer", "CALayer", "CAMediaTiming", "CAMediaTimingFunction", "CAReplicatorLayer", "CATransaction", "CATransform3D", "objc2-core-foundation", "objc2-core-graphics"] }
 objc2-web-kit = { version = "0.3.2", default-features = false, features = ["std", "WKContentWorld", "WKFrameInfo", "WKScriptMessage", "WKScriptMessageHandler", "WKSnapshotConfiguration", "WKUIDelegate", "WKUserContentController", "WKUserScript", "WKWebView", "block2", "objc2-app-kit"] }
 percent-encoding = "2"
 postgres-native-tls = "0.5"
+raw-window-handle = "0.6"
 qrcode = { version = "0.14", default-features = false }
 regex = "1"
 resvg = "0.49"

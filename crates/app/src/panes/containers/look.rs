@@ -2,7 +2,7 @@
 
 use casterm_containers::{Act, Container, State};
 use gpui_kit::assets::IconName;
-use gpui_kit::component::{ActiveTheme, Icon};
+use gpui_kit::component::Icon;
 use gpui_kit::*;
 
 use super::engine::Doing;
@@ -14,16 +14,16 @@ const SIGN: Pixels = px(14.0);
 
 /// How a container is, or that something is done with it.
 pub fn sign(state: State, doing: Option<Doing>, cx: &App) -> Icon {
-    let (theme, faint) = (cx.theme(), cx.tones().ink.faint);
+    let (tones, faint) = (cx.tones(), cx.tones().ink.faint);
     let (icon, color) = match state {
-        _ if doing.is_some() => (IconName::LoaderCircle, theme.info),
-        State::Healthy => (IconName::CircleCheck, theme.success),
-        State::Up => (IconName::CircleDot, theme.success),
-        State::Starting => (IconName::LoaderCircle, theme.info),
+        _ if doing.is_some() => (IconName::LoaderCircle, tones.works.ink),
+        State::Healthy => (IconName::CircleCheck, tones.done.ink),
+        State::Up => (IconName::CircleDot, tones.done.ink),
+        State::Starting => (IconName::LoaderCircle, tones.works.ink),
         State::Paused => (IconName::CirclePause, faint),
-        State::Unhealthy | State::Refused => (IconName::CircleAlert, theme.danger),
-        State::OutOfMemory | State::Failed(_) => (IconName::CircleX, theme.danger),
-        State::Restarting(_) => (IconName::RotateCw, if state.is_bad() { theme.danger } else { theme.info }),
+        State::Unhealthy | State::Refused => (IconName::CircleAlert, tones.failed.ink),
+        State::OutOfMemory | State::Failed(_) => (IconName::CircleX, tones.failed.ink),
+        State::Restarting(_) => (IconName::RotateCw, if state.is_bad() { tones.failed.ink } else { tones.works.ink }),
         State::Done => (IconName::CircleCheck, faint),
         State::Stopped => (IconName::CircleStop, faint),
         State::New => (IconName::CircleDashed, faint),

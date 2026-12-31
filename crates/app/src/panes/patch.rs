@@ -8,7 +8,6 @@ use gpui_kit::component::diff::{
 use gpui_kit::component::{ActiveTheme, h_flex};
 use gpui_kit::*;
 
-use super::InLight;
 use crate::ui::Looks;
 use crate::window::hub::tell_agent_near;
 use crate::window::theme::ActiveTones;
@@ -18,7 +17,6 @@ pub struct Patch {
     /// As the view has them, in its order.
     pub files: Vec<FileDiff>,
     pub view: Entity<DiffState>,
-    light: InLight,
     width: Pixels,
     /// How the user wants it, which otherwise goes by the room there is.
     mode: Option<DiffMode>,
@@ -33,9 +31,9 @@ const ROW: f32 = 1.6;
 const BEFORE: usize = 4;
 
 impl Patch {
-    pub fn new(light: InLight, cx: &mut App) -> Self {
+    pub fn new(cx: &mut App) -> Self {
         let view = cx.new(|cx| DiffState::new([], cx));
-        Self { text: String::new(), files: Vec::new(), view, light, width: px(0.0), mode: None }
+        Self { text: String::new(), files: Vec::new(), view, width: px(0.0), mode: None }
     }
 
     /// The room there is for it, with what shows beside it.
@@ -72,9 +70,9 @@ impl Patch {
         self.view.update(cx, |view, cx| view.set_mode(mode, cx));
     }
 
-    /// Draws it on the pane, as if it had no surface of its own. The header it keeps in sight needs one.
+    /// Draws it on what is as dark as the well and solid, since the header it keeps in sight hides what goes by below.
     pub fn draw(&self, cx: &App) -> Diff {
-        Diff::new(&self.view).size_full().border_0().bg(self.light.surface(cx))
+        Diff::new(&self.view).size_full().border_0().bg(cx.look().solid)
     }
 
     /// Shows another diff, at the line the user is at or what follows it now.
@@ -169,7 +167,7 @@ impl Patch {
                 .px_2()
                 .h(px(26.0))
                 .gap_2()
-                .rounded(cx.theme().radius)
+                .rounded(px(8.0))
                 .choice(false, cx)
                 .child(kind_letter(kind, cx))
                 .child(file_name(&path, cx))
@@ -251,10 +249,10 @@ pub fn file_name(path: &str, cx: &App) -> Div {
 /// How a file changed, as a letter in its color. Amber is for agents that ask, so what changed is blue.
 pub fn kind_letter(kind: ChangeKind, cx: &App) -> Div {
     let color = match kind {
-        ChangeKind::Added | ChangeKind::Untracked => cx.theme().success,
-        ChangeKind::Deleted | ChangeKind::Conflicted => cx.theme().danger,
-        ChangeKind::Modified => cx.theme().blue,
-        ChangeKind::Renamed => cx.theme().cyan,
+        ChangeKind::Added | ChangeKind::Untracked => cx.tones().done.ink,
+        ChangeKind::Deleted | ChangeKind::Conflicted => cx.tones().failed.ink,
+        ChangeKind::Modified => cx.tones().modified,
+        ChangeKind::Renamed => cx.tones().works.ink,
     };
     div().flex_none().w(px(12.0)).text_xs().text_color(color).child(kind.letter())
 }

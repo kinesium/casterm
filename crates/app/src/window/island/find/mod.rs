@@ -22,9 +22,8 @@ use super::{Island, Opened};
 use crate::search::{self, Named, Place};
 use crate::ui::{keys, rows};
 use crate::window::commands::{COMMANDS, ISLAND};
-use crate::window::config::{self, Config};
-use crate::window::hub::{Hub, TakesText, ask, fail, request, state};
-use crate::window::theme::{self, ActiveTones};
+use crate::window::hub::{Hub, TakesText, ask, request, state};
+use crate::window::theme::ActiveTones;
 use crate::window::{agents, windows};
 
 #[derive(Clone)]
@@ -50,7 +49,6 @@ pub enum Mode {
     Runs {
         debug: bool,
     },
-    Themes,
     /// The tabs one can be moved into.
     Tabs {
         moved: TabId,
@@ -200,7 +198,6 @@ impl Find {
                 let projects = items::projects(&state);
                 self.load_with(cx, move || std::iter::once(items::home()).chain(projects()).collect());
             }
-            Mode::Themes => self.set_items(items::themes(cx.global::<Config>()), cx),
             Mode::Tabs { moved } => self.set_items(items::tabs(&state, *moved), cx),
             Mode::Places { places, title } => self.set_items(items::places(places, title, &root), cx),
             Mode::Runs { .. } => {
@@ -457,7 +454,6 @@ impl Find {
             Act::Command(index) => {
                 window.defer(cx, move |window, cx| window.dispatch_action((COMMANDS[index].action)(), cx));
             }
-            Act::Theme(name) => choose_theme(&name, cx),
             Act::Pane(pane) => windows::go_to(pane, cx),
             Act::Beside(tab, target) => request(Request::TabToPane { tab, target, side: Side::Right }, cx),
             Act::Session(session) => windows::go_to_session(session, cx),
@@ -522,7 +518,7 @@ impl Find {
         };
         let title = StyledText::new(item.title.clone());
         let title = title.with_highlights(self.letters(&item.title, cx).into_iter().map(|range| (range, letters)));
-        let chosen = tones.shine.opacity(if tones.dark { 0.2 } else { 0.0 });
+        let chosen = tones.accent.opacity(0.19);
         let light = linear_gradient(90.0, linear_color_stop(chosen, 0.0), linear_color_stop(chosen.opacity(0.3), 1.0));
         h_flex()
             .id(index)
@@ -532,7 +528,7 @@ impl Find {
             .gap(px(11.0))
             .rounded(px(10.0))
             .text_color(tones.ink.soft)
-            .when(place == self.chosen, |row| if tones.dark { row.bg(light) } else { row.bg(tones.select) })
+            .when(place == self.chosen, |row| row.bg(light))
             .child(mark)
             .child(
                 div()
@@ -603,7 +599,6 @@ impl Mode {
             Self::Folders => "New session: a project's name, or a path",
             Self::Runs { debug: false } => "Run",
             Self::Runs { debug: true } => "Debug",
-            Self::Themes => "Choose a theme",
             Self::Tabs { .. } => "Move the tab into another one",
         };
         words.to_owned().into()
@@ -647,13 +642,14 @@ impl Render for Find {
                     .child(list.size_full().track_scroll(&self.scroll))
                     .into_any_element()
             };
-            h_flex()
-                .h(height)
-                .items_start()
-                .border_t_1()
-                .border_color(tones.line)
-                .child(list)
-                .children(glimpse.map(|item| self.render_glimpse(&item, cx)))
+            div().relative().child(falling(tones.accent)).child(
+                h_flex()
+                    .h(height)
+                    .items_start()
+                    .pt(px(7.0))
+                    .child(list)
+                    .children(glimpse.map(|item| self.render_glimpse(&item, cx))),
+            )
         });
         let title = title.map(|title| {
             div().px(px(19.0)).pt(px(13.0)).text_size(px(12.5)).text_color(tones.ink.soft).truncate().child(title)
@@ -661,6 +657,18 @@ impl Render for Find {
         let find = v_flex().key_context(ISLAND).capture_key_down(cx.listener(Self::key)).w(width);
         find.children(title).child(first).children(found)
     }
+}
+
+/// What is typed stands on a line of light, which falls from it on what is found.
+fn falling(light: Hsla) -> Div {
+    let between = |angle, from: f32, to: f32| {
+        linear_gradient(angle, linear_color_stop(light.opacity(from), 0.0), linear_color_stop(light.opacity(to), 1.0))
+    };
+    let line = h_flex()
+        .h(px(1.0))
+        .child(div().flex_1().h_full().bg(between(90.0, 0.0, 0.9)))
+        .child(div().flex_1().h_full().bg(between(90.0, 0.9, 0.0)));
+    div().absolute().top_0().left_0().right_0().child(line).child(div().h(px(110.0)).bg(between(180.0, 0.1, 0.0)))
 }
 
 fn is_path(query: &str) -> bool {
@@ -671,19 +679,4 @@ fn is_path(query: &str) -> bool {
 /// time: whoever chooses it wants a terminal there, and not what they do in the one before.
 fn has_one_session(folder: &Path) -> bool {
     paths::is_project(folder)
-}
-
-/// Writes the chosen theme into `config.toml`, whose change puts it on.
-fn choose_theme(name: &str, cx: &mut App) {
-    let path = paths::config();
-    let text = std::fs::read_to_string(&path).unwrap_or_else(|_| config::TEMPLATE.to_owned());
-    let light = theme::is_light(cx.global::<Config>(), name);
-    let saved = text.parse::<toml_edit::DocumentMut>().map_err(anyhow::Error::from).and_then(|mut document| {
-        document["window"][if light { "light-theme" } else { "theme" }] = toml_edit::value(name);
-        document["window"]["appearance"] = toml_edit::value(if light { "light" } else { "dark" });
-        Ok(paths::write(&path, document.to_string())?)
-    });
-    if let Err(error) = saved {
-        fail(format!("The theme is not saved: {error:#}"), cx);
-    }
 }

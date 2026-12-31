@@ -89,7 +89,7 @@ pub(crate) fn serve(listener: TcpListener, over: Over, key: &str, core: Sender<M
         .route("/pane/{id}", get(pane))
         .route("/talk/{id}", get(talk))
         .route("/picture/{id}", get(picture));
-    let app = assets::routes().nest(PATH, own).with_state(shared.clone());
+    let app = assets::routes().route(assets::LOOK, get(look)).nest(PATH, own).with_state(shared.clone());
     tokio::spawn(async move {
         let door = Door { listener, over };
         if let Err(error) = axum::serve(door, app).with_graceful_shutdown(shared.turned_off()).await {
@@ -97,6 +97,19 @@ pub(crate) fn serve(listener: TcpListener, over: Over, key: &str, core: Sender<M
         }
     });
     Ok(Serving { devices, _on: on })
+}
+
+/// The colors of the window's themes, in place of the usual ones the page has of its own. As with the page's files, anybody
+/// may have them.
+async fn look(State(shared): State<Shared>) -> impl IntoResponse {
+    let colors = Core::then(&shared.core, |core| core.page_colors.clone()).await;
+    let [dark, light] = colors.unwrap_or_default().map(|colors| {
+        let named = colors.iter().map(|(name, color)| format!("--{name}: {color};"));
+        format!(":root {{ {} }}", named.collect::<Vec<_>>().join(" "))
+    });
+    let kind = (header::CONTENT_TYPE, "text/css; charset=utf-8");
+    let look = format!("{dark}\n@media (prefers-color-scheme: light) {{ {light} }}\n");
+    ([kind, (header::CACHE_CONTROL, "no-cache")], look)
 }
 
 /// Lets in who may come at all: over Tailscale only its devices, as whoever is in the same Wi-Fi can send something to any

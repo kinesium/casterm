@@ -12,7 +12,7 @@ use casterm_proto::{PaneId, Request, paths};
 use gpui_kit::assets::IconName;
 use gpui_kit::base::ElementExt as _;
 use gpui_kit::component::input::{InputEvent, Textarea, TextareaState};
-use gpui_kit::component::{ActiveTheme, Icon, Sizable, button::*, h_flex, v_flex};
+use gpui_kit::component::{Icon, Sizable, button::*, h_flex, v_flex};
 use gpui_kit::prelude::FluentBuilder;
 use gpui_kit::*;
 
@@ -543,7 +543,7 @@ impl CanvasPane {
                 .rounded_full()
                 .cursor_pointer()
                 .bg(paint::ink(COLORS[index].0, cx))
-                .when(self.color == index, |dot| dot.border_2().border_color(cx.theme().primary))
+                .when(self.color == index, |dot| dot.border_2().border_color(cx.tones().accent))
                 .on_click(cx.listener(move |this, _, _, cx| this.set_color(index, cx)))
         });
         h_flex()
@@ -576,13 +576,13 @@ impl CanvasPane {
             )
     }
 
-    fn render_writing(&self) -> Option<impl IntoElement + use<>> {
+    fn render_writing(&self, cx: &App) -> Option<impl IntoElement + use<>> {
         let (id, input, _) = self.writing.as_ref()?;
         let element = self.scene.element(id)?;
         let place = element.container_id.as_ref().and_then(|id| self.scene.element(id)).unwrap_or(element);
         let at = self.on_screen(place.x, place.y) - self.bounds.origin;
         let width = px((place.width * self.zoom).max(220.0));
-        Some(div().absolute().left(at.x).top(at.y).w(width).child(Textarea::new(input)))
+        Some(div().absolute().left(at.x).top(at.y).w(width).child(Textarea::new(input).text_color(cx.tones().ink.text)))
     }
 }
 
@@ -647,7 +647,7 @@ impl Render for CanvasPane {
                         .size_full(),
                     ),
             )
-            .children(self.render_writing())
+            .children(self.render_writing(cx))
             .child(
                 h_flex().absolute().bottom(px(14.0)).left_0().right_0().justify_center().child(self.render_tools(cx)),
             )

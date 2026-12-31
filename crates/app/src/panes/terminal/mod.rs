@@ -19,7 +19,7 @@ use casterm_term::{Engine, Link};
 use futures::FutureExt;
 use gpui_kit::assets::IconName;
 use gpui_kit::component::menu::ContextMenuExt;
-use gpui_kit::component::{ActiveTheme, Icon, Sizable, button::*, h_flex};
+use gpui_kit::component::{Icon, Sizable, button::*, h_flex};
 use gpui_kit::*;
 
 use self::element::{Metrics, TerminalElement};
@@ -32,7 +32,7 @@ use crate::window::commands::*;
 use crate::window::config::Config;
 use crate::window::hub::{Hub, request, state};
 use crate::window::text_scale::TextScale;
-use crate::window::theme::{self, terminal_colors};
+use crate::window::theme::{self, ActiveTones, terminal_colors};
 
 pub struct TerminalView {
     pane: PaneId,
@@ -263,7 +263,7 @@ impl TerminalView {
             .py_1()
             .floating(cx)
             .text_sm()
-            .text_color(if code == 0 { cx.theme().muted_foreground } else { cx.theme().danger })
+            .text_color(if code == 0 { cx.tones().ink.faint } else { cx.tones().failed.ink })
             .child(if code == 0 { "Finished".to_owned() } else { format!("Ended with exit code {code}") })
             .child(
                 Button::new("restart")

@@ -4,15 +4,14 @@
 use casterm_git::github::{Comment, GitHub, Lines, OpinionState, Pull, Thread, Trouble};
 use gpui_kit::assets::IconName;
 use gpui_kit::component::input::{InputEvent, Textarea, TextareaState};
-use gpui_kit::component::text::TextView;
-use gpui_kit::component::{ActiveTheme, Icon, h_flex, v_flex};
+use gpui_kit::component::{Icon, h_flex, v_flex};
 use gpui_kit::prelude::FluentBuilder;
 use gpui_kit::*;
 use serde::{Deserialize, Serialize};
 
 use super::look;
 use super::page::PullPage;
-use crate::ui::{Pill, icon_button, pill};
+use crate::ui::{Pill, icon_button, marked, pill};
 use crate::window::config::Config;
 use crate::window::hub::tell_agent_near;
 use crate::window::theme::ActiveTones;
@@ -92,8 +91,8 @@ fn place(thread: &Thread) -> String {
     line.map_or_else(|| thread.path.clone(), |line| format!("{}:{line}", thread.path))
 }
 
-fn document(id: String, markdown: &str) -> impl IntoElement + use<> {
-    TextView::markdown(SharedString::from(id), as_read(markdown)).selectable(true)
+fn document(id: String, markdown: &str, cx: &App) -> impl IntoElement + use<> {
+    marked(SharedString::from(id), as_read(markdown), cx).selectable(true)
 }
 
 impl PullPage {
@@ -128,7 +127,7 @@ impl PullPage {
             Item::Body if as_read(&pull.body).is_empty() => {
                 div().text_color(ink.faint).child("It has no description").into_any_element()
             }
-            Item::Body => document(format!("body-{}", pull.number), &pull.body).into_any_element(),
+            Item::Body => document(format!("body-{}", pull.number), &pull.body, cx).into_any_element(),
             Item::Comment(at) => match pull.comments.get(at) {
                 Some(comment) => self.render_comment(comment, cx).into_any_element(),
                 None => div().into_any_element(),
@@ -143,7 +142,7 @@ impl PullPage {
                 };
                 let sign = look::of_opinion(review.state, cx);
                 let sign = sign.unwrap_or_else(|| Icon::new(IconName::Eye).size(px(14.0)).text_color(ink.faint));
-                let body = (!as_read(&review.body).is_empty()).then(|| document(review.id.clone(), &review.body));
+                let body = (!as_read(&review.body).is_empty()).then(|| document(review.id.clone(), &review.body, cx));
                 v_flex()
                     .gap(px(5.0))
                     .child(
@@ -168,7 +167,7 @@ impl PullPage {
         let tones = *cx.tones();
         let id = comment.id.clone();
         let unsent = comment.is_unsent().then(|| {
-            h_flex().gap(px(4.0)).child(div().text_color(cx.theme().blue).child("not sent yet")).child(
+            h_flex().gap(px(4.0)).child(div().text_color(cx.tones().modified).child("not sent yet")).child(
                 icon_button(SharedString::from(format!("take-back-{id}")), IconName::X, "Take it back")
                     .size(px(20.0))
                     .on_click(cx.listener(move |this, _, _, cx| {
@@ -186,7 +185,7 @@ impl PullPage {
                     .child(div().text_color(tones.ink.faint).child(look::ago(comment.created)))
                     .children(unsent),
             )
-            .child(document(comment.id.clone(), &comment.body))
+            .child(document(comment.id.clone(), &comment.body, cx))
     }
 
     /// A conversation about lines, which come with it where it does not stand below them.
@@ -222,11 +221,11 @@ impl PullPage {
         });
         let around = (!is_in_place && !is_folded).then(|| {
             let hunk = thread.comments.first().map(|first| first.hunk.clone()).unwrap_or_default();
-            let theme = cx.theme();
+            let tones = cx.tones();
             let lines = last_lines(&hunk).map(|line| {
                 let color = match line.chars().next() {
-                    Some('+') => theme.success.opacity(0.13),
-                    Some('-') => theme.danger.opacity(0.13),
+                    Some('+') => tones.done.ink.opacity(0.13),
+                    Some('-') => tones.failed.ink.opacity(0.13),
                     _ => transparent_black(),
                 };
                 div().px(px(9.0)).bg(color).truncate().child(line.replace('\t', "    "))
@@ -235,7 +234,7 @@ impl PullPage {
                 .py(px(6.0))
                 .overflow_hidden()
                 .rounded(px(8.0))
-                .bg(tones.well)
+                .bg(tones.hollow)
                 .font_family(cx.global::<Config>().window.font.clone())
                 .text_size(px(12.0))
                 .children(lines.collect::<Vec<_>>())
@@ -266,7 +265,7 @@ impl PullPage {
         v_flex()
             .gap(px(8.0))
             .when(is_in_place, |it| {
-                it.px(px(13.0)).py(px(10.0)).my(px(4.0)).mx(px(8.0)).rounded(px(10.0)).bg(tones.raised)
+                it.px(px(13.0)).py(px(10.0)).my(px(4.0)).mx(px(8.0)).rounded(px(10.0)).bg(tones.over)
             })
             .children(head)
             .children(fold)
@@ -406,7 +405,11 @@ impl PullPage {
         v_flex()
             .gap(px(7.0))
             .child(
-                div().rounded(px(9.0)).bg(tones.well).px(px(3.0)).child(Textarea::new(&writing.text).appearance(false)),
+                div()
+                    .rounded(px(9.0))
+                    .bg(tones.hollow)
+                    .px(px(3.0))
+                    .child(Textarea::new(&writing.text).text_color(cx.tones().ink.text).appearance(false)),
             )
             .child(h_flex().gap(px(6.0)).children(buttons).child(leave))
     }

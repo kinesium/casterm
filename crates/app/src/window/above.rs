@@ -13,10 +13,11 @@ use gpui_kit::*;
 use super::agents;
 use super::hub::state;
 use super::island::Mode;
-use super::light::{self, glow, placed};
+use super::light::{self, placed};
+use super::marks;
 use super::motion::{self, fade, glide};
 use super::places::Places;
-use super::theme::ActiveTones;
+use super::theme::{ActiveTones, Ground};
 use super::tiles::{CORNER, GAP, HEADER, Sheet, space_in};
 use super::top;
 use super::windows::{self, Place, nearest};
@@ -377,9 +378,7 @@ impl Workspace {
             .track_focus(&self.above.focus)
             .on_key_down(cx.listener(Self::key_above))
             .on_scroll(cx.listener(Self::roll))
-            .children(others)
-            // They come out of the ground as it goes off them, which draws none of them again.
-            .child(div().absolute().inset_0().bg(cx.tones().ground.paint()).opacity(1.0 - away))
+            .child(div().absolute().inset_0().opacity(away).children(others))
             .child(new)
             .children(names)
             .children(own);
@@ -401,41 +400,32 @@ impl Workspace {
                 let frame = onto(if tab.zoomed.is_some() { space } else { places.place(id)? });
                 let (pane, lit) = (state.panes.get(&id)?, lit_of(id));
                 let asks = pane.agent_state() == Some(AgentState::Blocked);
-                let around = if asks {
-                    vec![glow(tones.asks.light.opacity(0.42), 95.0 * scale, 30.0 * scale)]
-                } else {
-                    Vec::new()
-                };
-                let corner = CORNER * scale.max(0.5);
+                let accent = cx.look().tones(Ground::Glass).accent;
+                let rim = if asks { Some((tones.asks.light, 1.0)) } else { (lit > 0.0).then_some((accent, lit)) };
+                let (corner, ground) = (CORNER * scale.max(0.5), Ground::of(pane.content.kind()));
+                let _on = ground.stand();
                 let content = self.render_picture(pane, scale, window, cx);
                 let content = v_flex()
                     .size_full()
                     .opacity(SHOWN)
-                    .text_color(tones.cool.text.blend(tones.plain.opacity(lit)))
-                    .children(render_header(pane, tab, scale, lit, cx))
+                    .text_color(cx.tones().ink.text)
+                    .children(render_header(pane, tab, scale, cx))
                     .child(div().relative().flex_1().min_h_0().child(content));
-                Some(Sheet { frame, corner, lit, around, edge: None, is_bare: false }.render(content, cx))
+                Some(Sheet { frame, corner, ground, rim, is_bare: false }.render(content, cx))
             })
             .collect();
-        let whole = onto(space);
-        let light = glow(tones.shine.opacity(0.14 * lit), 120.0 * scale, 50.0 * scale);
         let pick = Pick::Tab(tab.id);
         let hit = placed(onto(stage));
-        div()
-            .absolute()
-            .inset_0()
-            .child(placed(whole).rounded(CORNER * scale).shadow(vec![light]))
-            .children(panes)
-            .when(self.above.is_open, |it| {
-                it.child(
-                    hit.id(("pick", tab.id))
-                        .on_mouse_move(cx.listener(move |this, _, _, cx| this.pick(pick, cx)))
-                        .on_click(cx.listener(move |this, _, window, cx| {
-                            this.above.picked = pick;
-                            this.go_to_picked(window, cx);
-                        })),
-                )
-            })
+        div().absolute().inset_0().children(panes).when(self.above.is_open, |it| {
+            it.child(
+                hit.id(("pick", tab.id))
+                    .on_mouse_move(cx.listener(move |this, _, _, cx| this.pick(pick, cx)))
+                    .on_click(cx.listener(move |this, _, window, cx| {
+                        this.above.picked = pick;
+                        this.go_to_picked(window, cx);
+                    })),
+            )
+        })
     }
 
     /// What is in a pane, small: its screen or its code, and the sign of what would say nothing at that size.
@@ -461,7 +451,7 @@ impl Workspace {
             return div().size_full().pt(browser::BAR * scale).child(page).into_any_element();
         }
         let sign = Icon::new(panes::icon(&pane.content)).size(px(26.0));
-        let ink = cx.tones().cool.faint;
+        let ink = cx.tones().ink.faint;
         div().size_full().flex().items_center().justify_center().text_color(ink).child(sign).into_any_element()
     }
 
@@ -476,14 +466,14 @@ impl Workspace {
             size(slot.size.width.max(px(NAME_OF_TAB)) - px(6.0), px(26.0)),
         );
         let name = SharedString::from(top::title(tab, state));
-        let ink = if is_picked { tones.ink.text } else { tones.cool.soft };
+        let ink = if is_picked { tones.ink.text } else { tones.ink.soft };
         div().children((!is_hidden).then(|| {
             placed(below).child(
                 h_flex()
                     .h_full()
                     .gap(px(7.0))
                     .text_size(px(12.0))
-                    .text_color(tones.cool.faint)
+                    .text_color(tones.ink.faint)
                     .children(agent.map(|agent| agents::light(agent.state, cx)))
                     .child(
                         div()
@@ -519,13 +509,12 @@ impl Workspace {
             point(px(LEFT + gap), px(0.0)),
             size(px(slots.size().width - 2.0 * gap), px(slots.size().height - gap)),
         );
-        let hollow = BoxShadow::new(px(0.0), px(1.0), tones.shadow).blur_radius(px(2.5)).inset();
-        let ink = if is_picked { tones.ink.text } else { tones.cool.soft };
-        let corner = px(7.0);
+        let ink = if is_picked { tones.ink.text } else { tones.ink.soft };
+        let corner = px(10.0);
         div().child(
             placed(row)
                 .id("new-session")
-                .text_color(tones.cool.faint)
+                .text_color(tones.ink.faint)
                 .child(
                     v_flex()
                         .absolute()
@@ -546,9 +535,10 @@ impl Workspace {
                 .child(
                     placed(slot)
                         .rounded(corner)
-                        .bg(tones.well)
-                        .shadow(vec![hollow, light::edge(tones.line), glow(tones.shine.opacity(0.16 * lit), 22.0, 6.0)])
-                        .child(div().absolute().inset_0().rounded(corner).bg(tones.lit.paint()).opacity(0.75 * lit))
+                        .bg(tones.hollow)
+                        .shadow(vec![light::edge(tones.line)])
+                        .child(div().absolute().inset_0().rounded(corner).bg(tones.select).opacity(lit))
+                        .child(light::rim(corner, tones.accent, lit))
                         .child(
                             div()
                                 .absolute()
@@ -588,27 +578,26 @@ fn render_session(
 ) -> Div {
     let tones = cx.tones();
     let room = Bounds::new(point(px(NAME), top), size(px(LEFT - NAME - 14.0), px(slots.step - NAMES)));
-    let ink = if is_mine { tones.ink.text } else { tones.cool.text };
-    placed(room).child(
+    let ink = if is_mine { tones.ink.text } else { tones.ink.soft };
+    placed(room).flex().items_center().gap(px(10.0)).child(marks::tile(&session.mark, px(26.0))).child(
         v_flex()
-            .h_full()
-            .justify_center()
-            .text_color(tones.cool.soft)
+            .min_w_0()
+            .text_color(tones.ink.faint)
             .child(
                 div()
                     .truncate()
-                    .text_size(px(16.0))
+                    .text_size(px(15.0))
                     .font_weight(FontWeight::SEMIBOLD)
                     .text_color(ink)
                     .child(session.name.clone()),
             )
-            .children(session.branch.clone().map(|branch| div().truncate().child(branch)))
+            .children(session.branch.clone().map(|branch| div().truncate().text_size(px(12.0)).child(branch)))
             .children(is_scrolled.then(|| format!("{tabs} tabs"))),
     )
 }
 
 /// A pane's header at a scale, where it has one.
-fn render_header(pane: &Pane, tab: &Tab, scale: f32, lit: f32, cx: &App) -> Option<Div> {
+fn render_header(pane: &Pane, tab: &Tab, scale: f32, cx: &App) -> Option<Div> {
     let is_alone = matches!(tab.layout, casterm_proto::Layout::Pane(_));
     if is_alone && pane.agent.is_none() {
         return None;
@@ -625,10 +614,10 @@ fn render_header(pane: &Pane, tab: &Tab, scale: f32, lit: f32, cx: &App) -> Opti
             .gap(px(9.0) * scale)
             .text_size(px(13.0) * scale)
             .line_height(px(18.0) * scale)
-            .text_color(tones.cool.faint.blend(tones.ink.faint.opacity(lit)))
+            .text_color(tones.ink.faint)
             .children(light.map(|lamp| div().flex_none().size(px(8.0) * scale).rounded_full().bg(lamp.light)))
             .children(icon)
-            .child(div().flex_none().text_color(tones.cool.text.blend(tones.ink.text.opacity(lit))).child(name))
+            .child(div().flex_none().text_color(tones.ink.text).child(name))
             .children(pane.agent.as_ref().map(|agent| div().truncate().child(agents::words(agent)))),
     )
 }

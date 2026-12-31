@@ -262,9 +262,20 @@ impl Core {
             Request::Reverts { pane, path, changes, undone } => now(self.note_revert(pane, path, changes, undone)),
             Request::Decide { pane, accepted, reason } => now(self.decide(pane, accepted, reason.trim())),
             Request::Colors(colors) => {
-                let told = self.terminals.values_mut().try_for_each(|terminal| terminal.engine.set_colors(&colors));
+                let are_others = self.colors != colors;
+                let told = self.terminals.values_mut().try_for_each(|terminal| {
+                    terminal.engine.set_colors(&colors)?;
+                    if let Some(report) = terminal.engine.encode_colors(colors.dark).filter(|_| are_others) {
+                        terminal.pty.write(report);
+                    }
+                    Ok(())
+                });
                 self.colors = colors;
-                now(told.map_err(Into::into))
+                now(told)
+            }
+            Request::Page { dark, light } => {
+                self.page_colors = [dark, light];
+                DONE
             }
             Request::Answer { id, result } => {
                 self.window_answered(id, result);

@@ -427,7 +427,12 @@ impl TableDelegate for Grid {
     fn render_td(&mut self, row: usize, at: usize, _: &mut Window, cx: &mut Context) -> impl IntoElement {
         let font = cx.global::<Config>().window.font.clone();
         if let Some(editing) = self.editing.as_ref().filter(|editing| editing.at == (row, at)) {
-            let input = Input::new(&editing.input).small().appearance(false).bordered(false).px_0();
+            let input = Input::new(&editing.input)
+                .text_color(cx.tones().ink.text)
+                .small()
+                .appearance(false)
+                .bordered(false)
+                .px_0();
             let input = input.font_family(font).text_size(LETTERS);
             let cell = div().size_full().px(BESIDE).key_context(CELL).on_key_down(cx.listener(Self::key));
             return cell.child(input).into_any_element();

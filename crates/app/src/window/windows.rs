@@ -13,9 +13,11 @@ use gpui_kit::*;
 use serde::{Deserialize, Serialize};
 
 use super::carry;
+use super::glass::Glass;
 use super::hub::{self, Hub, HubEvent, ask, fail, request, state};
 use super::island::{Island, ask_which};
 use super::kept::{self, Frame, Kept};
+use super::theme;
 use super::top;
 use super::workspace::Workspace;
 use crate::panes::Left;
@@ -168,6 +170,8 @@ pub fn start(folder: Option<PathBuf>, file: PathBuf, cx: &mut App) {
     cx.set_global(Windows { folder, file, kept: kept.clone(), ..Windows::default() });
     cx.subscribe(&Hub::of(cx), |_, event, cx| match event {
         HubEvent::State => follow(cx),
+        // It knows nothing yet of the colors programs are to have.
+        HubEvent::Connected => theme::tell_again(cx),
         HubEvent::Daemon(Event::Ask { id, request }) => answer(*id, request, cx),
         // Said once, where the user sees it.
         event => {
@@ -269,6 +273,7 @@ fn show(kept: Kept, first: Option<PaneId>, focus: bool, cx: &mut App) -> Task<()
         }),
         // The system would take the window by whatever is at the top of it, also by a tab.
         app_owns_titlebar_drag: true,
+        window_background: Glass::appearance(),
         ..WindowOptions::default()
     };
     let opened = open_window(options, cx, move |window, cx| {
@@ -278,6 +283,8 @@ fn show(kept: Kept, first: Option<PaneId>, focus: bool, cx: &mut App) -> Task<()
             false
         });
         workspace.update(cx, |it, _| it.sidebars.bars = bars);
+        #[cfg(all(feature = "driver", target_os = "macos"))]
+        super::pictured::show_behind(window);
         let island = workspace.read(cx).island.clone();
         let shown = Shown { window: window_handle, workspace: workspace.clone(), island, tabs, place, first };
         cx.global_mut::<Windows>().open.push(shown);
@@ -295,6 +302,11 @@ fn show(kept: Kept, first: Option<PaneId>, focus: bool, cx: &mut App) -> Task<()
 /// The window the user is in, or was in last.
 fn users(cx: &App) -> Option<Shown> {
     cx.global::<Windows>().open.last().cloned()
+}
+
+/// Whether a window is the one the user is in, or was in last.
+pub fn is_users(window: AnyWindowHandle, cx: &App) -> bool {
+    cx.global::<Windows>().open.last().is_some_and(|shown| shown.window == window)
 }
 
 pub fn island_of(window: AnyWindowHandle, cx: &App) -> Option<Entity<Island>> {
@@ -688,7 +700,15 @@ mod tests {
         fn new() -> Self {
             let session = |id| {
                 let name = format!("session {id}");
-                Session { id, name, root: "/".into(), tabs: Vec::new(), active_tab: 0, branch: None }
+                Session {
+                    id,
+                    name,
+                    root: "/".into(),
+                    mark: Default::default(),
+                    tabs: Vec::new(),
+                    active_tab: 0,
+                    branch: None,
+                }
             };
             let mut state = State { sessions: vec![session(1), session(2)], active_session: 1, ..State::default() };
             for (session, tab, pane) in [(1, 11, 110), (1, 12, 120), (2, 21, 210)] {
@@ -722,6 +742,7 @@ mod tests {
                 cx.set_global(config.clone());
                 commands::bind(&config, cx);
                 Hub::listen(requests, received, cx);
+                theme::read(cx);
                 theme::apply(&config, None, cx);
                 take_app_commands(cx);
                 start(project, file, cx);
@@ -861,8 +882,15 @@ mod tests {
                         return json!({ "session": known.id });
                     }
                     let (id, pane) = (state.next_id(), state.next_id());
-                    let session =
-                        Session { id, name: "new".into(), root: path, tabs: Vec::new(), active_tab: 0, branch: None };
+                    let session = Session {
+                        id,
+                        name: "new".into(),
+                        root: path,
+                        mark: Default::default(),
+                        tabs: Vec::new(),
+                        active_tab: 0,
+                        branch: None,
+                    };
                     state.sessions.push(session);
                     add_pane(state, pane, PaneContent::Debug);
                     state.add_tab(id, None, None, pane).unwrap();

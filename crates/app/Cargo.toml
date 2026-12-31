@@ -28,6 +28,7 @@ casterm-proto.workspace = true
 casterm-server.workspace = true
 casterm-term.workspace = true
 clap.workspace = true
+fastrand.workspace = true
 flume.workspace = true
 futures.workspace = true
 grep.workspace = true
@@ -61,9 +62,12 @@ wry.workspace = true
 block2.workspace = true
 objc2.workspace = true
 objc2-app-kit.workspace = true
+objc2-core-foundation.workspace = true
+objc2-core-graphics.workspace = true
 objc2-foundation.workspace = true
 objc2-quartz-core.workspace = true
 objc2-web-kit.workspace = true
+raw-window-handle.workspace = true
 
 [dev-dependencies]
 gpui-kit = { workspace = true, features = ["test-support"] }

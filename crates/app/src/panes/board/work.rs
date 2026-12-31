@@ -13,7 +13,7 @@ use casterm_server::kalfa::work::{self, Becomes, Column, End, Ended, Note, Outco
 use gpui_kit::assets::IconName;
 use gpui_kit::component::input::{Input, InputEvent, InputState, Textarea, TextareaState};
 use gpui_kit::component::menu::{ContextMenuExt, PopupMenuItem};
-use gpui_kit::component::{ActiveTheme, Sizable, h_flex, v_flex};
+use gpui_kit::component::{Sizable, h_flex, v_flex};
 use gpui_kit::*;
 
 use super::held::{self, Hand, Holds, Stands, carried};
@@ -479,7 +479,7 @@ impl WorkBoard {
         cx: &mut Context<Self>,
     ) -> AnyElement {
         look::column(name(column), count, add, cx)
-            .child(look::cards(column as usize, cx).children(cards))
+            .child(look::cards(column as usize).children(cards))
             .into_any_element()
     }
 
@@ -490,14 +490,16 @@ impl WorkBoard {
         let adding = self.adding.as_ref().filter(|(later, ..)| *later == is_later).map(|(_, input, _)| input.clone());
         let waiting: Vec<&Note> = notes.iter().filter(|note| !self.starting.contains(&note.id)).collect();
         let count = waiting.len();
-        let cards = adding.map(|input| Input::new(&input).small().into_any_element()).into_iter();
+        let cards = adding
+            .map(|input| Input::new(&input).text_color(cx.tones().ink.text).small().into_any_element())
+            .into_iter();
         let cards = cards.chain(waiting.into_iter().map(|note| self.render_note(note, is_later, cx))).collect();
         self.render_column(column, count, Some(add), cards, cx)
     }
 
     fn render_note(&self, note: &Note, is_later: bool, cx: &mut Context<Self>) -> AnyElement {
         if let Some(editing) = self.editing.as_ref().filter(|editing| editing.note.id == note.id) {
-            return Textarea::new(&editing.input).into_any_element();
+            return Textarea::new(&editing.input).text_color(cx.tones().ink.text).into_any_element();
         }
         let (view, own, handing, item) = (cx.entity(), note.clone(), note.clone(), Item::Note(note.clone()));
         let card = self
@@ -725,7 +727,7 @@ impl Holds for WorkBoard {
                 let color = if waits.is_some() { cx.tones().asks.light } else { cx.tones().ink.faint };
                 let foot = waits.or(since).map(|words| foot(color).child(words));
                 let card = look::card(format!("done-{id}"), ended.title().to_owned(), "", cx);
-                card.text_color(cx.theme().muted_foreground).children(foot)
+                card.text_color(cx.tones().ink.faint).children(foot)
             }
         }
     }

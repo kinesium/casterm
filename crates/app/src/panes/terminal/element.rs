@@ -6,14 +6,13 @@ use std::ops::Range;
 use std::sync::Arc;
 
 use casterm_term::{Area, Cursor, CursorShape, Frame, Image, Line, Rgb, Run};
-use gpui_kit::component::ActiveTheme;
 use gpui_kit::*;
 
 use super::typing::TextInput;
 use super::{TerminalView, shapes};
 use crate::window::config::Config;
 use crate::window::text_scale::TextScale;
-use crate::window::theme::terminal_colors;
+use crate::window::theme::{ActiveTones, terminal_colors};
 
 /// A cell's size in the window, a whole number of device pixels so every column is as wide as the next.
 pub struct Metrics {
@@ -210,7 +209,7 @@ impl TerminalView {
         before.into_iter().for_each(|image| paint_image(textures, at, image, window));
         if let Some(link) = hovered_link {
             let line = underline(at.cells(link.cols.clone(), link.row.into()), px(1.0));
-            window.paint_quad(fill(line, cx.theme().link));
+            window.paint_quad(fill(line, cx.tones().modified));
         }
         let Some(focused) = focused else { return };
         match (frame.cursor, composing) {
@@ -270,7 +269,7 @@ fn paint_line(at: &Place, row: usize, line: &Line, window: &mut Window, cx: &mut
         window.paint_quad(fill(at.cells(cols.clone(), row), color(*background)));
     }
     if let Some(selected) = &line.selected {
-        window.paint_quad(fill(at.cells(selected.clone(), row), cx.theme().selection));
+        window.paint_quad(fill(at.cells(selected.clone(), row), cx.tones().accent.opacity(0.24)));
     }
     for run in &line.runs {
         paint_run(at, row, run, window, cx);

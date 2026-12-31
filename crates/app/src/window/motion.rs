@@ -10,8 +10,8 @@ pub const MORPH: Spring = pixels(400, 0.78);
 pub const QUICK: Spring = pixels(210, 0.95);
 /// A light that turns into another one.
 pub const LAMP: Spring = pixels(500, 1.0);
-/// The lamp that is switched on, and its light on its way to the pane.
-pub const DAWN: Spring = pixels(900, 1.0);
+/// The window, as it opens.
+pub const OPENS: Spring = pixels(780, 1.0);
 /// The light, as it follows the user.
 pub const SHINE: Spring = pixels(380, 1.0);
 /// Stepping back, and in.

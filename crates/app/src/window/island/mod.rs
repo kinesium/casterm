@@ -3,6 +3,7 @@
 
 mod faces;
 mod find;
+mod looks;
 mod note;
 mod pairing;
 mod question;
@@ -10,7 +11,7 @@ mod tools;
 
 use std::time::{Duration, Instant};
 
-use casterm_proto::{AgentState, PaneId, State};
+use casterm_proto::{AgentState, Pane, PaneId, State};
 use gpui_kit::base::ElementExt as _;
 use gpui_kit::base::motion::{Spring, spring};
 use gpui_kit::prelude::FluentBuilder;
@@ -20,14 +21,16 @@ pub use self::faces::agents_of;
 use self::faces::{LINE, render_above, render_lost};
 use self::find::Find;
 pub use self::find::Mode;
+use self::looks::Looks;
 pub use self::note::Note;
 pub use self::pairing::Pairing;
 use self::question::Question;
 pub use self::question::{ask_before_loss, ask_which};
+use super::agents;
 use super::hub::{Hub, state};
-use super::light::{self, Shines, placed};
-use super::motion::{self, fade, rise};
-use super::theme::ActiveTones;
+use super::light::{self, placed};
+use super::motion::{self, fade};
+use super::theme::{self, ActiveTones, Ground};
 use super::top;
 
 pub struct Island {
@@ -69,6 +72,7 @@ enum Opened {
     Tools(usize),
     Question(Question),
     Pairing(Pairing),
+    Looks(Looks),
 }
 
 /// Whether the pointer is at the island, and whether it is on its way there.
@@ -165,7 +169,8 @@ impl Island {
             opened: None,
             notes: Vec::new(),
             news: None,
-            size: size(px(250.0), px(34.0)),
+            // It opens from its middle.
+            size: size(px(36.0), px(34.0)),
             place: Bounds::default(),
             answers: None,
             pointing: Pointing::default(),
@@ -179,6 +184,11 @@ impl Island {
     /// Whether it has the keyboard, for something the user opened.
     pub fn is_open(&self) -> bool {
         self.opened.is_some()
+    }
+
+    /// The middle of its lower side, where a light comes in.
+    pub fn foot(&self) -> Point<Pixels> {
+        point(self.place.center().x, self.place.bottom())
     }
 
     /// Tells that an agent asks, is done or failed.
@@ -327,20 +337,24 @@ impl Island {
             center: self.around.middle.min(high).max(low),
             top: if is_below { BELOW_TOP } else { TOP },
             size: self.size,
-            corner: if is_card || face == Face::Opened { 21.0 } else { 17.0 },
+            corner: if is_card || face == Face::Opened { 24.0 } else { 18.0 },
         }
     }
 
-    /// Whose light it burns in. While the user looks for something, it does not draw them to who waits.
-    fn burns(&self, face: Face, state: &State) -> Option<AgentState> {
-        match face {
-            Face::Opened => None,
-            Face::News(pane) => state.panes[&pane].agent_state(),
-            _ => state
-                .panes
-                .values()
-                .any(|pane| pane.agent_state() == Some(AgentState::Blocked))
-                .then_some(AgentState::Blocked),
+    /// The light of what goes on in it. While the user has something open, it does not draw them to who waits.
+    fn burns(&self, face: Face, state: &State, cx: &App) -> Option<Hsla> {
+        let tones = cx.tones();
+        match (face, &self.opened) {
+            (Face::Opened, Some(Opened::Question(question))) if question.is_about_loss() => Some(tones.failed.light),
+            (Face::Opened, Some(Opened::Pairing(_))) => Some(tones.works.light),
+            (Face::Opened, _) => Some(tones.accent),
+            (Face::News(pane), _) => {
+                state.panes[&pane].agent_state().and_then(|state| agents::lamp(state, cx)).map(|lamp| lamp.light)
+            }
+            _ => {
+                let asks = |pane: &Pane| pane.agent_state() == Some(AgentState::Blocked);
+                state.panes.values().any(asks).then_some(tones.asks.light)
+            }
         }
     }
 }
@@ -353,11 +367,12 @@ impl Focusable for Island {
 
 impl Render for Island {
     fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
+        let _on = Ground::Island.stand();
         let state = state(cx);
         self.answers = None;
         let face = self.face(&state, Hub::of(cx).read(cx).is_lost());
         let shape = self.shape(face, window);
-        let burns = self.burns(face, &state);
+        let burns = self.burns(face, &state, cx);
         let is_open = face == Face::Opened;
         // What a key opens is there sooner than what comes on its own.
         let policy = if is_open { motion::QUICK } else { motion::MORPH };
@@ -368,12 +383,17 @@ impl Render for Island {
             to("height", shape.size.height.into(), policy).max(0.0),
         );
         let corner = px(to("corner", shape.corner, policy).min(height / 2.0));
-        let shares = [AgentState::Blocked, AgentState::Done, AgentState::Failed]
-            .map(|state| (state, fade(("burns", state as usize), burns == Some(state), motion::LAMP, window, cx)));
-        let shines = Shines(shares.to_vec());
-        let spread = fade("spread", is_open, policy, window, cx);
-
-        let lamp = rise("lamp", motion::DAWN, window, cx);
+        // One light turns into another.
+        let lights = {
+            let tones = cx.tones();
+            [tones.asks.light, tones.done.light, tones.failed.light, tones.works.light, tones.accent]
+        };
+        let lights = std::array::from_fn::<_, 5, _>(|index| {
+            (lights[index], fade(("burns", index), burns == Some(lights[index]), motion::LAMP, window, cx))
+        });
+        let burns = light::mixed(&lights);
+        // What it looks like is judged by all of the window.
+        let dims = fade("dims", is_open && !matches!(self.opened, Some(Opened::Looks(_))), policy, window, cx);
 
         let content = self.render_face(face, &state, window, cx);
         let this = cx.weak_entity();
@@ -396,14 +416,13 @@ impl Render for Island {
                 move |content, share| content.opacity(if is_open { 1.0 } else { share }),
             );
         let tones = *cx.tones();
-        let is_card = shape.corner > 17.0;
         let bounds = Bounds::new(point(px(center - width / 2.0), px(top)), size(px(width), px(height)));
         let island = placed(bounds)
             .id("island")
             .rounded(corner)
-            .bg(tones.island.paint())
+            .bg(theme::island())
             .text_color(tones.ink.text)
-            .shadow(light::around_island(&shines, is_card, cx))
+            .shadow(light::around_island(burns))
             // While something is dragged the pointer goes through it.
             .when(!cx.has_active_drag(), |island| island.occlude())
             .child(
@@ -414,8 +433,9 @@ impl Render for Island {
                     .flex()
                     .justify_center()
                     .items_start()
-                    .child(content),
-            );
+                    .child(Ground::Island.holds(content)),
+            )
+            .children(burns.map(|(color, share)| light::rim(corner, color, share)));
         self.place = bounds;
         let this = cx.weak_entity();
         let follows = move |_: Bounds<Pixels>, (), window: &mut Window, _: &mut App| {
@@ -428,7 +448,7 @@ impl Render for Island {
         div()
             .absolute()
             .inset_0()
-            .child(light::from_island(center, spread, &shines, cx).opacity(lamp))
+            .when(dims > 0.0, |all| all.child(div().absolute().inset_0().bg(light::scrim()).opacity(dims)))
             .when(is_open, |all| {
                 let away = div().id("away").absolute().inset_0().occlude();
                 all.child(
@@ -448,6 +468,7 @@ impl Island {
                 Some(Opened::Tools(chosen)) => self.render_tools(*chosen, cx).into_any_element(),
                 Some(Opened::Question(question)) => question.render(&self.focus, cx).into_any_element(),
                 Some(Opened::Pairing(pairing)) => pairing.render(&self.focus, cx).into_any_element(),
+                Some(Opened::Looks(looks)) => self.render_looks(looks, window, cx).into_any_element(),
                 None => div().into_any_element(),
             },
             Face::Lost => render_lost(cx).into_any_element(),

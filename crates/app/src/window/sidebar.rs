@@ -392,7 +392,7 @@ impl Workspace {
             Edge::Right => "Move to the left",
         };
         let header = div().id(bar.name()).flex_none().px(px(ASIDE)).child(content);
-        let header = header.text_color(cx.tones().cool.soft).on_drag(DraggedBar, move |_, grip, _, cx| {
+        let header = header.text_color(cx.tones().ink.soft).on_drag(DraggedBar, move |_, grip, _, cx| {
             dragging.update(cx, |this, _| this.sidebars.held = Some(bar));
             cx.new(|_| DragLabel::new(bar.name().into(), grip))
         });
