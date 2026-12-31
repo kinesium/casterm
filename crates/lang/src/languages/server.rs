@@ -627,7 +627,13 @@ fn abilities_of_client() -> Value {
                 "resolveSupport": { "properties": ["edit"] },
             },
             "completion": {
-                "completionItem": { "documentationFormat": formats, "snippetSupport": true, "insertReplaceSupport": false },
+                "completionItem": {
+                    "documentationFormat": formats,
+                    "snippetSupport": true,
+                    "insertReplaceSupport": false,
+                    "labelDetailsSupport": true,
+                    "resolveSupport": { "properties": ["additionalTextEdits"] },
+                },
                 "contextSupport": true,
             },
             "signatureHelp": {

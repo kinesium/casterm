@@ -1,6 +1,5 @@
 //! What the editor asks language servers, through the daemon that runs them.
 
-use std::cell::{Cell, RefCell};
 use std::path::{Path, PathBuf};
 use std::rc::Rc;
 
@@ -8,46 +7,32 @@ use anyhow::{Result, anyhow, bail};
 use casterm_lang::uri;
 use casterm_proto::Request;
 use gpui_kit::component::input::{
-    CodeActionProvider, CompletionProvider, DefinitionProvider, DocumentHighlightProvider, EditorState, HoverProvider,
-    RenameProvider, RopeExt, SignatureHelpProvider,
+    CodeActionProvider, DefinitionProvider, DocumentHighlightProvider, EditorState, HoverProvider, RenameProvider,
+    SignatureHelpProvider,
 };
 use gpui_kit::*;
 use lsp_types::{
-    CodeAction, CodeActionOrCommand, CompletionContext, CompletionItem, CompletionResponse, CompletionTextEdit,
-    DocumentHighlight, GotoDefinitionResponse, Hover, InsertTextFormat, LocationLink, Position, Range, SignatureHelp,
-    SignatureHelpContext, TextEdit, WorkspaceEdit,
+    CodeAction, CodeActionOrCommand, DocumentHighlight, Documentation, GotoDefinitionResponse, Hover, LocationLink,
+    Range, SignatureHelp, SignatureHelpContext, TextEdit, WorkspaceEdit,
 };
 use ropey::Rope;
 use serde::de::DeserializeOwned;
 use serde_json::{Value, json};
 
+use super::completions::Completions;
 use super::{edits, places};
-use crate::search;
 use crate::window::hub::{ask, request};
 
 /// The language servers of one file.
 #[derive(Clone)]
 pub struct Intelligence {
     pub path: PathBuf,
-    /// The completions the user may choose from.
-    offered: Rc<RefCell<Vec<CompletionItem>>>,
-    /// Whether the last change of the text was typed. What the user chooses is put in without being asked about.
-    is_typed: Rc<Cell<bool>>,
+    pub completions: Completions,
 }
 
 impl Intelligence {
     pub fn of(path: &Path) -> Self {
-        Self { path: path.to_owned(), offered: Rc::default(), is_typed: Rc::default() }
-    }
-
-    /// The completion that made one text of another, if it is what changed it.
-    pub fn chosen(&self, before: &Rope, after: &Rope) -> Option<CompletionItem> {
-        if self.is_typed.take() {
-            return None;
-        }
-        let mut offered = self.offered.borrow_mut();
-        let chosen = offered.iter().position(|item| puts_in(item, before, after))?;
-        Some(std::mem::take(&mut *offered).swap_remove(chosen))
+        Self { path: path.to_owned(), completions: Completions::default() }
     }
 
     /// Gives an editor everything the file's servers can do.
@@ -61,10 +46,7 @@ impl Intelligence {
         lsp.document_highlight_provider = Some(provider.clone());
         lsp.rename_provider = Some(provider.clone());
         lsp.code_action_providers = vec![provider];
-        lsp.set_completion_highlighter(Rc::new(|typed, item| match search::letters_of(typed, &item.label) {
-            letters if letters.is_empty() => search::letters_of(&typed[start_of_word(typed)..], &item.label),
-            letters => letters,
-        }));
+        lsp.set_completion_highlighter(Rc::new(super::completions::letters_of));
     }
 
     /// Hands the daemon the text the next questions are about.
@@ -89,103 +71,6 @@ impl Intelligence {
     pub fn at(&self, text: &Rope, offset: usize) -> Value {
         json!({ "position": places::for_server(text, offset) })
     }
-}
-
-impl CompletionProvider for Intelligence {
-    fn completions(
-        &self,
-        text: &Rope,
-        offset: usize,
-        _: CompletionContext,
-        _: &mut Window,
-        cx: &mut App,
-    ) -> Task<Result<CompletionResponse>> {
-        self.tell(text, false, cx);
-        self.offered.take();
-        let start = text.line_start_offset(text.offset_to_point(offset).row);
-        let line = text.slice(start..offset).to_string();
-        let word = start + start_of_word(&line)..offset;
-        let mut params = self.at(text, offset);
-        // What the editor calls the trigger is all that was typed since the menu opened.
-        params["context"] = match line.chars().next_back().filter(|_| word.is_empty()) {
-            Some(typed) => json!({ "triggerKind": 2, "triggerCharacter": typed }),
-            None => json!({ "triggerKind": 1 }),
-        };
-        let answer = self.ask::<CompletionResponse>("textDocument/completion", params, cx);
-        let (text, offered) = (text.clone(), self.offered.clone());
-        cx.spawn(async move |_| {
-            let items = match answer.await? {
-                Some(CompletionResponse::Array(items)) => items,
-                Some(CompletionResponse::List(list)) => list.items,
-                None => Vec::new(),
-            };
-            let items = fitting(items, &text, word);
-            offered.replace(items.clone());
-            Ok(CompletionResponse::Array(items))
-        })
-    }
-
-    fn is_completion_trigger(&self, _: usize, new_text: &str, _: &mut App) -> bool {
-        self.is_typed.set(true);
-        new_text.chars().next_back().is_some_and(|last| last.is_alphanumeric() || "_.:>\"'/@<".contains(last))
-    }
-}
-
-/// Where the word starts that a text ends with.
-fn start_of_word(text: &str) -> usize {
-    text.trim_end_matches(|c: char| c.is_alphanumeric() || c == '_' || c == '$').len()
-}
-
-/// The completions that what is typed may become, of all that a server says are possible behind a word, the best first.
-fn fitting(mut items: Vec<CompletionItem>, text: &Rope, word: std::ops::Range<usize>) -> Vec<CompletionItem> {
-    let place = Range::new(text.offset_to_position(word.start), text.offset_to_position(word.end));
-    let shown = |range: &mut Range| *range = places::for_editor(text, *range);
-    for item in &mut items {
-        match &mut item.text_edit {
-            Some(CompletionTextEdit::Edit(edit)) => shown(&mut edit.range),
-            Some(CompletionTextEdit::InsertAndReplace(edit)) => {
-                shown(&mut edit.insert);
-                shown(&mut edit.replace);
-            }
-            // One that does not say what it replaces is for the word.
-            None => {
-                let new_text = item.insert_text.as_ref().unwrap_or(&item.label).clone();
-                item.text_edit = Some(CompletionTextEdit::Edit(TextEdit { range: place, new_text }));
-            }
-        }
-        item.additional_text_edits.iter_mut().flatten().for_each(|edit| shown(&mut edit.range));
-    }
-    items.sort_by(|a, b| a.sort_text.as_ref().unwrap_or(&a.label).cmp(b.sort_text.as_ref().unwrap_or(&b.label)));
-    // One is found by all that it replaces, which may be more than the word, as in `background-co`.
-    let start = |item: &CompletionItem| {
-        replaced(item).map_or(word.start, |(start, _)| text.position_to_offset(&start).min(word.end))
-    };
-    let first = items.iter().map(start).min().unwrap_or(word.start);
-    let name = |item: &CompletionItem| {
-        format!("{}{}", text.slice(first..start(item)), item.filter_text.as_ref().unwrap_or(&item.label))
-    };
-    let names: Vec<String> = items.iter().map(name).collect();
-    let found = search::completing(&text.slice(first..word.end).to_string(), names.iter().map(String::as_str));
-    found.into_iter().map(|index| items[index].clone()).collect()
-}
-
-/// Where the text starts that a completion replaces, and what it puts there.
-fn replaced(item: &CompletionItem) -> Option<(Position, &str)> {
-    Some(match item.text_edit.as_ref()? {
-        CompletionTextEdit::Edit(edit) => (edit.range.start, &edit.new_text),
-        CompletionTextEdit::InsertAndReplace(edit) => (edit.replace.start, &edit.new_text),
-    })
-}
-
-/// Whether a completion is what made one text of another.
-fn puts_in(item: &CompletionItem, before: &Rope, after: &Rope) -> bool {
-    let Some((start, new)) = replaced(item) else { return false };
-    // Of a snippet, all that is before its first place to fill in is there as it is written.
-    let is_snippet = item.insert_text_format == Some(InsertTextFormat::SNIPPET);
-    let new = if is_snippet { new.split(['$', '\\']).next().unwrap_or_default() } else { new };
-    let start = before.position_to_offset(&start);
-    let has = |text: &Rope| start <= text.len() && text.bytes_at(start).take(new.len()).eq(new.bytes());
-    !new.is_empty() && has(after) && !has(before)
 }
 
 impl HoverProvider for Intelligence {
@@ -232,11 +117,32 @@ impl SignatureHelpProvider for Intelligence {
         self.tell(text, false, cx);
         let mut params = self.at(text, offset);
         params["context"] = json!(context);
-        self.ask("textDocument/signatureHelp", params, cx)
+        let asked = self.ask::<SignatureHelp>("textDocument/signatureHelp", params, cx);
+        cx.spawn(async move |_| {
+            let mut help = asked.await?;
+            for signature in help.iter_mut().flat_map(|help| &mut help.signatures) {
+                let parameters = signature.parameters.iter_mut().flatten().map(|it| &mut it.documentation);
+                parameters.chain([&mut signature.documentation]).flatten().for_each(shorten);
+            }
+            Ok(help)
+        })
     }
 
     fn is_signature_help_trigger(&self, _: usize, new_text: &str, _: &mut App) -> bool {
         new_text.ends_with(['(', ',', '<'])
+    }
+}
+
+/// Leaves the first paragraph of what is said about a call, as it lies over the code that is being written. The card over
+/// its name says it all.
+fn shorten(documentation: &mut Documentation) {
+    let text = match documentation {
+        Documentation::String(text) => text,
+        Documentation::MarkupContent(markup) => &mut markup.value,
+    };
+    let start = text.len() - text.trim_start().len();
+    if let Some(end) = text[start..].find("\n\n") {
+        text.truncate(start + end);
     }
 }
 
@@ -292,6 +198,11 @@ impl CodeActionProvider for Intelligence {
         _: &mut Window,
         cx: &mut App,
     ) -> Task<Result<Vec<CodeAction>>> {
+        // The menu is where the user says which import they want, too.
+        let imports = self.completions.imports.take();
+        if !imports.is_empty() {
+            return Task::ready(Ok(imports));
+        }
         let text = state.read(cx).text().clone();
         let place = Range::new(places::for_server(&text, range.start), places::for_server(&text, range.end));
         let params = json!({ "range": place, "context": { "diagnostics": [] } });
@@ -327,65 +238,5 @@ impl CodeActionProvider for Intelligence {
             }
             Ok(())
         })
-    }
-}
-
-#[cfg(test)]
-mod tests {
-    use std::path::Path;
-
-    use lsp_types::{CompletionItem, CompletionTextEdit, InsertTextFormat, Position, Range, TextEdit};
-    use ropey::Rope;
-
-    use super::{Intelligence, fitting, start_of_word};
-
-    /// A completion as a server gives it, which replaces what is between two columns of the first line.
-    fn completion(label: &str, new_text: &str, columns: Option<(u32, u32)>) -> CompletionItem {
-        let place = |column| Position::new(0, column);
-        let edit = columns.map(|(start, end)| {
-            let new_text = new_text.to_owned();
-            CompletionTextEdit::Edit(TextEdit { range: Range::new(place(start), place(end)), new_text })
-        });
-        CompletionItem { label: label.to_owned(), text_edit: edit, ..CompletionItem::default() }
-    }
-
-    #[test]
-    fn completions_are_found_by_all_that_they_replace() {
-        let found = |text: &str, items: Vec<CompletionItem>| {
-            let word = start_of_word(text)..text.len();
-            fitting(items, &Rope::from(text), word).into_iter().map(|item| item.label).collect::<Vec<_>>()
-        };
-        let css = ["color", "background-color", "background-clip"].map(|name| completion(name, name, Some((0, 13))));
-        assert_eq!(found("background-co", css.to_vec()), ["background-color"]);
-        let plain = ["console", "count", "clear"].map(|name| completion(name, name, None));
-        assert_eq!(found("a.co", plain.to_vec()), ["console", "count"]);
-        let mixed = vec![completion(".name", "?.name", Some((1, 4))), completion("nave", "nave", None)];
-        assert_eq!(found("a.na", mixed), [".name", "nave"]);
-    }
-
-    #[test]
-    fn a_completion_is_chosen_when_the_text_has_it_without_being_typed() {
-        let item = |new_text: &str, is_snippet: bool| {
-            let format = is_snippet.then_some(InsertTextFormat::SNIPPET);
-            CompletionItem { insert_text_format: format, ..completion("print", new_text, Some((2, 4))) }
-        };
-        let is_chosen = |item: &CompletionItem, before: &str, after: &str| {
-            let servers = Intelligence::of(Path::new("a.py"));
-            servers.offered.replace(vec![item.clone()]);
-            let chosen = servers.chosen(&before.into(), &after.into()).is_some();
-            assert_eq!(servers.offered.borrow().is_empty(), chosen, "what was chosen is not chosen again");
-            chosen
-        };
-        let (plain, call) = (item("print", false), item("print(${1:value})$0", true));
-        assert!(is_chosen(&plain, "x pr", "x print"));
-        assert!(is_chosen(&call, "x pr", "x print(value)"));
-        assert!(!is_chosen(&plain, "x pr", "x pr!"));
-        assert!(!is_chosen(&plain, "x print", "x print\nmore"), "it was there already");
-        assert!(!is_chosen(&plain, "x pr", "x"), "the text may be shorter than it was");
-
-        let servers = Intelligence::of(Path::new("a.py"));
-        servers.offered.replace(vec![plain]);
-        servers.is_typed.set(true);
-        assert!(servers.chosen(&"x prin".into(), &"x print".into()).is_none(), "its last letter was typed");
     }
 }

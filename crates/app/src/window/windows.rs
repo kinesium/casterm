@@ -1925,6 +1925,38 @@ mod tests {
     }
 
     #[test]
+    fn a_chosen_name_brings_its_import_and_the_user_says_which_when_several_modules_have_it() {
+        let folder = tempfile::tempdir().unwrap();
+        let (mut desk, _) = at_text(&folder, "a.ts", "let a;\n");
+        let import = |module: &str| {
+            let start = json!({ "line": 0, "character": 0 });
+            json!([{ "range": { "start": start, "end": start }, "newText": format!("import \"{module}\";\n") }])
+        };
+        let text = |desk: &mut Desk| {
+            let texts = desk.editor(0, 120).read_with(&desk.cx, |editor, cx| editor.texts(cx));
+            texts.into_iter().map(|(_, text, _)| text).next().unwrap()
+        };
+
+        desk.servers.insert("textDocument/completion", Ok(json!([{ "label": "price", "data": 1 }])));
+        let whole = json!({ "label": "price", "additionalTextEdits": import("./price") });
+        desk.servers.insert("completionItem/resolve", Ok(whole));
+        desk.press("cmd-down p r");
+        desk.press("tab");
+        assert_eq!(text(&mut desk), "import \"./price\";\nlet a;\nprice");
+
+        let of = |module: &str| {
+            let details = json!({ "description": module });
+            json!({ "label": "basket", "labelDetails": details, "additionalTextEdits": import(module) })
+        };
+        desk.servers.insert("textDocument/completion", Ok(json!([of("./a"), of("./b")])));
+        desk.press("enter b a");
+        desk.press("tab");
+        assert_eq!(text(&mut desk), "import \"./price\";\nlet a;\nprice\nbasket", "it is the user's to say");
+        desk.press("down enter");
+        assert_eq!(text(&mut desk), "import \"./b\";\nimport \"./price\";\nlet a;\nprice\nbasket");
+    }
+
+    #[test]
     fn a_file_that_nobody_may_write_is_only_read_and_still_follows_the_disk() {
         let folder = tempfile::tempdir().unwrap();
         let (mut desk, file) = at_text(&folder, "a.cs", "one\n");

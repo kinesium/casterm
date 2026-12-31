@@ -2,6 +2,7 @@
 
 mod actions;
 mod breakpoints;
+mod completions;
 mod edits;
 mod file;
 mod http;

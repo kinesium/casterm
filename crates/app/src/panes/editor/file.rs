@@ -12,15 +12,16 @@ use casterm_proto::location::Selection;
 use casterm_proto::{Location, paths};
 use gpui_kit::component::input::{
     EditorState, GutterColumn, GutterDecoration, GutterDecorationCollection, InputEvent, LineDecorationCollection,
-    RopeExt, TabSize,
+    RopeExt, TabSize, ToggleCodeActions,
 };
 use gpui_kit::*;
+use lsp_types::CompletionItem;
 
 use super::EditorPane;
 use super::http::Requests;
 use super::intelligence::Intelligence;
 use super::marks::{Change, DebugMarks, Marks, changes};
-use super::places;
+use super::{edits, places};
 use crate::window::hub::Hub;
 use crate::window::theme::ActiveTones;
 
@@ -339,17 +340,42 @@ impl TextFile {
     /// Takes note of what the user wrote, with their keys or from the completions, and shows what a completion leaves them
     /// to fill in: values, or the parameters of a call, which the editor shows by itself only for a bracket that is typed.
     fn written(&mut self, window: &mut Window, cx: &mut App) {
-        let chosen = self.intelligence.chosen(&self.last, &self.rope(cx));
+        let before = self.last.clone();
+        let Some(chosen) = self.intelligence.completions.chosen(&before, &self.rope(cx)) else {
+            return self.changed(cx);
+        };
+        // Before the servers hear of the new text, as it is about the one they offered it for.
+        self.import(chosen.clone(), before, window, cx);
         self.changed(cx);
-        let Some(chosen) = chosen else { return };
         let is_at_argument = self.is_at_first_argument(cx);
         self.editor.update(cx, |editor, cx| {
-            if chosen.command.is_some_and(|next| next.command == ASKS_FOR_MORE) {
+            if chosen[0].command.as_ref().is_some_and(|next| next.command == ASKS_FOR_MORE) {
                 editor.show_completions(window, cx);
             } else if is_at_argument {
                 editor.show_signature_help(window, cx);
             }
         });
+    }
+
+    /// Adds the import that a chosen completion needs, or asks which one where several modules have its name.
+    fn import(&self, chosen: Vec<CompletionItem>, before: ropey::Rope, window: &mut Window, cx: &mut App) {
+        let imports = self.intelligence.imports_of(chosen, &before, cx);
+        let (editor, servers) = (self.editor.downgrade(), self.intelligence.clone());
+        let import = window.spawn(cx, async move |cx| {
+            let imports = imports.await;
+            editor.update_in(cx, |editor, window, cx| {
+                let now = editor.text().clone();
+                let mut imports: Vec<_> = imports.into_iter().filter_map(|it| it.carried(&before, &now)).collect();
+                if imports.len() < 2 {
+                    imports.pop().into_iter().for_each(|it| edits::change(editor, it.into_changes(), window, cx));
+                } else if editor.focus_handle(cx).is_focused(window) {
+                    let actions = imports.into_iter().map(|it| it.into_action(&servers.path, &now));
+                    servers.completions.imports.replace(actions.collect());
+                    window.defer(cx, |window, cx| window.dispatch_action(ToggleCodeActions.boxed_clone(), cx));
+                }
+            })
+        });
+        import.detach();
     }
 
     fn is_at_first_argument(&self, cx: &App) -> bool {
@@ -433,7 +459,7 @@ impl TextFile {
         self.editor.update(cx, |editor, cx| {
             // It is only the user who may not change it, as the editor is told again when it is drawn.
             editor.set_readonly(false, cx);
-            super::edits::change(editor, changes, window, cx);
+            edits::change(editor, changes, window, cx);
         });
     }
 

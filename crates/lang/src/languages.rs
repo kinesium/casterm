@@ -27,6 +27,7 @@ use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
 use tokio::io::AsyncWriteExt;
 use tokio::sync::mpsc::UnboundedSender;
+use tokio::sync::watch;
 use tokio::time::Instant;
 
 use self::answers::CheckedFile;
@@ -107,6 +108,22 @@ struct Formatter {
 #[derive(Clone)]
 pub struct Languages(Arc<Inner>);
 
+/// While it lives, no server hears of a newer text.
+struct AsksMore(Languages);
+
+impl AsksMore {
+    fn of(languages: &Languages) -> Self {
+        languages.0.asking_more.send_modify(|asking| *asking += 1);
+        Self(languages.clone())
+    }
+}
+
+impl Drop for AsksMore {
+    fn drop(&mut self) {
+        self.0.0.asking_more.send_modify(|asking| *asking -= 1);
+    }
+}
+
 struct Inner {
     rules: Vec<ServerRule>,
     /// By name and what each was started for: a project's folder, or what Roslyn loads.
@@ -115,6 +132,11 @@ struct Inner {
     held: Mutex<HashMap<PathBuf, Arc<str>>>,
     /// Files of nobody's project, by the server that led to them, which knows them.
     led: Mutex<HashMap<PathBuf, (String, PathBuf)>>,
+    /// The server whose answer it was, by the file and the method, for what more may be asked about it.
+    answered: Mutex<HashMap<(PathBuf, &'static str), String>>,
+    /// How often more is asked about an answer just now. No server hears of a newer text before it has said that, as it is
+    /// about the text the answer was for.
+    asking_more: watch::Sender<usize>,
     /// What Roslyn loads for each project whose files were asked about, as it takes git to find that.
     targets: Mutex<HashMap<PathBuf, PathBuf>>,
     /// Servers that were said to be missing.
@@ -127,6 +149,10 @@ struct Inner {
 const GIVE_PLACES: [&str; 3] = ["textDocument/definition", "textDocument/implementation", "textDocument/references"];
 /// What else is asked of one symbol, and has an answer if the server knows that.
 const TELL_OF_ONE: [&str; 2] = ["textDocument/hover", "textDocument/rename"];
+/// What asks more about an answer, and what the answer was to. Only the server that gave it knows more.
+const ASK_MORE: [(&str, &str); 2] =
+    [("completionItem/resolve", "textDocument/completion"), ("codeAction/resolve", "textDocument/codeAction")];
+const MORE_WITHIN: Duration = Duration::from_secs(2);
 const FORMAT_WITHIN: Duration = Duration::from_secs(20);
 /// How long a server that nobody needs keeps running, since the larger ones take gigabytes.
 const IDLE: Duration = Duration::from_secs(30 * 60);
@@ -145,6 +171,8 @@ impl Languages {
             running: Mutex::default(),
             held: Mutex::default(),
             led: Mutex::default(),
+            answered: Mutex::default(),
+            asking_more: watch::Sender::default(),
             targets: Mutex::default(),
             missing: Mutex::default(),
             news,
@@ -185,8 +213,10 @@ impl Languages {
 
     /// Tells the servers of a file about the text an editor holds.
     pub async fn tell(&self, path: &Path, saved: bool) {
+        let mut asking = self.0.asking_more.subscribe();
         for server in self.servers(path).await.unwrap_or_default() {
             server.started().await;
+            let quiet = asking.wait_for(|asking| *asking == 0).await;
             // Read now and told at once, so that no older text comes after a newer one.
             let held = lock(&self.0.held);
             match held.get(path) {
@@ -194,7 +224,7 @@ impl Languages {
                 Some(_) => server.show_again(path),
                 None => server.close(path),
             }
-            drop(held);
+            drop((held, quiet));
             if saved {
                 server.saved(path);
             }
@@ -202,12 +232,14 @@ impl Languages {
     }
 
     /// Brings a server up to date with what editors hold, with the files it has open, and with one it is asked about.
-    fn tell_texts(&self, server: &Arc<Server>, path: Option<&Path>) {
+    async fn tell_texts(&self, server: &Arc<Server>, path: Option<&Path>) {
+        let mut asking = self.0.asking_more.subscribe();
+        let quiet = asking.wait_for(|asking| *asking == 0).await;
         let held = lock(&self.0.held);
         for (path, text) in held.iter().filter(|(held, _)| Some(held.as_path()) == path || server.knows(held)) {
             server.text(path, text);
         }
-        drop(held);
+        drop((held, quiet));
         server.open().iter().for_each(|path| server.read(path));
         path.into_iter().for_each(|path| server.read(path));
     }
@@ -328,17 +360,30 @@ impl Languages {
         let _ = self.0.news.send(Event::LanguageServer { name, languages, status: Some(status), install });
     }
 
-    /// Asks the servers of a file in turn, until one has an answer.
-    pub async fn ask(&self, path: &Path, method: &str, params: Value) -> Result<Value> {
-        let servers = self.servers(path).await?;
-        join_all(servers.iter().map(|server| server.started())).await;
-        self.ask_each(&servers, path, method, &params).await
+    /// Asks the servers of a file in turn, until one has an answer. More about an answer is asked of the server that gave
+    /// it, and about the text they have as this is called.
+    pub fn ask(&self, path: PathBuf, method: String, params: Value) -> impl Future<Output = Result<Value>> + use<> {
+        let about = ASK_MORE.iter().find(|(more, _)| *more == method).map(|(_, about)| *about);
+        let more = about.map(|about| (about, AsksMore::of(self)));
+        let this = self.clone();
+        async move {
+            let servers = this.servers(&path).await?;
+            let Some((about, _asking)) = more else {
+                join_all(servers.iter().map(|server| server.started())).await;
+                return this.ask_each(&servers, &path, &method, &params).await;
+            };
+            let answered = lock(&this.0.answered).get(&(path, about)).cloned();
+            match servers.iter().find(|server| answered.as_ref() == Some(&server.name)) {
+                Some(server) => tokio::time::timeout(MORE_WITHIN, server.ask(&method, params)).await?,
+                None => Ok(Value::Null),
+            }
+        }
     }
 
     async fn ask_each(&self, servers: &[Arc<Server>], path: &Path, method: &str, params: &Value) -> Result<Value> {
         let mut last = Value::Null;
         for server in servers.iter().filter(|server| server.can(method)) {
-            self.tell_texts(server, Some(path));
+            self.tell_texts(server, Some(path)).await;
             let mut params = params.clone();
             if let Some(document) = params.get_mut("textDocument") {
                 document["uri"] = server.uri(path).into();
@@ -348,6 +393,9 @@ impl Languages {
             if !empty {
                 if GIVE_PLACES.contains(&method) {
                     self.lead(server, &mut answer).await;
+                }
+                if let Some((_, about)) = ASK_MORE.iter().find(|(_, about)| *about == method) {
+                    lock(&self.0.answered).insert((path.to_owned(), *about), server.name.clone());
                 }
                 return Ok(answer);
             }
@@ -368,7 +416,7 @@ impl Languages {
         for server in &servers {
             server.wait(until, Progress::starting).await?;
             // Many load a project only once they are shown a file of it.
-            self.tell_texts(server, Some(path));
+            self.tell_texts(server, Some(path)).await;
             server.wait(until, Progress::loading).await?;
         }
         Ok(servers)
@@ -444,7 +492,7 @@ impl Languages {
         };
         let servers: Vec<_> = lock(&self.0.running).values().filter(is_near).cloned().collect();
         let answers = servers.iter().map(async |server| {
-            self.tell_texts(server, None);
+            self.tell_texts(server, None).await;
             server.ask("workspace/symbol", json!({ "query": symbols::parts(name).1 })).await
         });
         let mut found = Vec::new();
@@ -556,7 +604,7 @@ impl Languages {
             "textDocument": { "uri": uri(path) },
             "options": { "tabSize": 4, "insertSpaces": true },
         });
-        let edits = self.ask(path, "textDocument/formatting", params).await?;
+        let edits = self.ask(path.to_owned(), "textDocument/formatting".into(), params).await?;
         Ok(edits::apply(&text, &edits))
     }
 }
