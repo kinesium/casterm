@@ -28,6 +28,24 @@ pub fn types_text(keystroke: &Keystroke, option_as_alt: bool) -> bool {
     !control && !platform && !function && (!alt || !option_as_alt) && named(&keystroke.key).is_none()
 }
 
+/// What the Mac's keys for a line and its words send to a terminal, whose programs know no ⌘, and few of which know arrows
+/// with ⌥: to its start and its end, all before the cursor gone, and a word back and on. They are what Ghostty sends.
+/// A program that asked to tell keys apart gets those with ⌥ as they are.
+pub fn in_line(keystroke: &Keystroke, tells_keys_apart: bool) -> Option<&'static [u8]> {
+    let Modifiers { control, alt, shift, platform, .. } = keystroke.modifiers;
+    if control || shift {
+        return None;
+    }
+    match (platform, alt, keystroke.key.as_str()) {
+        (true, false, "left") => Some(b"\x01"),
+        (true, false, "right") => Some(b"\x05"),
+        (true, false, "backspace") => Some(b"\x15"),
+        (false, true, "left") if !tells_keys_apart => Some(b"\x1bb"),
+        (false, true, "right") if !tells_keys_apart => Some(b"\x1bf"),
+        _ => None,
+    }
+}
+
 /// A key as the engine takes it. `shift` is whether Shift is held, which the window's keys leave out when it gave
 /// another character, as `_`.
 pub fn press(keystroke: &Keystroke, shift: bool, action: KeyAction, option_as_alt: bool) -> KeyPress {
@@ -69,6 +87,14 @@ mod tests {
         let keystroke = Keystroke { key_char: typed.map(Into::into), ..Keystroke::parse(key).unwrap() };
         let KeyPress { key, mods, text, unshifted, .. } = press(&keystroke, shift, KeyAction::Press, true);
         (key, mods, text, unshifted)
+    }
+
+    #[test]
+    fn the_macs_keys_for_a_line_are_what_shells_understand() {
+        let sent = |key: &str, apart| in_line(&Keystroke::parse(key).unwrap(), apart);
+        assert_eq!([sent("cmd-left", true), sent("cmd-right", false)], [Some(&b"\x01"[..]), Some(b"\x05")]);
+        assert_eq!([sent("alt-left", false), sent("alt-left", true)], [Some(&b"\x1bb"[..]), None]);
+        assert_eq!([sent("cmd-shift-left", false), sent("cmd-c", false), sent("left", false)], [None; 3]);
     }
 
     #[test]

@@ -224,6 +224,11 @@ impl Engine {
         self.has_key_flag(key::KittyKeyFlags::REPORT_EVENTS)
     }
 
+    /// Whether the program asked for keys that say all that is held with them, in any part of that protocol.
+    pub fn tells_keys_apart(&self) -> bool {
+        self.terminal.kitty_keyboard_flags().is_ok_and(|flags| !flags.is_empty())
+    }
+
     fn has_key_flag(&self, flag: key::KittyKeyFlags) -> bool {
         self.terminal.kitty_keyboard_flags().is_ok_and(|flags| flags.contains(flag))
     }
