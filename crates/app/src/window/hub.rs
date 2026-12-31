@@ -9,7 +9,7 @@ use std::rc::Rc;
 use std::time::{Duration, Instant, SystemTime};
 
 use anyhow::bail;
-use casterm_git::github::{self, Check, CheckState};
+use casterm_git::github::{self, Check, CheckState, Listed, PullState};
 use casterm_proto::client::{Connection, exchange, write_line};
 use casterm_proto::database::Asked;
 use casterm_proto::debugger::{DebuggerState, Program};
@@ -17,7 +17,7 @@ use casterm_proto::event::{Envelope, protocol};
 use casterm_proto::http::{Exchange, Exchanges};
 use casterm_proto::request::Exchanging;
 use casterm_proto::testing::TestState;
-use casterm_proto::{Event, PaneId, Reply, Request, State, paths};
+use casterm_proto::{Event, PaneId, Reply, Request, Session, SessionId, State, paths};
 use futures::channel::oneshot;
 use gpui_kit::*;
 use serde_json::Value;
@@ -39,6 +39,8 @@ pub struct Hub {
     /// The same of what was sent.
     exchanges: HashMap<PathBuf, Rc<Exchanges>>,
     exchanges_asked: HashSet<PathBuf>,
+    /// The commits the end of whose checks the user was told, with whether that was a bad one.
+    told_of: HashMap<String, bool>,
     /// What each language server that is not ready does.
     pub servers: BTreeMap<String, ServerState>,
     /// A line to show in a file whose editor may still be opening.
@@ -85,6 +87,11 @@ pub enum HubEvent {
         pane: PaneId,
         words: String,
         is_bad: bool,
+    },
+    /// The checks of the pull request of a session's branch are over.
+    Judged {
+        session: SessionId,
+        pull: Listed,
     },
     /// The user is to choose one of some places.
     Choose {
@@ -162,10 +169,34 @@ pub fn exchanges_of(root: &Path, cx: &mut App) -> Option<Rc<Exchanges>> {
     })
 }
 
-/// Tells the user what became of the checks of something that a pane shows.
-pub fn checked(pane: PaneId, of: &str, checks: &[Check], cx: &mut App) {
-    let is_bad = github::worst(checks).is_some_and(CheckState::is_bad);
-    emit(HubEvent::Checked { pane, words: format!("{of}: {}", github::words(checks)), is_bad }, cx);
+/// Tells the user what became of the checks of a commit that a pane shows as something, if they ran as it last looked.
+pub fn checked(pane: PaneId, (commit, of): (&str, &str), ran: bool, checks: &[Check], cx: &mut App) {
+    let worst = github::worst(checks);
+    if have_ended(commit, ran, worst, cx) {
+        let (words, is_bad) = (format!("{of}: {}", github::words(checks)), worst.is_some_and(CheckState::is_bad));
+        emit(HubEvent::Checked { pane, words, is_bad }, cx);
+    }
+}
+
+/// Tells the user how the checks of the pull request of a session's branch went, if they ran since it was last looked at.
+pub fn judged(session: &Session, pull: &Listed, ran: bool, cx: &mut App) {
+    if pull.state == PullState::Open && have_ended(&pull.commit, ran, pull.checks, cx) {
+        emit(HubEvent::Judged { session: session.id, pull: pull.clone() }, cx);
+    }
+}
+
+/// Whether the user is to hear now that the checks of a commit are over. Several views may know it, and the first to find
+/// out says so, of those that knew them to run.
+fn have_ended(commit: &str, ran: bool, now: Option<CheckState>, cx: &mut App) -> bool {
+    Hub::of(cx).update(cx, |hub, _| match now {
+        Some(now) if now.is_over() => ran && hub.told_of.insert(commit.to_owned(), now.is_bad()) != Some(now.is_bad()),
+        // Run again, they end again.
+        Some(_) => {
+            hub.told_of.remove(commit);
+            false
+        }
+        None => false,
+    })
 }
 
 /// Tells the user what happened.
@@ -278,6 +309,7 @@ impl Hub {
             tests_asked: HashSet::new(),
             exchanges: HashMap::new(),
             exchanges_asked: HashSet::new(),
+            told_of: HashMap::new(),
             servers: BTreeMap::new(),
             reveal: None,
             lost_since: None,

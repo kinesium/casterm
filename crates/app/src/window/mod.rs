@@ -21,6 +21,7 @@ mod pictured;
 mod places;
 mod sessions;
 mod sidebar;
+mod standings;
 pub mod text_scale;
 pub mod theme;
 pub mod tiles;
@@ -70,6 +71,7 @@ pub fn open(folder: Option<PathBuf>) -> Result<()> {
         commands::bind(&config, cx);
         menus::show(cx);
         Hub::start(cx);
+        standings::start(cx);
         for fault in theme::read(cx) {
             eprintln!("{fault}");
         }

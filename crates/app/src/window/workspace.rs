@@ -4,13 +4,14 @@ use std::collections::HashMap;
 use std::path::Path;
 use std::time::{Duration, Instant};
 
+use casterm_git::github::{CheckState, Listed};
 use casterm_http::answers;
 use casterm_proto::debugger::Program;
 use casterm_proto::http::{self, Exchange};
 use casterm_proto::request::{Browse, Debugging, Kind, NewAgent as StartAgent, NewReview, Open};
 use casterm_proto::testing::{Outcome, TestState};
 use casterm_proto::{
-    AgentState, Ask, Event, Pane, PaneId, Request, Session, SessionId, Side, State, Tab, TabId, paths,
+    AgentState, Ask, Event, Pane, PaneContent, PaneId, Request, Session, SessionId, Side, State, Tab, TabId, paths,
 };
 use gpui_kit::component::notification::Notification;
 use gpui_kit::component::{ActiveTheme, WindowExt};
@@ -33,6 +34,7 @@ use super::island::{Around, Island, Mode, Note};
 use super::marks;
 use super::motion::{self, fade};
 use super::sidebar::{Bar, Sidebars};
+use super::standings;
 use super::text_scale::TextScale;
 use super::theme::{self, ActiveTones};
 use super::tiles::{Drawn, GAP, Resizing, space_in};
@@ -231,6 +233,7 @@ impl Workspace {
             HubEvent::Tested(tests) => self.tested(tests, window, cx),
             HubEvent::Exchanged(root, exchange) => self.exchanged(root, exchange, cx),
             HubEvent::Checked { pane, words, is_bad } => self.checked(*pane, words, *is_bad, window, cx),
+            HubEvent::Judged { session, pull } => self.judged(*session, pull, window, cx),
             HubEvent::Choose { title, places } => {
                 self.find(Mode::Places { title, places: places.clone() }, window, cx);
             }
@@ -382,6 +385,26 @@ impl Workspace {
         }
         let note = if is_bad { Note::failure(words.to_owned()) } else { Note::done(words.to_owned()) };
         self.say(note.offering("Show", move |_, cx| windows::go_to(pane, cx)), cx);
+    }
+
+    /// Tells how the checks of the pull request of a session's branch went, unless the user looks at it.
+    fn judged(&self, id: SessionId, pull: &Listed, window: &mut Window, cx: &mut Context<Self>) {
+        let state = state(cx);
+        let Some(session) = state.session(id) else { return };
+        let words = format!("{} #{}: {}", session.name, pull.number, standings::words(pull));
+        let address = pull.url.clone();
+        let show = move |cx: &mut App| open_pull(id, &address, cx);
+        let shows = show.clone();
+        tell_elsewhere(&words, &pull.title, window, cx, move |_, cx| shows(cx));
+        let is_it =
+            |pane: &PaneId| state.panes[pane].content == PaneContent::PullRequests { number: Some(pull.number) };
+        let is_shown = |(here, tab): (&Session, &Tab)| here.id == id && tab.layout.panes().iter().any(is_it);
+        if self.here(&state, cx).is_some_and(is_shown) {
+            return;
+        }
+        let is_bad = pull.checks.is_some_and(CheckState::is_bad);
+        let note = if is_bad { Note::failure(words) } else { Note::done(words) };
+        self.say(note.offering("Show", move |_, cx| show(cx)), cx);
     }
 
     /// Has the debugger do something with the program of the session.
@@ -802,6 +825,16 @@ fn told(pane: Option<PaneId>, title: &str, body: &str) -> Note {
 fn stepped<'a, T>(all: &[&'a T], by: isize, is_here: impl Fn(&T) -> bool) -> Option<&'a T> {
     let at = all.iter().position(|it| is_here(it))?;
     all.get((at as isize + by).rem_euclid(all.len() as isize) as usize).copied()
+}
+
+/// Shows a pull request in the session whose branch it is of, beside what the user has open there.
+pub fn open_pull(session: SessionId, address: &str, cx: &mut App) {
+    let state = state(cx);
+    let Some(session) = state.session(session) else { return };
+    let pane = state.tab(session.active_tab).map(|tab| tab.active_pane);
+    // From the session's folder, which is of the repository wherever a terminal went since.
+    let (target, cwd) = (address.to_owned(), Some(session.root.clone()));
+    windows::open(Request::Open { target, line: None, pane, cwd, background: false }, cx);
 }
 
 pub fn rename_tab(id: TabId, cx: &mut App) {

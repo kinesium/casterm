@@ -275,8 +275,9 @@ mod tests {
 
     fn listed(number: u64, head: &str, own: bool) -> Listed {
         serde_json::from_value(json!({
-            "number": number, "title": format!("Title {number}"), "state": "OPEN", "draft": false,
-            "author": { "login": if own { "me" } else { "ana" } }, "head": head, "base": "main", "fork": false,
+            "number": number, "url": "", "title": format!("Title {number}"), "state": "OPEN", "draft": false,
+            "author": { "login": if own { "me" } else { "ana" } }, "head": head, "commit": "a", "base": "main",
+            "fork": false,
             "updated": "2026-12-27T10:00:00Z", "own": own, "comments": 0, "checks": null, "opinions": { "nodes": [] },
         }))
         .unwrap()

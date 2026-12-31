@@ -225,6 +225,7 @@ From above they step aside, since every session is in view then.
 ### The sessions
 
 - **Sessions**: each is its mark with its name and its branch, and its agents hang from that on a line.
+  Where the branch has a pull request, its number stands at the end of the line, with the sign of its checks while it is open, and of what became of it after.
   The marks and the lines say where one session ends and the next begins, so they lie on the glass without a surface of their own.
   One plate lies under the row the user is in, and goes with them to the next.
   An agent that asks has its question there in amber, with the answers.
