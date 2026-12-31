@@ -722,7 +722,10 @@ impl Workspace {
                 this.find(Mode::Tabs { moved: tab.id }, window, cx)
             };
             TabToWindow => |this, _window, cx| if let Some((_, tab)) = this.here(&state(cx), cx) {
-                windows::open_for(Carried::Tab(tab.id), None, cx)
+                match windows::tabs_of(this.window, cx) {
+                    [_] => this.say(Note::new("It has this window for itself already"), cx),
+                    _ => windows::open_for(Carried::Tab(tab.id), None, cx),
+                }
             };
             TabToOtherWindow => |this, _window, cx| if let Some((_, tab)) = this.here(&state(cx), cx) {
                 match windows::before(this.window, cx) {

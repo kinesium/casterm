@@ -480,7 +480,8 @@ pub fn open_for(what: Carried, at: Option<Point<Pixels>>, cx: &mut App) {
             return;
         }
         let as_it_was = |it: &mut Workspace, window: &mut Window, _: &mut Context<Workspace>| {
-            (window.bounds().size, it.strip.held_at(), it.sidebars.bars.closed())
+            // Of one that fills the screen, it is the size it had before.
+            (window.window_bounds().get_bounds().size, it.strip.held_at(), it.sidebars.bars.closed())
         };
         let Some((size, by, bars)) = from.update(cx, as_it_was) else { return };
         let frame = at.map(|at| Frame::held(at, by, size, cx));
