@@ -126,7 +126,7 @@ impl Workspace {
             at = end + APART;
         }
         // One piece that goes from row to row, below the words of all of them.
-        let plate = here.map(|here| glide("plate", here, None, motion::SHEET, window, cx));
+        let plate = here.map(|here| glide("users-row", here, None, motion::SHEET, window, cx));
         let plate = plate.map(|at| placed(at).rounded(CORNER).bg(tones.select.opacity(0.75)));
         let count = agents_of(&state).len();
         let view = |id: &'static str, view: View, count: Option<usize>| {

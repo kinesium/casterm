@@ -196,7 +196,8 @@ impl Look {
             ("failed", page.failed.light.hex()),
             ("over", page.hover.hex()),
             ("over-more", page.select.hex()),
-            ("well", page.hollow.hex()),
+            // On the phone it lies on cards too, where white would not show.
+            ("well", if page.dark { page.hollow } else { page.hover }.hex()),
             ("line", page.line.hex()),
             ("plus", page.done.ink.hex()),
             ("minus", page.failed.ink.hex()),

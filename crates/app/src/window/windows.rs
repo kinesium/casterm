@@ -171,7 +171,7 @@ pub fn start(folder: Option<PathBuf>, file: PathBuf, cx: &mut App) {
     cx.subscribe(&Hub::of(cx), |_, event, cx| match event {
         HubEvent::State => follow(cx),
         // It knows nothing yet of the colors programs are to have.
-        HubEvent::Connected => theme::tell_daemon(cx),
+        HubEvent::Connected => theme::tell_again(cx),
         HubEvent::Daemon(Event::Ask { id, request }) => answer(*id, request, cx),
         // Said once, where the user sees it.
         event => {

@@ -35,20 +35,20 @@ struct Group {
 const GROUPS: [Group; 2] = [
     Group {
         wide: 520.0,
-        sparks: 11,
-        size: (7.0, 12.0),
+        sparks: 14,
+        size: (8.0, 14.0),
         climbs: (260.0, 820.0),
         takes: (15.0, 26.0),
-        bright: 0.62,
+        bright: 0.75,
         apart: 6.1,
     },
     Group {
         wide: 680.0,
-        sparks: 6,
-        size: (13.0, 24.0),
+        sparks: 8,
+        size: (16.0, 30.0),
         climbs: (420.0, 1100.0),
         takes: (12.0, 21.0),
-        bright: 0.9,
+        bright: 1.0,
         apart: 4.3,
     },
 ];
@@ -65,7 +65,7 @@ pub fn kindled(color: Color, window: CGSize, moves: bool) -> Retained<CALayer> {
     all.setFrame(CGRect { origin: CGPoint { x: 0.0, y: 0.0 }, size: window });
     all.setAutoresizingMask(CAAutoresizingMask::LayerWidthSizable | CAAutoresizingMask::LayerHeightSizable);
     let color = color.at(1.0);
-    for (place, reach, share, breath) in [(0.18, 0.5, 0.3, 7.0), (0.62, 0.42, 0.2, 9.4), (0.96, 0.38, 0.3, 11.8)] {
+    for (place, reach, share, breath) in [(0.18, 0.5, 0.4, 7.0), (0.62, 0.42, 0.28, 9.4), (0.96, 0.38, 0.4, 11.8)] {
         all.addSublayer(&glow(color, window, (place, reach), share, moves.then_some(breath)));
     }
     let picture = picture_of(&spark(color), PICTURE, true);
@@ -181,10 +181,10 @@ fn risen(group: &Group, chance: &mut fastrand::Rng) -> Retained<CALayer> {
     one
 }
 
-/// The picture of a spark: white hot in the middle, and in the color of the embers around that.
+/// The picture of a spark: gold and nearly white in the middle, and in the color of the embers around that.
 fn spark(color: Color) -> Vec<u8> {
     let middle = (PICTURE as f64 - 1.0) / 2.0;
-    let hot = color.mixed(Color::WHITE, 0.72);
+    let hot = color.turned(28.0).mixed(Color::WHITE, 0.55);
     let pixels = (0..PICTURE * PICTURE).flat_map(|at| {
         let away = ((at % PICTURE) as f64 - middle).hypot((at / PICTURE) as f64 - middle) / middle;
         let (core, halo) = ((-(away / 0.2).powi(2)).exp(), (-(away / 0.44).powi(2)).exp() * (1.0 - away).max(0.0));

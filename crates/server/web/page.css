@@ -31,7 +31,7 @@
     --ink: #0e141ef2; --soft: #0e141ed1; --label: #0e141eb8;
     --cool: #0e141ef2; --cool-soft: #0e141ed1; --cool-label: #0e141eb8;
     --blocked: #f2a635; --blocked-ink: #7e4000; --working: #0073af; --done: #006235; --failed: #a51f1b;
-    --over: #1018240f; --over-more: #1018241a; --well: #ffffff9e; --line: #10182417;
+    --over: #1018240f; --over-more: #1018241a; --well: #1018240f; --line: #10182417;
     --plus: #006235; --minus: #a51f1b; --change: #00579a;
     --yes: linear-gradient(#f2a635, #f2a635); --yes-ink: #211201;
     --shadow: 0 1px 1px #1018240f, 0 10px 26px -10px #10182433; --glow: 46%; --lamp-strength: 30%; --dims: #10182440;

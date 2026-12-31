@@ -146,8 +146,8 @@ impl Island {
     ) {
         let mut config = cx.global::<Config>().clone();
         change(&mut config.window);
+        cx.set_global(config.clone());
         theme::apply(&config, Some(window), cx);
-        cx.set_global(config);
         cx.refresh_windows();
         let Some(looks) = self.looks() else { return };
         looks.changed.extend(written);

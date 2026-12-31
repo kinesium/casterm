@@ -27,6 +27,12 @@ struct Known(Themes);
 
 impl Global for Known {}
 
+/// What the daemon was told of the colors last.
+#[derive(PartialEq)]
+struct Told(Vec<Request>);
+
+impl Global for Told {}
+
 /// The hue of the session the user is in, which some themes give to the glass.
 #[derive(Default)]
 struct Hue(Option<f64>);
@@ -79,16 +85,13 @@ pub fn apply(config: &Config, window: Option<&Window>, cx: &mut App) {
         Ok(theme) => theme,
         Err(error) => return eprintln!("the theme {} is broken: {error}", look.theme.id),
     };
-    let is_another = cx.try_global::<Look>().is_none_or(|last| last.theme != look.theme);
     cx.set_global(look);
     KitTheme::update(cx, |current| current.apply_config(&Rc::new(kit)));
-    if is_another {
-        tell_daemon(cx);
-    }
+    tell_daemon(cx);
 }
 
-/// Tells the daemon the colors that programs ask for and that the page of remote control has.
-pub fn tell_daemon(cx: &mut App) {
+/// Tells the daemon the colors that programs ask for and that the page of remote control has, if they are others.
+fn tell_daemon(cx: &mut App) {
     let config = cx.global::<Config>().window.clone();
     let page = |name: &str, usual: &str| {
         let themes = known(cx);
@@ -97,8 +100,17 @@ pub fn tell_daemon(cx: &mut App) {
     };
     let usual = super::config::Window::default();
     let (dark, light) = (page(&config.theme, &usual.theme), page(&config.light_theme, &usual.light_theme));
-    request(Request::Colors(terminal_colors(cx).clone()), cx);
-    request(Request::Page { dark, light }, cx);
+    let told = Told(vec![Request::Colors(terminal_colors(cx).clone()), Request::Page { dark, light }]);
+    if cx.try_global::<Told>() != Some(&told) {
+        cx.set_global(told);
+        tell_again(cx);
+    }
+}
+
+/// Tells a daemon that knows nothing yet.
+pub fn tell_again(cx: &mut App) {
+    let told = cx.try_global::<Told>().map(|told| told.0.clone()).unwrap_or_default();
+    told.into_iter().for_each(|colors| request(colors, cx));
 }
 
 /// The hue of the session the user is in.

@@ -108,8 +108,8 @@ fn watch_config(cx: &mut App) {
         Ok(config) => {
             commands::bind(&config, cx);
             menus::show(cx);
+            cx.set_global(config.clone());
             theme::apply(&config, None, cx);
-            cx.set_global(config);
             cx.refresh_windows();
         }
         Err(error) => hub::fail(error, cx),
