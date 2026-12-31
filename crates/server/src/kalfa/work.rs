@@ -651,6 +651,7 @@ mod tests {
             progress: None,
             since: 0,
             resume: None,
+            limit: None,
         };
         let pane = |id, agent| Pane {
             id,

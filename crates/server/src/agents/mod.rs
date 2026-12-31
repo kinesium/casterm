@@ -37,6 +37,7 @@ impl Core {
         agent.message = report.message;
         agent.progress = report.progress;
         agent.resume = report.resume.or(agent.resume.take());
+        agent.limit = report.limit;
         self.changed();
         self.agent_is(id, report.state);
         // It may write nothing after this, and what waits for the end of its turn is given once it is looked at.
@@ -211,5 +212,6 @@ fn idle(name: &str) -> Agent {
         progress: None,
         since: now(),
         resume: None,
+        limit: None,
     }
 }

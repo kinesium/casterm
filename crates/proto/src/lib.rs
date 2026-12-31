@@ -24,7 +24,7 @@ pub mod terminal;
 pub mod testing;
 pub mod words;
 
-pub use agent::{Agent, AgentState, Ask};
+pub use agent::{Agent, AgentState, Ask, Limit};
 pub use event::{Event, Reply};
 pub use layout::{Axis, Layout, Side};
 pub use location::Location;

@@ -548,6 +548,7 @@ mod tests {
             progress: None,
             since: 0,
             resume: Some(words.iter().map(|word| (*word).to_owned()).collect()),
+            limit: None,
         };
         assert_eq!(file_of(&agent(&["castro", "--session", "/a/b.jsonl"])), Some("/a/b.jsonl".into()));
         assert_eq!(file_of(&agent(&["castro", "--session", "01a2"])), None);

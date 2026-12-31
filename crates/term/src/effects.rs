@@ -153,6 +153,7 @@ impl OnProgramStatus for Collector {
             message: said(report.message()).or_else(|| said(report.title())),
             progress: report.progress(),
             resume: None,
+            limit: None,
         })));
     }
 }
