@@ -2,7 +2,7 @@
 
 use casterm_git::github::{CheckState, OpinionState, PullState};
 use gpui_kit::assets::IconName;
-use gpui_kit::component::{ActiveTheme, Icon};
+use gpui_kit::component::Icon;
 use gpui_kit::*;
 
 use crate::window::theme::ActiveTones;
@@ -15,22 +15,22 @@ fn sign(icon: IconName, color: Hsla) -> Icon {
 }
 
 pub fn of_pull(state: PullState, is_draft: bool, cx: &App) -> Icon {
-    let theme = cx.theme();
+    let tones = cx.tones();
     match state {
         PullState::Open if is_draft => sign(IconName::GitPullRequestDraft, cx.tones().ink.faint),
-        PullState::Open => sign(IconName::GitPullRequest, theme.success),
-        PullState::Merged => sign(IconName::GitMerge, theme.magenta),
-        PullState::Closed => sign(IconName::GitPullRequestClosed, theme.danger),
+        PullState::Open => sign(IconName::GitPullRequest, tones.done.ink),
+        PullState::Merged => sign(IconName::GitMerge, tones.unsaved),
+        PullState::Closed => sign(IconName::GitPullRequestClosed, tones.failed.ink),
     }
 }
 
 pub fn of_check(state: CheckState, cx: &App) -> Icon {
-    let (theme, faint) = (cx.theme(), cx.tones().ink.faint);
+    let (tones, faint) = (cx.tones(), cx.tones().ink.faint);
     match state {
-        CheckState::Passed => sign(IconName::CircleCheck, theme.success),
-        CheckState::Failed => sign(IconName::CircleX, theme.danger),
-        CheckState::Cancelled => sign(IconName::CircleSlash, theme.danger),
-        CheckState::Runs => sign(IconName::LoaderCircle, theme.info),
+        CheckState::Passed => sign(IconName::CircleCheck, tones.done.ink),
+        CheckState::Failed => sign(IconName::CircleX, tones.failed.ink),
+        CheckState::Cancelled => sign(IconName::CircleSlash, tones.failed.ink),
+        CheckState::Runs => sign(IconName::LoaderCircle, tones.works.ink),
         CheckState::Waits => sign(IconName::CircleDashed, faint),
         CheckState::Skipped => sign(IconName::CircleMinus, faint),
     }
@@ -39,8 +39,8 @@ pub fn of_check(state: CheckState, cx: &App) -> Icon {
 /// What someone thinks of a pull request; nothing where that decides nothing.
 pub fn of_opinion(state: OpinionState, cx: &App) -> Option<Icon> {
     match state {
-        OpinionState::Approved => Some(sign(IconName::ThumbsUp, cx.theme().success)),
-        OpinionState::ChangesRequested => Some(sign(IconName::FilePen, cx.theme().danger)),
+        OpinionState::Approved => Some(sign(IconName::ThumbsUp, cx.tones().done.ink)),
+        OpinionState::ChangesRequested => Some(sign(IconName::FilePen, cx.tones().failed.ink)),
         _ => None,
     }
 }

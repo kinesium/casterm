@@ -3,9 +3,9 @@
 
 use std::path::Path;
 
+use crate::window::theme::ActiveTones;
 use casterm_proto::testing::{Outcome, TestState, Tested, Tests};
 use gpui_kit::assets::IconName;
-use gpui_kit::component::ActiveTheme;
 use gpui_kit::*;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -40,12 +40,12 @@ impl Sign {
     }
 
     pub fn color(self, cx: &App) -> Hsla {
-        let theme = cx.theme();
+        let tones = cx.tones();
         match self {
-            Self::Runs => theme.info,
-            Self::Became(Outcome::Passed) => theme.success,
-            Self::Became(Outcome::Failed) => theme.danger,
-            Self::Became(Outcome::Skipped) => theme.muted_foreground,
+            Self::Runs => tones.works.ink,
+            Self::Became(Outcome::Passed) => tones.done.ink,
+            Self::Became(Outcome::Failed) => tones.failed.ink,
+            Self::Became(Outcome::Skipped) => tones.ink.faint,
         }
     }
 }

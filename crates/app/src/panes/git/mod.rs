@@ -17,7 +17,7 @@ use casterm_proto::PaneId;
 use gpui_kit::assets::IconName;
 use gpui_kit::base::ElementExt as _;
 use gpui_kit::component::input::{InputEvent, InputState, TextareaState};
-use gpui_kit::component::{ActiveTheme, Sizable, button::*, h_flex, v_flex};
+use gpui_kit::component::{Sizable, button::*, h_flex, v_flex};
 use gpui_kit::*;
 
 use crate::panes::patch::Patch;
@@ -338,7 +338,7 @@ impl GitPane {
                 .px_3()
                 .py_1()
                 .gap_2()
-                .bg(cx.theme().warning.opacity(0.14))
+                .bg(cx.tones().asks.ink.opacity(0.14))
                 .child(div().flex_1().child(words))
                 .child(finish("Continue", false))
                 .child(finish("Abort", true)),

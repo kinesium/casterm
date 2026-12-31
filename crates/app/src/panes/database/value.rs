@@ -1,13 +1,13 @@
 //! A value with room for all of it, such as a text of many lines or JSON, below the rows it is from.
 
-use gpui_kit::component::input::{Editor, EditorState};
+use gpui_kit::component::input::EditorState;
 use gpui_kit::component::{h_flex, v_flex};
 use gpui_kit::*;
 use serde_json::Value;
 
 use super::DatabasePane;
 use super::grid::Grid;
-use crate::ui::{Pill, pill};
+use crate::ui::{Pill, code, in_well, pill};
 use crate::window::commands::{RunStatement, chord_of};
 use crate::window::theme::ActiveTones;
 
@@ -76,7 +76,7 @@ impl DatabasePane {
         });
         let close = pill("close-value", "Close", Pill::Soft)
             .on_click(cx.listener(|this, _, window, cx| this.close_whole(window, cx)));
-        let editor = Editor::new(&whole.editor).h_full().appearance(false).bordered(false).readonly(!whole.is_open);
+        let editor = in_well(code(&whole.editor, cx).h_full().readonly(!whole.is_open), cx);
         Some(
             v_flex()
                 .flex_none()

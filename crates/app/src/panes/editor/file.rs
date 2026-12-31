@@ -10,7 +10,6 @@ use casterm_lang::text::{self, Form};
 use casterm_proto::debugger::DebuggerState;
 use casterm_proto::location::Selection;
 use casterm_proto::{Location, paths};
-use gpui_kit::component::ActiveTheme;
 use gpui_kit::component::input::{
     EditorState, GutterColumn, GutterDecoration, GutterDecorationCollection, InputEvent, LineDecorationCollection,
     RopeExt, TabSize,
@@ -23,6 +22,7 @@ use super::intelligence::Intelligence;
 use super::marks::{Change, DebugMarks, Marks, changes};
 use super::places;
 use crate::window::hub::Hub;
+use crate::window::theme::ActiveTones;
 
 pub struct OpenFile {
     pub path: PathBuf,
@@ -483,14 +483,14 @@ impl TextFile {
                 let text = editor.read(cx).text().clone();
                 let rows = text.len_lines(ropey::LineType::LF_CR);
                 let at = |row: usize| text.line_start_offset(row.min(rows.saturating_sub(1)));
-                let theme = cx.theme();
+                let tones = cx.tones();
                 let marked = found
                     .into_iter()
                     .map(|(rows, change)| {
                         let color = match change {
-                            Change::Added => theme.success,
-                            Change::Modified => theme.info,
-                            Change::Removed => theme.danger,
+                            Change::Added => tones.done.ink,
+                            Change::Modified => tones.works.ink,
+                            Change::Removed => tones.failed.ink,
                         };
                         GutterDecoration::new(at(rows.start)..at(rows.end)).with_color(color)
                     })

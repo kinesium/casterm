@@ -5,7 +5,7 @@ use casterm_git::github::{Comment, GitHub, Lines, OpinionState, Pull, Thread, Tr
 use gpui_kit::assets::IconName;
 use gpui_kit::component::input::{InputEvent, Textarea, TextareaState};
 use gpui_kit::component::text::TextView;
-use gpui_kit::component::{ActiveTheme, Icon, h_flex, v_flex};
+use gpui_kit::component::{Icon, h_flex, v_flex};
 use gpui_kit::prelude::FluentBuilder;
 use gpui_kit::*;
 use serde::{Deserialize, Serialize};
@@ -168,7 +168,7 @@ impl PullPage {
         let tones = *cx.tones();
         let id = comment.id.clone();
         let unsent = comment.is_unsent().then(|| {
-            h_flex().gap(px(4.0)).child(div().text_color(cx.theme().blue).child("not sent yet")).child(
+            h_flex().gap(px(4.0)).child(div().text_color(cx.tones().modified).child("not sent yet")).child(
                 icon_button(SharedString::from(format!("take-back-{id}")), IconName::X, "Take it back")
                     .size(px(20.0))
                     .on_click(cx.listener(move |this, _, _, cx| {
@@ -222,11 +222,11 @@ impl PullPage {
         });
         let around = (!is_in_place && !is_folded).then(|| {
             let hunk = thread.comments.first().map(|first| first.hunk.clone()).unwrap_or_default();
-            let theme = cx.theme();
+            let tones = cx.tones();
             let lines = last_lines(&hunk).map(|line| {
                 let color = match line.chars().next() {
-                    Some('+') => theme.success.opacity(0.13),
-                    Some('-') => theme.danger.opacity(0.13),
+                    Some('+') => tones.done.ink.opacity(0.13),
+                    Some('-') => tones.failed.ink.opacity(0.13),
                     _ => transparent_black(),
                 };
                 div().px(px(9.0)).bg(color).truncate().child(line.replace('\t', "    "))

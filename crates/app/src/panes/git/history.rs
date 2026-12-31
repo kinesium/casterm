@@ -5,7 +5,7 @@ use casterm_proto::Request;
 use casterm_proto::request::NewReview;
 use gpui_kit::component::input::Input;
 use gpui_kit::component::menu::{ContextMenuExt, PopupMenuItem};
-use gpui_kit::component::{ActiveTheme, Sizable, h_flex, v_flex};
+use gpui_kit::component::{Sizable, h_flex, v_flex};
 use gpui_kit::*;
 
 use super::GitPane;
@@ -19,8 +19,9 @@ const LANE: Pixels = px(14.0);
 const LANES: usize = 12;
 
 fn lane_color(index: usize, cx: &App) -> Hsla {
-    let theme = cx.theme();
-    [theme.primary, theme.blue, theme.green, theme.magenta, theme.yellow, theme.cyan, theme.red][index % 7]
+    let tones = cx.tones();
+    [tones.accent, tones.modified, tones.done.ink, tones.unsaved, tones.asks.ink, tones.works.ink, tones.failed.ink]
+        [index % 7]
 }
 
 impl GitPane {
@@ -51,10 +52,10 @@ impl GitPane {
         let active = self.commit.as_ref().is_some_and(|shown| shown.hash == commit.hash);
         let refs = commit.refs.iter().filter(|name| !name.ends_with("/HEAD")).take(4).map(|name| {
             let (name, color) = match (name.strip_prefix("HEAD -> "), name.strip_prefix("tag: ")) {
-                (Some(branch), _) => (branch, cx.theme().primary),
-                (_, Some(tag)) => (tag, cx.theme().yellow),
-                _ if name.contains('/') => (name.as_str(), cx.theme().muted_foreground),
-                _ => (name.as_str(), cx.theme().info),
+                (Some(branch), _) => (branch, cx.tones().accent),
+                (_, Some(tag)) => (tag, cx.tones().asks.ink),
+                _ if name.contains('/') => (name.as_str(), cx.tones().ink.faint),
+                _ => (name.as_str(), cx.tones().works.ink),
             };
             div()
                 .flex_none()
@@ -80,7 +81,7 @@ impl GitPane {
                     .flex_none()
                     .max_w(px(130.0))
                     .truncate()
-                    .text_color(cx.theme().muted_foreground)
+                    .text_color(cx.tones().ink.faint)
                     .child(commit.author.clone()),
             )
             .child(
@@ -165,7 +166,7 @@ impl GitPane {
                             .p_3()
                             .gap_1()
                             .child(div().child(commit.message.clone()))
-                            .child(div().text_xs().text_color(cx.theme().muted_foreground).child(who)),
+                            .child(div().text_xs().text_color(cx.tones().ink.faint).child(who)),
                     )
                     .children(self.patch.file_rows(cx)),
             )

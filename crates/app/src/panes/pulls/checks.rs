@@ -8,7 +8,7 @@ use gpui_kit::assets::IconName;
 use gpui_kit::base::ElementExt as _;
 use gpui_kit::component::input::{EditorState, Position, TextDecoration};
 use gpui_kit::component::text::TextView;
-use gpui_kit::component::{ActiveTheme, h_flex, v_flex};
+use gpui_kit::component::{h_flex, v_flex};
 use gpui_kit::prelude::FluentBuilder;
 use gpui_kit::*;
 
@@ -173,13 +173,13 @@ impl ChecksView {
         if self.log.as_ref().is_some_and(|log| log.of == of) {
             return;
         }
-        let (theme, tones) = (cx.theme(), cx.tones());
+        let tones = cx.tones();
         let color = |mark| match mark {
             Mark::Plain => None,
             Mark::Title => Some(tones.ink.text),
-            Mark::Command => Some(theme.blue),
-            Mark::Warning => Some(theme.warning),
-            Mark::Error => Some(theme.danger),
+            Mark::Command => Some(tones.modified),
+            Mark::Warning => Some(tones.asks.ink),
+            Mark::Error => Some(tones.failed.ink),
         };
         let (mut text, mut colors) = (String::new(), Vec::new());
         for line in lines {

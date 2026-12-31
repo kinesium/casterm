@@ -162,6 +162,6 @@ impl Render for ProposalPane {
             .on_action(cx.listener(|this, _: &NextChange, window, cx| this.inline.go(true, window, cx)))
             .on_action(cx.listener(|this, _: &PreviousChange, window, cx| this.inline.go(false, window, cx)))
             .child(self.render_bar(cx))
-            .child(div().flex_1().min_h_0().child(self.inline.render(font.into(), size)))
+            .child(div().flex_1().min_h_0().child(self.inline.render(font.into(), size, cx)))
     }
 }

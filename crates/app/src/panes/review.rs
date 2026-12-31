@@ -10,7 +10,7 @@ use casterm_proto::{PaneId, Request};
 use gpui_kit::assets::IconName;
 use gpui_kit::base::ElementExt as _;
 use gpui_kit::component::diff::{DiffFile, DiffLineRange, DiffSide};
-use gpui_kit::component::{ActiveTheme, Disableable, Sizable, button::*, h_flex, v_flex};
+use gpui_kit::component::{Disableable, Sizable, button::*, h_flex, v_flex};
 use gpui_kit::*;
 
 use super::patch::{Patch, count, covered, these_lines};
@@ -302,7 +302,7 @@ impl ReviewPane {
                 let (index, this) = (index as usize, marked.clone());
                 let is_gone = gone.contains(&index);
                 let icon = if is_gone { IconName::Check } else { IconName::Undo2 };
-                let color = if is_gone { cx.tones().ink.faint } else { cx.theme().primary };
+                let color = if is_gone { cx.tones().ink.faint } else { cx.tones().accent };
                 icon_button("revert", icon, marker.label().clone())
                     .color(color)
                     .disabled(is_gone)

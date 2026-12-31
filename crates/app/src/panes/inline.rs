@@ -7,15 +7,16 @@ use std::path::{Path, PathBuf};
 use std::rc::Rc;
 
 use casterm_lang::text::differences;
-use gpui_kit::component::ActiveTheme;
 use gpui_kit::component::highlighter::SyntaxHighlighter;
 use gpui_kit::component::input::{
-    Editor, EditorState, LineDecoration, LineDecorationCollection, LineDecorationProvider, Rope, Spacer, SpacerProvider,
+    EditorState, LineDecoration, LineDecorationCollection, LineDecorationProvider, Rope, Spacer, SpacerProvider,
 };
 use gpui_kit::*;
 
 use super::code::{Line, styled};
 use super::editor::{editor_for, highlight_of, wraps};
+use crate::ui::code;
+use crate::window::theme::ActiveTones;
 
 pub struct Inline {
     pub editor: Entity<EditorState>,
@@ -116,7 +117,7 @@ impl Inline {
         }
     }
 
-    pub fn render(&self, font: SharedString, size: Pixels) -> impl IntoElement + use<> {
+    pub fn render(&self, font: SharedString, size: Pixels, cx: &App) -> impl IntoElement + use<> {
         let style = TextStyle { font_family: font.clone(), font_size: size.into(), ..TextStyle::default() };
         let (measured, drawn) = (self.editor.clone(), self.editor.clone());
         let (measuring, drawing, wanted) = (self.marks.clone(), self.marks.clone(), self.wanted.clone());
@@ -124,9 +125,7 @@ impl Inline {
         div()
             .relative()
             .size_full()
-            .child(
-                Editor::new(&self.editor).h_full().appearance(false).bordered(false).font_family(font).text_size(size),
-            )
+            .child(code(&self.editor, cx).h_full().font_family(font).text_size(size))
             // After the editor, whose rows are in their places by then.
             .child(
                 canvas(
@@ -240,7 +239,7 @@ impl Marks {
         let state = editor.read(cx);
         let (Some(row_height), Some(start)) = (state.line_height(), state.text_origin_offset()) else { return };
         let (bounds, width) = (state.input_bounds(), self.wrap_width(state));
-        let style = TextStyle { color: cx.theme().foreground, ..style.clone() };
+        let style = TextStyle { color: cx.tones().ink.text, ..style.clone() };
         let left = bounds.left() + start;
         let clip = Bounds::from_corners(point(left, bounds.top()), bounds.bottom_right());
         let tops: Vec<(&Change, Pixels)> = self
@@ -278,7 +277,7 @@ fn rows(line: &WrappedLine) -> usize {
 
 impl SpacerProvider for Marks {
     fn spacers(&self, lines: Range<usize>, cx: &App) -> Vec<Spacer> {
-        let tint = cx.theme().danger.opacity(TINT);
+        let tint = cx.tones().failed.ink.opacity(TINT);
         let gone = self.changes.iter().filter(|change| !change.gone.is_empty());
         let spacers = gone.map(|change| match change.new.start {
             row if row < self.rows => Spacer::above(row, change.height.get()),
@@ -290,7 +289,7 @@ impl SpacerProvider for Marks {
 
 impl LineDecorationProvider for Marks {
     fn line_decorations(&self, rows: Range<usize>, cx: &App) -> Vec<LineDecoration> {
-        let tint = cx.theme().success.opacity(TINT);
+        let tint = cx.tones().done.ink.opacity(TINT);
         let new = self.changes.iter().flat_map(|change| change.new.clone()).filter(|row| rows.contains(row));
         new.map(|row| LineDecoration::new(row).with_background(tint)).collect()
     }

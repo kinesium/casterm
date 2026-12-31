@@ -347,7 +347,8 @@ fn controls(theme: &Theme) -> Value {
         ("border", page.line),
         ("input.border", page.rule),
         ("muted.background", page.hover),
-        ("muted.foreground", page.ink.faint),
+        // Also what stands in a field before one types, which may lie in the well or on the island.
+        ("muted.foreground", if page.dark { page.ink.faint } else { Color::polar(0.56, 0.012, 250.0) }),
         ("primary.background", page.accent),
         ("primary.foreground", page.on_accent),
         ("secondary.background", page.ink.text.at(0.11)),

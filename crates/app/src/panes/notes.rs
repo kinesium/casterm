@@ -6,14 +6,15 @@ use std::time::Duration;
 use casterm_paper::notes::{self, Note};
 use casterm_proto::paths;
 use gpui_kit::assets::IconName;
-use gpui_kit::component::input::{Editor, EditorState, InputEvent};
-use gpui_kit::component::{ActiveTheme, Icon, Sizable, button::*, h_flex, v_flex};
+use gpui_kit::component::input::{EditorState, InputEvent};
+use gpui_kit::component::{Icon, Sizable, button::*, h_flex, v_flex};
 use gpui_kit::*;
 
 use super::editor::document;
-use crate::ui::{Looks, icon_button, nothing};
+use crate::ui::{Looks, code, icon_button, nothing};
 use crate::window::commands::{EDITOR, TogglePreview};
 use crate::window::hub::{ask_for_text, fail};
+use crate::window::theme::ActiveTones;
 
 pub struct NotesPane {
     folder: PathBuf,
@@ -164,10 +165,10 @@ impl NotesPane {
             .id(index)
             .px_3()
             .py_2()
-            .rounded(cx.theme().radius)
+            .rounded(px(8.0))
             .choice(active, cx)
             .child(div().truncate().font_weight(FontWeight::MEDIUM).child(note.title.clone()))
-            .child(div().truncate().text_xs().text_color(cx.theme().muted_foreground).child(note.excerpt.clone()))
+            .child(div().truncate().text_xs().text_color(cx.tones().ink.faint).child(note.excerpt.clone()))
             .on_click(cx.listener(move |this, _, window, cx| this.show(&path, window, cx)))
     }
 }
@@ -184,11 +185,7 @@ impl Render for NotesPane {
         let text = match &self.open {
             None => nothing("No notes yet", cx).into_any_element(),
             Some(open) if self.preview => document(open.editor.read(cx).text().to_string()).into_any_element(),
-            Some(open) => div()
-                .size_full()
-                .p_3()
-                .child(Editor::new(&open.editor).h_full().appearance(false).bordered(false))
-                .into_any_element(),
+            Some(open) => div().size_full().p_3().child(code(&open.editor, cx).h_full()).into_any_element(),
         };
         let icon = if self.preview { IconName::Pencil } else { IconName::BookOpen };
         h_flex()

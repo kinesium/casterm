@@ -12,7 +12,7 @@ use casterm_proto::{PaneId, Request, paths};
 use gpui_kit::assets::IconName;
 use gpui_kit::base::ElementExt as _;
 use gpui_kit::component::input::{InputEvent, Textarea, TextareaState};
-use gpui_kit::component::{ActiveTheme, Icon, Sizable, button::*, h_flex, v_flex};
+use gpui_kit::component::{Icon, Sizable, button::*, h_flex, v_flex};
 use gpui_kit::prelude::FluentBuilder;
 use gpui_kit::*;
 
@@ -543,7 +543,7 @@ impl CanvasPane {
                 .rounded_full()
                 .cursor_pointer()
                 .bg(paint::ink(COLORS[index].0, cx))
-                .when(self.color == index, |dot| dot.border_2().border_color(cx.theme().primary))
+                .when(self.color == index, |dot| dot.border_2().border_color(cx.tones().accent))
                 .on_click(cx.listener(move |this, _, _, cx| this.set_color(index, cx)))
         });
         h_flex()

@@ -43,24 +43,24 @@ impl Sign {
     }
 
     pub fn color(self, cx: &App) -> Hsla {
-        let theme = cx.theme();
+        let tones = cx.tones();
         match self {
             Self::Waits => cx.tones().asks.ink,
-            Self::Runs => theme.info,
-            Self::Fine => theme.success,
-            Self::Bad => theme.danger,
-            Self::NotSent => theme.muted_foreground,
+            Self::Runs => tones.works.ink,
+            Self::Fine => tones.done.ink,
+            Self::Bad => tones.failed.ink,
+            Self::NotSent => tones.ink.faint,
         }
     }
 }
 
 pub fn method_color(method: &str, cx: &App) -> Hsla {
-    let theme = cx.theme();
+    let tones = cx.tones();
     match method {
-        "GET" | "HEAD" | "OPTIONS" => theme.green,
-        "POST" | "GRAPHQL" => theme.blue,
-        "PUT" | "PATCH" => theme.magenta,
-        "DELETE" => theme.red,
+        "GET" | "HEAD" | "OPTIONS" => tones.done.ink,
+        "POST" | "GRAPHQL" => tones.modified,
+        "PUT" | "PATCH" => tones.unsaved,
+        "DELETE" => tones.failed.ink,
         _ => cx.tones().ink.soft,
     }
 }

@@ -183,9 +183,7 @@ impl<B: Holds> Render for Lifted<B> {
         let (tones, theme) = (*cx.tones(), cx.theme());
         let board = self.board.read(cx);
         let (icon, words, ground, ink) = match under(board, cx) {
-            Some(Stands::Takes(Some(words))) => {
-                (IconName::ArrowRight, words.into(), theme.primary, theme.primary_foreground)
-            }
+            Some(Stands::Takes(Some(words))) => (IconName::ArrowRight, words.into(), tones.accent, tones.on_accent),
             Some(Stands::Refuses(words)) => (IconName::Ban, words, tones.over, tones.ink.soft),
             _ => (IconName::ArrowRight, SharedString::default(), tones.over, tones.ink.soft),
         };

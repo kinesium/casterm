@@ -13,7 +13,7 @@ use casterm_server::kalfa::work::{self, Becomes, Column, End, Ended, Note, Outco
 use gpui_kit::assets::IconName;
 use gpui_kit::component::input::{Input, InputEvent, InputState, Textarea, TextareaState};
 use gpui_kit::component::menu::{ContextMenuExt, PopupMenuItem};
-use gpui_kit::component::{ActiveTheme, Sizable, h_flex, v_flex};
+use gpui_kit::component::{Sizable, h_flex, v_flex};
 use gpui_kit::*;
 
 use super::held::{self, Hand, Holds, Stands, carried};
@@ -725,7 +725,7 @@ impl Holds for WorkBoard {
                 let color = if waits.is_some() { cx.tones().asks.light } else { cx.tones().ink.faint };
                 let foot = waits.or(since).map(|words| foot(color).child(words));
                 let card = look::card(format!("done-{id}"), ended.title().to_owned(), "", cx);
-                card.text_color(cx.theme().muted_foreground).children(foot)
+                card.text_color(cx.tones().ink.faint).children(foot)
             }
         }
     }

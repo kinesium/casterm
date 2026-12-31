@@ -14,7 +14,7 @@ use gpui_kit::assets::IconName;
 use gpui_kit::component::diff::DiffLinePosition;
 use gpui_kit::component::input::{InputEvent, TextareaState};
 use gpui_kit::component::menu::{DropdownMenu, PopupMenuItem};
-use gpui_kit::component::{ActiveTheme, Icon, Sizable, button::*, h_flex, v_flex};
+use gpui_kit::component::{Icon, Sizable, button::*, h_flex, v_flex};
 use gpui_kit::*;
 
 use super::checks::ChecksView;
@@ -664,7 +664,7 @@ impl PullPage {
             .child(
                 h_flex()
                     .gap(px(7.0))
-                    .child(div().flex_1().min_w_0().truncate().text_color(cx.theme().blue).children(waiting))
+                    .child(div().flex_1().min_w_0().truncate().text_color(cx.tones().modified).children(waiting))
                     .children(judges.then(|| button("Ask for changes", Verdict::AskForChanges, Pill::Soft)))
                     .children(judges.then(|| button("Approve", Verdict::Approve, Pill::Soft)))
                     .child(button(

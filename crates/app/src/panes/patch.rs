@@ -167,7 +167,7 @@ impl Patch {
                 .px_2()
                 .h(px(26.0))
                 .gap_2()
-                .rounded(cx.theme().radius)
+                .rounded(px(8.0))
                 .choice(false, cx)
                 .child(kind_letter(kind, cx))
                 .child(file_name(&path, cx))
@@ -249,10 +249,10 @@ pub fn file_name(path: &str, cx: &App) -> Div {
 /// How a file changed, as a letter in its color. Amber is for agents that ask, so what changed is blue.
 pub fn kind_letter(kind: ChangeKind, cx: &App) -> Div {
     let color = match kind {
-        ChangeKind::Added | ChangeKind::Untracked => cx.theme().success,
-        ChangeKind::Deleted | ChangeKind::Conflicted => cx.theme().danger,
-        ChangeKind::Modified => cx.theme().blue,
-        ChangeKind::Renamed => cx.theme().cyan,
+        ChangeKind::Added | ChangeKind::Untracked => cx.tones().done.ink,
+        ChangeKind::Deleted | ChangeKind::Conflicted => cx.tones().failed.ink,
+        ChangeKind::Modified => cx.tones().modified,
+        ChangeKind::Renamed => cx.tones().works.ink,
     };
     div().flex_none().w(px(12.0)).text_xs().text_color(color).child(kind.letter())
 }

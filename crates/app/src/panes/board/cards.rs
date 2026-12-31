@@ -8,9 +8,9 @@ use casterm_paper::board::{Board, Card, Column};
 use casterm_proto::Request;
 use casterm_proto::request::NewAgent;
 use gpui_kit::assets::IconName;
+use gpui_kit::component::Sizable;
 use gpui_kit::component::input::{Input, InputEvent, InputState, Textarea, TextareaState};
 use gpui_kit::component::menu::{ContextMenuExt, PopupMenuItem};
-use gpui_kit::component::{ActiveTheme, Sizable};
 use gpui_kit::prelude::FluentBuilder;
 use gpui_kit::*;
 
@@ -18,6 +18,7 @@ use super::held::{self, Hand, Holds, Stands, carried};
 use super::{branch_for, look};
 use crate::ui::icon_button;
 use crate::window::hub::{fail, request};
+use crate::window::theme::ActiveTones;
 
 pub struct Cards {
     path: PathBuf,
@@ -200,7 +201,7 @@ impl Cards {
             })
             .on_click(cx.listener(move |this, _, window, cx| this.edit(place, window, cx)));
         carried(shown, dragged, self, cx)
-            .drag_over::<DraggedCard>(|card, _, _, cx| card.border_t_2().border_color(cx.theme().primary))
+            .drag_over::<DraggedCard>(|card, _, _, cx| card.border_t_2().border_color(cx.tones().accent))
             .on_drop(cx.listener(move |this, dragged: &DraggedCard, _, cx| {
                 let from = dragged.from;
                 cx.stop_propagation();
@@ -245,7 +246,7 @@ impl Holds for Cards {
 
     fn face(&self, DraggedCard { from, card }: &DraggedCard, cx: &App) -> Stateful<Div> {
         look::card(format!("card-{}-{}", from.0, from.1), card.title().to_owned(), card.details(), cx)
-            .when(card.done, |it| it.text_color(cx.theme().muted_foreground))
+            .when(card.done, |it| it.text_color(cx.tones().ink.faint))
     }
 
     /// Each takes any card, also its own to its end.

@@ -44,7 +44,7 @@ impl Ground {
     /// What a pane's content lies on.
     pub fn of(kind: Kind) -> Self {
         match kind {
-            Kind::Terminal | Kind::Editor | Kind::Browser => Self::Well,
+            Kind::Terminal | Kind::Editor | Kind::Browser | Kind::Notes | Kind::Review | Kind::Proposal => Self::Well,
             _ => Self::Page,
         }
     }

@@ -11,7 +11,7 @@ use casterm_proto::request::Open;
 use casterm_proto::{PaneId, Request, paths};
 use gpui_kit::assets::IconName;
 use gpui_kit::component::menu::{ContextMenuExt, PopupMenuItem};
-use gpui_kit::component::{ActiveTheme, Icon, Sizable, h_flex, v_flex};
+use gpui_kit::component::{Icon, Sizable, h_flex, v_flex};
 use gpui_kit::*;
 
 use super::hub::request;
@@ -273,10 +273,10 @@ impl Files {
         let name = path.file_name().unwrap_or_default().to_string_lossy().into_owned();
         let change = self.changed.get(&path).copied();
         let color = match change {
-            Some(ChangeKind::Added | ChangeKind::Untracked) => cx.theme().success,
-            Some(ChangeKind::Deleted | ChangeKind::Conflicted) => cx.theme().danger,
-            Some(_) => cx.theme().blue,
-            None if self.touched.contains(&path) => cx.theme().blue.opacity(0.85),
+            Some(ChangeKind::Added | ChangeKind::Untracked) => cx.tones().done.ink,
+            Some(ChangeKind::Deleted | ChangeKind::Conflicted) => cx.tones().failed.ink,
+            Some(_) => cx.tones().modified,
+            None if self.touched.contains(&path) => cx.tones().modified.opacity(0.85),
             None => cx.tones().ink.text,
         };
         let faint = cx.tones().ink.faint;

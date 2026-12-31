@@ -18,9 +18,9 @@ use std::time::Duration;
 use casterm_lang::Language;
 use casterm_proto::{Event, Location, PaneContent, PaneId, Request};
 use gpui_kit::assets::IconName;
-use gpui_kit::component::input::{Editor, GutterColumn, InputHit, InputHitArea};
+use gpui_kit::component::input::{GutterColumn, InputHit, InputHitArea};
 use gpui_kit::component::text::TextView;
-use gpui_kit::component::{ActiveTheme, Icon, Sizable, button::*, h_flex, v_flex};
+use gpui_kit::component::{Icon, Sizable, button::*, h_flex, v_flex};
 use gpui_kit::prelude::FluentBuilder;
 use gpui_kit::*;
 use lsp_types::TextEdit;
@@ -31,7 +31,7 @@ pub use self::file::{editor_for, highlight_of, read, wraps};
 use super::code::Picture;
 use super::requests::choose_environment;
 use super::terminal::letters_at;
-use crate::ui::{Pill, icon_button, nothing, pill};
+use crate::ui::{Pill, code, icon_button, nothing, pill};
 use crate::window::closing::close_pane;
 use crate::window::commands::*;
 use crate::window::config::Config;
@@ -508,7 +508,7 @@ impl EditorPane {
         let id = SharedString::from(file.path.display().to_string());
         let (path, closed) = (file.path.clone(), file.path.clone());
         let unsaved = file.text().is_some_and(|text| text.trouble.is_some()).then(|| {
-            let dot = div().size(px(7.0)).rounded_full().bg(cx.theme().primary);
+            let dot = div().size(px(7.0)).rounded_full().bg(cx.tones().accent);
             dot.group_hover("file", |it| it.invisible())
         });
         let close = icon_button("close", IconName::X, "Close").on_click(cx.listener(move |this, _, window, cx| {
@@ -575,8 +575,8 @@ impl EditorPane {
             )
             .children(self.render_environment(cx))
             .children(self.render_servers(cx))
-            .children(count(IconName::CircleX, errors, cx.theme().danger))
-            .children(count(IconName::TriangleAlert, warnings, cx.theme().warning))
+            .children(count(IconName::CircleX, errors, cx.tones().failed.ink))
+            .children(count(IconName::TriangleAlert, warnings, cx.tones().asks.ink))
             .children(markdown.then(|| {
                 icon_button("preview", if preview { IconName::Pencil } else { IconName::BookOpen }, "Document or text")
                     .on_click(cx.listener(|this, _, window, cx| this.toggle_preview(window, cx)))
@@ -641,9 +641,9 @@ impl EditorPane {
             .px_3()
             .py_1()
             .gap_2()
-            .bg(cx.theme().warning.opacity(0.14))
+            .bg(cx.tones().asks.ink.opacity(0.14))
             .text_sm()
-            .child(Icon::new(IconName::TriangleAlert).small().text_color(cx.theme().warning))
+            .child(Icon::new(IconName::TriangleAlert).small().text_color(cx.tones().asks.ink))
             .child(div().flex_1().child(words))
             .children(buttons)
     }
@@ -657,12 +657,10 @@ impl EditorPane {
                 .size_full()
                 .capture_any_mouse_down(cx.listener(Self::mouse_down))
                 .child(
-                    Editor::new(&text.editor)
+                    code(&text.editor, cx)
                         .context_menu(menu::on(text))
                         .readonly(text.is_only_read)
                         .h_full()
-                        .appearance(false)
-                        .bordered(false)
                         .font_family(config.font.clone())
                         .text_size(cx.global::<TextScale>().code(config)),
                 )

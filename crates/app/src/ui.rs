@@ -1,7 +1,7 @@
 //! What views are made of besides the kit's components: how rows, panels and small buttons look everywhere.
 
 use gpui_kit::assets::IconName;
-use gpui_kit::component::input::{Editor, EditorState};
+use gpui_kit::component::input::{Editor, EditorState, GutterStyle};
 use gpui_kit::component::tooltip::Tooltip;
 use gpui_kit::component::{ActiveTheme, Icon, h_flex, v_flex};
 use gpui_kit::prelude::FluentBuilder;
@@ -242,7 +242,7 @@ pub fn width_of(words: &str, weight: FontWeight, window: &Window, cx: &App) -> P
     let run = TextRun {
         len: words.len(),
         font: Font { weight, ..font(theme.font_family.clone()) },
-        color: theme.foreground,
+        color: cx.tones().ink.text,
         background_color: None,
         underline: None,
         strikethrough: None,
@@ -260,7 +260,7 @@ pub trait Looks: InteractiveElement + Styled + FluentBuilder + Sized {
     /// A panel over what is behind it: a piece of the window's glass.
     fn floating(self, cx: &App) -> Self {
         let (ground, around) = floating(cx);
-        self.rounded(cx.theme().radius_lg).bg(ground).shadow(around).text_color(cx.look().tones(Ground::Glass).ink.text)
+        self.rounded(px(15.0)).bg(ground).shadow(around).text_color(cx.look().tones(Ground::Glass).ink.text)
     }
 }
 
@@ -276,7 +276,7 @@ pub enum Tick {
 
 /// A box to tick.
 pub fn tick(id: impl Into<ElementId>, ticked: Tick, label: impl Into<SharedString>, cx: &App) -> Stateful<Div> {
-    let theme = cx.theme();
+    let tones = cx.tones();
     let mark = match ticked {
         Tick::None => None,
         Tick::Some => Some(IconName::Minus),
@@ -297,8 +297,8 @@ pub fn tick(id: impl Into<ElementId>, ticked: Tick, label: impl Into<SharedStrin
         .rounded(px(5.0))
         .map(|tick| match mark {
             Some(mark) => {
-                let mark = Icon::new(mark).size(px(11.0)).text_color(theme.primary_foreground);
-                tick.bg(theme.primary).child(mark)
+                let mark = Icon::new(mark).size(px(11.0)).text_color(tones.on_accent);
+                tick.bg(tones.accent).child(mark)
             }
             None => tick.border_1().border_color(cx.tones().ink.faint.opacity(0.8)),
         })
@@ -309,9 +309,9 @@ pub fn line_counts(added: usize, removed: usize, cx: &App) -> Div {
     let count = |sign: &str, count: usize, color: Hsla| {
         (count > 0).then(|| div().text_color(color).child(format!("{sign}{count}")))
     };
-    let theme = cx.theme();
+    let tones = cx.tones();
     let counts = h_flex().flex_none().gap(px(6.0)).text_size(px(11.5));
-    counts.children(count("+", added, theme.green)).children(count("−", removed, theme.red))
+    counts.children(count("+", added, tones.done.ink)).children(count("−", removed, tones.failed.ink))
 }
 
 /// Words where there is nothing to show.
@@ -342,14 +342,26 @@ pub fn trouble(
 /// A text that is only read, in the font of code. It can be searched and copied, as in any editor.
 pub fn reading(editor: &Entity<EditorState>, cx: &App) -> Div {
     let config = &cx.global::<Config>().window;
-    let text = Editor::new(editor)
+    let text = code(editor, cx)
         .h_full()
-        .appearance(false)
-        .bordered(false)
         .readonly(true)
         .font_family(config.font.clone())
         .text_size(cx.global::<TextScale>().code(config) * 0.94);
-    div().size_full().key_context(READING).child(text)
+    in_well(text, cx).key_context(READING)
+}
+
+/// Code in an editor, in the colors of the well, which it has in every theme.
+pub fn code(editor: &Entity<EditorState>, cx: &App) -> Editor {
+    let ink = cx.look().tones(Ground::Well).ink;
+    let gutter = GutterStyle::default().with_line_number_color(ink.hint).with_active_line_number_color(ink.soft);
+    Editor::new(editor).appearance(false).bordered(false).text_color(ink.text).gutter_style(gutter)
+}
+
+/// Where code lies on a page, which in a light theme has a dark ground of its own for that.
+pub fn in_well(code: impl IntoElement, cx: &App) -> Div {
+    let place = div().size_full();
+    let place = if cx.tones().dark { place } else { place.rounded(px(12.0)).overflow_hidden().bg(cx.look().solid) };
+    place.child(Ground::Well.holds(code))
 }
 
 /// The title over a group of rows.
