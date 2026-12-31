@@ -14,7 +14,7 @@ use gpui_kit::component::{Icon, h_flex};
 use gpui_kit::prelude::FluentBuilder;
 use gpui_kit::*;
 
-use super::carry::{self, DraggedTab, Held};
+use super::carry::{self, Carried, DraggedTab, Held};
 use super::commands::{Cast, NewTerminal, SeeAll, SplitRight, ToggleFiles, ToggleSessions};
 use super::hub::state;
 use super::island::Mode;
@@ -70,6 +70,11 @@ pub struct Strip {
 }
 
 impl Strip {
+    /// Where in the window the pointer has a tab, at the left end of the strip.
+    pub fn held_at(&self) -> Point<Pixels> {
+        point(px(self.left + self.grip), HEIGHT / 2.0)
+    }
+
     /// Holds something among the tabs, where the pointer is in the top. At an end they scroll on, as there may be more to
     /// go to.
     pub fn hold(&self, id: u64, at: Point<Pixels>) -> Held {
@@ -151,8 +156,9 @@ impl Workspace {
         let name = here.map(|(session, _)| SharedString::from(session.name.clone())).unwrap_or_default();
         let folder = here.map(|(session, _)| SharedString::from(paths::short(&session.root))).unwrap_or_default();
         let tabs = here.map(|(session, _)| self.tabs(session, cx)).unwrap_or_default();
-        // A pane that is held among them is one of them.
-        let held = self.held().and_then(|held| state.panes.get(&held.id)).map(|pane| (pane.id, pane.title.clone()));
+        // What is held among them is one of them, also a pane or a tab of another window.
+        let held = self.held().filter(|held| tabs.iter().all(|tab| tab.id != held.id));
+        let held = held.and_then(|held| Some((held.id, carry::name(held.id, &state)?)));
         let tabs = tabs.into_iter().map(|tab| (tab.id, title(tab, &state))).chain(held);
         let tabs: Vec<Drawn> = tabs.map(|(id, title)| draw(id, &title, Some(id) == open, window, cx)).collect();
         let all = tabs.iter().map(|tab| tab.width + BETWEEN_TABS).sum::<f32>();
@@ -377,12 +383,25 @@ impl Workspace {
                 carry::label(&dragging, &dragged.title, grip, grip.x.into(), cx)
             })
             .test_support()
-            .context_menu(move |menu, _, _| {
+            .context_menu(move |menu, window, cx| {
                 let (this, moved) = (this.clone(), this.clone());
+                let window = window.window_handle();
+                let (tab, other) = (Carried::Tab(id), windows::before(window, cx));
+                let to_other =
+                    |other| move |_: &ClickEvent, _: &mut Window, cx: &mut App| windows::take(tab, None, other, cx);
                 menu.item(PopupMenuItem::new("Rename").on_click(move |_, _, cx| rename_tab(id, cx)))
                     .item(PopupMenuItem::new("Move into another tab…").on_click(move |_, window, cx| {
                         moved.update(cx, |this, cx| this.find(Mode::Tabs { moved: id }, window, cx));
                     }))
+                    .when(windows::tabs_of(window, cx).len() > 1, |menu| {
+                        menu.item(
+                            PopupMenuItem::new("Move to a window of its own")
+                                .on_click(move |_, _, cx| windows::open_for(tab, None, cx)),
+                        )
+                    })
+                    .when_some(other, |menu, other| {
+                        menu.item(PopupMenuItem::new("Move to the other window").on_click(to_other(other)))
+                    })
                     .separator()
                     .item(PopupMenuItem::new("Close tab").on_click(move |_, _, cx| {
                         this.update(cx, |this, cx| this.close(Request::CloseTab { tab: id }, cx));

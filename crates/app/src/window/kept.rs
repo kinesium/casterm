@@ -6,6 +6,7 @@ use casterm_proto::{TabId, paths};
 use gpui_kit::*;
 use serde::{Deserialize, Serialize};
 
+use super::screens;
 use super::sidebar::Bars;
 use super::windows::Place;
 
@@ -41,6 +42,15 @@ impl Frame {
     pub fn of(window: &Window, cx: &App) -> Self {
         let display = window.display(cx).and_then(|display| display.uuid().ok());
         Self { bounds: window.window_bounds(), display: display.map(|id| id.to_string()) }
+    }
+
+    /// Where a window opens that the pointer has by a place in it, `by` from its top left.
+    pub fn held(at: Point<Pixels>, by: Point<Pixels>, size: Size<Pixels>, cx: &App) -> Self {
+        let on = screens::display_at(at, cx);
+        let display = on.and_then(|(display, _)| cx.find_display(display)?.uuid().ok());
+        let origin = on.map_or(at, |(_, at)| at) - by;
+        let bounds = Bounds::new(point(origin.x, origin.y.max(px(0.0))), size);
+        Self { bounds: WindowBounds::Windowed(bounds), display: display.map(|id| id.to_string()) }
     }
 
     /// Where the window opens again: where it was, or in the middle of the main display when its own is gone or its

@@ -21,7 +21,7 @@ use serde_json::Value;
 
 use super::above::Above;
 use super::agents;
-use super::carry::Carrying;
+use super::carry::{Carried, Carrying};
 use super::closing::close_pane;
 use super::commands::*;
 use super::config::{self, Config};
@@ -721,6 +721,15 @@ impl Workspace {
             TabToPane => |this, window, cx| if let Some((_, tab)) = this.here(&state(cx), cx) {
                 this.find(Mode::Tabs { moved: tab.id }, window, cx)
             };
+            TabToWindow => |this, _window, cx| if let Some((_, tab)) = this.here(&state(cx), cx) {
+                windows::open_for(Carried::Tab(tab.id), None, cx)
+            };
+            TabToOtherWindow => |this, _window, cx| if let Some((_, tab)) = this.here(&state(cx), cx) {
+                match windows::before(this.window, cx) {
+                    Some(other) => windows::take(Carried::Tab(tab.id), None, other, cx),
+                    None => windows::open_for(Carried::Tab(tab.id), None, cx),
+                }
+            };
             FocusLeft => |this, _window, cx| this.focus_beside(Side::Left, cx);
             FocusRight => |this, _window, cx| this.focus_beside(Side::Right, cx);
             FocusUp => |this, _window, cx| this.focus_beside(Side::Up, cx);
@@ -891,6 +900,7 @@ impl Render for Workspace {
             .child(top)
             // Deferred, so they are drawn over web pages too.
             .children(self.render_flights(window, cx).map(|lights| deferred(lights).with_priority(1)))
+            .children(self.render_carried(cx))
             .child(deferred(self.island.clone()).with_priority(1))
     }
 }

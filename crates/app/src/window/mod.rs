@@ -19,6 +19,7 @@ pub mod motion;
 #[cfg(all(feature = "driver", target_os = "macos"))]
 mod pictured;
 mod places;
+mod screens;
 mod sessions;
 mod sidebar;
 pub mod text_scale;

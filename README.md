@@ -68,6 +68,7 @@ Find anything lists every command with its keys, and `[keys]` in the settings (â
 In a terminal, every key without âŒ˜ is the program's, but for Ctrl+Tab.
 A tab that closes leads back to the one you were in before.
 Panes, tabs, sessions and the sidebars move by dragging, and what is between them makes them larger and smaller.
+A tab or a pane goes into another window as well, and out of all of them into one of its own.
 A tab that is put down beside a pane becomes one, and a pane that is put down among the tabs becomes a tab.
 Nothing that runs is closed without a question.
 

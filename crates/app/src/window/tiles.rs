@@ -157,6 +157,7 @@ impl Workspace {
         let zoomed = tab.zoomed.map(|pane| Places::of(&Layout::Pane(pane), space, GAP));
         self.drawn = Drawn { tab: Some(tab.id), places, zoomed, window: size };
         let lands = self.lands().and_then(|(pane, side)| Some(half(self.drawn.seen().place(pane)?, side)));
+        let lands = lands.or_else(|| self.lands_here().then_some(space));
         let lands = lands.map(|half| glide("lands", half, None, motion::SHEET, window, cx));
         div()
             .id("tiles")

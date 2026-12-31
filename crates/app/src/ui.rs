@@ -433,7 +433,7 @@ pub struct DragLabel {
 impl DragLabel {
     /// One that is held a little behind its beginning, for something that was taken at `grip`.
     pub fn new(words: SharedString, grip: Point<Pixels>) -> Self {
-        Self { words, at: grip - point(px(24.0), px(14.0)), is_shown: Box::new(|_| true) }
+        Self { words, at: grip + LABEL, is_shown: Box::new(|_| true) }
     }
 
     /// Shows it only while something holds.
@@ -444,18 +444,18 @@ impl DragLabel {
 
 impl Render for DragLabel {
     fn render(&mut self, _: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
-        let ((ground, around), ink) = (floating(cx), cx.look().tones(Ground::Glass).ink.text);
-        div().relative().left(self.at.x).top(self.at.y).when((self.is_shown)(cx), |label| {
-            label
-                .px(px(10.0))
-                .py(px(5.0))
-                .rounded_full()
-                .bg(ground)
-                .text_color(ink)
-                .shadow(around)
-                .child(self.words.clone())
-        })
+        let label = (self.is_shown)(cx).then(|| drag_label(self.words.clone(), cx));
+        div().relative().left(self.at.x).top(self.at.y).children(label)
     }
+}
+
+/// Where a label is, seen from the pointer that has it.
+pub const LABEL: Point<Pixels> = point(px(-24.0), px(-14.0));
+
+/// The name of what is dragged.
+pub fn drag_label(words: SharedString, cx: &App) -> Div {
+    let ((ground, around), ink) = (floating(cx), cx.look().tones(Ground::Glass).ink.text);
+    div().px(px(10.0)).py(px(5.0)).rounded_full().bg(ground).text_color(ink).shadow(around).child(words)
 }
 
 /// How long ago a time was, in its largest unit.
