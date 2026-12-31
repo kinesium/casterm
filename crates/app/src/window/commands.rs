@@ -227,7 +227,7 @@ impl Global for KitsBindings {}
 pub fn unknown(config: &Config) -> Option<String> {
     let is_known = |name: &str| name.is_empty() || COMMANDS.iter().any(|command| command.name == name);
     let (chord, name) = config.keys.iter().find(|(_, name)| !is_known(name))?;
-    Some(format!("config.toml: {chord} does nothing, as there is no command {name}"))
+    Some(format!("config.toml: there is no command {name}, for {chord}"))
 }
 
 /// Binds every command's chords and then the user's, which win. It starts over each time, so a chord the user takes out

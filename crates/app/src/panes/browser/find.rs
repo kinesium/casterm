@@ -26,13 +26,22 @@ impl BrowserPane {
         let input = cx.new(|cx| InputState::new(window, cx).placeholder("Find on the page"));
         input.update(cx, |input, cx| input.focus(window, cx));
         let events = cx.subscribe_in(&input, window, |this, input, event, window, cx| match event {
-            InputEvent::Change => this.find_next(false, cx),
+            InputEvent::Change => this.find_from_here(cx),
             InputEvent::PressEnter { shift, .. } => this.find_next(*shift, cx),
             InputEvent::Blur if input.read(cx).value().is_empty() => this.end_find(window, cx),
             _ => {}
         });
         self.finding = Some(Finding { input, is_missing: false, _events: events });
         cx.notify();
+    }
+
+    /// Looks for the words as they are typed, from the place on that the last ones were found at.
+    fn find_from_here(&mut self, cx: &mut Context<Self>) {
+        if let Some(page) = &self.page {
+            let _ =
+                page.read(cx).raw().evaluate_script("getSelection().rangeCount && getSelection().collapseToStart()");
+        }
+        self.find_next(false, cx);
     }
 
     /// Goes to the next place that has the words, around the page's ends, or to the one before.

@@ -208,6 +208,9 @@ impl Core {
             if engine.full_screen() {
                 engine.write(TO_MAIN_SCREEN);
             }
+            if let Err(error) = engine.drop_right_prompt() {
+                eprintln!("pane {id} keeps its right-hand prompt: {error:#}");
+            }
             engine.write(TO_SHELL);
             engine
         });

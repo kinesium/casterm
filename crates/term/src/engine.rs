@@ -202,6 +202,22 @@ impl Engine {
         Ok(String::from_utf8_lossy(&formatter.format_alloc(None)?).into_owned())
     }
 
+    /// Takes away the right-hand prompt of a shell that waited for a command and is gone, since the next one prints it
+    /// again, and in a narrower terminal the line would wrap for it. What was typed there stays, also where the cursor is
+    /// in the middle of it.
+    pub fn drop_right_prompt(&mut self) -> Result<()> {
+        if !self.terminal.is_cursor_at_prompt()? {
+            return Ok(());
+        }
+        let (x, y) = (self.terminal.cursor_x()?, self.terminal.cursor_y()?);
+        let at = |x: u16| self.terminal.grid_ref(Point::Active(Coordinate { x, y: y.into() }));
+        let right = Selection::new(&self.terminal, at(x)?, at(self.size.cols.saturating_sub(1))?, false);
+        if self.text_of(right, Format::Plain)?.starts_with(' ') {
+            self.write(b"\x1b[K");
+        }
+        Ok(())
+    }
+
     /// Whether the program draws the whole screen, as editors and most agents do.
     pub fn full_screen(&self) -> bool {
         self.terminal.active_screen().is_ok_and(|screen| screen == Screen::Alternate)
@@ -366,6 +382,23 @@ pub(crate) mod tests {
         engine.write(b"\x1b[?2031h");
         assert_eq!(engine.encode_colors(true).unwrap(), b"\x1b[?997;1n");
         assert_eq!(engine.encode_colors(false).unwrap(), b"\x1b[?997;2n");
+    }
+
+    #[test]
+    fn a_shell_that_is_gone_leaves_its_right_hand_prompt_and_nothing_that_was_typed() {
+        let left = |written: &str| {
+            let mut engine = engine();
+            engine.write(written.as_bytes());
+            engine.drop_right_prompt().unwrap();
+            engine.text(None, false).unwrap()
+        };
+        // The cursor goes back to where the user types.
+        let prompt = "\x1b]133;A\x07shop % \x1b[13Gright\x1b[8G";
+        assert_eq!(left(prompt).trim_end(), "shop %");
+        assert_eq!(left(&format!("{prompt}git")).trim_end(), "shop % git");
+        // In the middle of what is typed, that is what is right of it.
+        assert_eq!(left("\x1b]133;A\x07shop % git log\x1b[9G"), "shop % git log");
+        assert_eq!(left("a  table\x1b[2G"), "a  table");
     }
 
     #[test]

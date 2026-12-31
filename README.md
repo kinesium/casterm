@@ -58,12 +58,15 @@ You need Rust and Xcode's command line tools.
 | ⌘↩ | Let the agent that asks go on, in an editor or a diff send the selection to the agent, and in an `.http` file send the request |
 | F7, ⌘⌥Z, ⌘Z | In a review: next change, revert the selected lines, put back what you reverted last |
 | ⌘R, ⌘⇧R, F7 to F9 | Run, debug, and step |
+| ⌘F, ⌘L, ⌘R, ⌘[ and ⌘] | On a web page: find, go to the address, reload, back and forward |
+| ⌘← and ⌘→, ⌥← and ⌥→, ⌘⌫ | In a terminal: the start and the end of the line, a word back and on, and all before the cursor gone |
 | ⌃⇧R, ⌃⇧D, ⌘⌥R | Run the test at the cursor, debug it, run the last ones again |
 | ⌘F8, ⌘⇧F8 | Set or remove a breakpoint, and say where it stops |
 | ⌘Q, ⌘⌥Q | Quit and leave every program running, or end them too |
 
 Find anything lists every command with its keys, and `[keys]` in the settings (⌘,) changes them.
 In a terminal, every key without ⌘ is the program's, but for Ctrl+Tab.
+A tab that closes leads back to the one you were in before.
 Panes, tabs, sessions and the sidebars move by dragging, and what is between them makes them larger and smaller.
 A tab that is put down beside a pane becomes one, and a pane that is put down among the tabs becomes a tab.
 Nothing that runs is closed without a question.
