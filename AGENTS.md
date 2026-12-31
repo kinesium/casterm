@@ -4,6 +4,7 @@ Casterm is a native terminal app for working with agents: sessions, tabs and pan
 It runs any agent CLI, and it is made to work best with [Castro](https://github.com/kinesium/castro), the agent workflow.
 [docs/architecture.md](docs/architecture.md) says where to change what, and why the parts are as they are.
 [docs/design.md](docs/design.md) says how the window looks and moves, and why.
+[docs/development.md](docs/development.md) has what building and trying it teach that the code does not say.
 
 ## How we work
 
@@ -16,6 +17,7 @@ It runs any agent CLI, and it is made to work best with [Castro](https://github.
   `script/drive` runs the window unseen on a throwaway home for that, takes screenshots, and ends it with `stop`.
   Never end a Casterm by its name, as `pkill` does: the user's own may run the session you are in.
   An unseen window is never active, so what waits for the focus to leave something does not happen in it.
+  `script/native` does the same with real events of macOS, for what is about keys, menus, the focus or web pages.
 - Test what goes wrong between windows, keys and the daemon instead: the tests in `app/src/window/windows.rs` press keys in real windows on a stand-in daemon.
 
 ## Code
