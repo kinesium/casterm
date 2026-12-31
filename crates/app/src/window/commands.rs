@@ -66,6 +66,10 @@ const BUT_TERMINAL: &str = "!Terminal";
 const NOT_THE_KITS: &str = "Terminal || Browser || DataTable";
 /// The editor, with the text in it, which has chords of its own.
 const IN_EDITOR: &str = "CodeEditor || (CodeEditor > Input)";
+/// The browser pane, with its page and what is typed above that.
+const IN_BROWSER: &str = "Browser || (Browser > Input)";
+/// What the user goes through and may go back in.
+const WITH_HISTORY: &str = "CodeEditor || (CodeEditor > Input) || Browser || (Browser > Input)";
 /// Where a test is at the cursor, or is the chosen one.
 const TESTED: &str = "CodeEditor || (CodeEditor > Input) || Tests";
 /// Where there is something for an agent to read: code, changes, and what a program wrote.
@@ -178,11 +182,14 @@ commands! {
     BreakpointLog "breakpoint-log" "Write something at this line instead of stopping" Some(IN_EDITOR), [];
     RunTest "run-test" "Run this test" Some(TESTED), ["ctrl-shift-r"];
     DebugTest "debug-test" "Debug this test" Some(TESTED), ["ctrl-shift-d"];
-    GoBack "go-back" "Back" Some(IN_EDITOR), ["cmd-["];
-    GoForward "go-forward" "Forward" Some(IN_EDITOR), ["cmd-]"];
+    GoBack "go-back" "Back" Some(WITH_HISTORY), ["cmd-["];
+    GoForward "go-forward" "Forward" Some(WITH_HISTORY), ["cmd-]"];
     NextProblem "next-problem" "Next problem" Some(IN_EDITOR), ["f2"];
     TogglePreview "toggle-preview" "Show Markdown as a document, or its text" Some(IN_EDITOR), ["cmd-shift-v"];
     SendToAgent "send-to-agent" "Send the selection to the agent" Some(CODE), ["cmd-enter"];
+
+    GoToAddress "go-to-address" "Go to the page's address" Some(IN_BROWSER), ["cmd-l"];
+    ReloadPage "reload-page" "Reload the page" Some(IN_BROWSER), ["cmd-r"];
 
     RunStatement "run-statement" "Run the statement, or apply the changes" Some(IN_DATABASE), ["cmd-enter"];
     SendRequest "send-request" "Send the request" Some(IN_REQUESTS), ["cmd-enter"];

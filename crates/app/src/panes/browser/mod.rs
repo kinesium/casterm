@@ -1,6 +1,7 @@
 //! The browser pane: the system's web view, which the user browses in and agents use beside them.
 
 mod agent;
+mod find;
 mod heard;
 mod input;
 mod outline;
@@ -22,9 +23,10 @@ use wry::dpi::{LogicalPosition, LogicalSize};
 use wry::{NewWindowResponse, PageLoadEvent, PermissionResponse, Rect, WebViewBuilder};
 
 use self::agent::Agents;
+use self::find::Finding;
 use self::heard::{Asks, Dialog, Heard, Listener};
 use crate::ui::{bar, icon_button};
-use crate::window::commands::{BROWSER, Redo, SelectAll, Undo};
+use crate::window::commands::{BROWSER, GoBack, GoForward, GoToAddress, Redo, ReloadPage, SelectAll, Undo};
 use crate::window::hub::{ask_for_text, fail, request, tell};
 use crate::window::island::{Note, ask_which};
 use crate::window::light;
@@ -35,6 +37,8 @@ pub struct BrowserPane {
     pane: PaneId,
     page: Option<Entity<WebView>>,
     address: Entity<InputState>,
+    /// What is looked for on the page.
+    finding: Option<Finding>,
     url: String,
     title: String,
     loading: bool,
@@ -158,6 +162,7 @@ impl BrowserPane {
             pane,
             page,
             address,
+            finding: None,
             url: String::new(),
             title: String::new(),
             loading: false,
@@ -400,10 +405,10 @@ fn drawable(image: &[u8]) -> Option<Arc<RenderImage>> {
 }
 
 /// Does something with the page when a button is clicked.
-fn with_page(
+fn with_page<E: 'static>(
     cx: &mut Context<BrowserPane>,
     act: impl Fn(&mut WebView) + 'static,
-) -> impl Fn(&ClickEvent, &mut Window, &mut App) + 'static {
+) -> impl Fn(&E, &mut Window, &mut App) + 'static {
     cx.listener(move |this, _, _, cx| {
         if let Some(page) = &this.page {
             page.update(cx, |page, _| act(page));
@@ -472,6 +477,16 @@ impl Render for BrowserPane {
             .capture_action(
                 cx.listener(|this, _: &SelectAll, window, cx| this.edit('a', false, "selectAll", window, cx)),
             )
+            .on_action(cx.listener(Self::toggle_find))
+            .on_action(cx.listener(|this, _: &GoToAddress, window, cx| {
+                this.address.update(cx, |address, cx| {
+                    address.focus(window, cx);
+                    address.select_all(window, cx);
+                });
+            }))
+            .on_action(cx.listener(|this, _: &ReloadPage, _, cx| this.reload(cx)))
+            .on_action(with_page::<GoBack>(cx, |page| drop(page.back())))
+            .on_action(with_page::<GoForward>(cx, |page| drop(page.forward())))
             .child(
                 bar()
                     .h(BAR)
@@ -492,6 +507,7 @@ impl Render for BrowserPane {
                             .bg(cx.tones().hollow)
                             .child(Input::new(&self.address).text_color(cx.tones().ink.text).small().appearance(false)),
                     )
+                    .children(self.finding.as_ref().map(|finding| self.render_finding(finding, cx)))
                     .child(
                         icon_button("inspect", IconName::Code, "Inspect")
                             .on_click(with_page(cx, |page| page.raw().open_devtools())),

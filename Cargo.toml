@@ -52,7 +52,7 @@ objc2-foundation = { version = "0.3.2", default-features = false, features = ["s
 objc2-core-foundation = { version = "0.3.2", default-features = false, features = ["std", "CFArray", "CFData", "CFCGTypes"] }
 objc2-core-graphics = { version = "0.3.2", default-features = false, features = ["std", "CGColor", "CGColorSpace", "CGDataProvider", "CGImage", "CGPath", "CGWindow"] }
 objc2-quartz-core = { version = "0.3.2", default-features = false, features = ["std", "CAAnimation", "CADisplayLink", "CAFrameRateRange", "CAGradientLayer", "CALayer", "CAMediaTiming", "CAMediaTimingFunction", "CAReplicatorLayer", "CATransaction", "CATransform3D", "objc2-core-foundation", "objc2-core-graphics"] }
-objc2-web-kit = { version = "0.3.2", default-features = false, features = ["std", "WKContentWorld", "WKFrameInfo", "WKScriptMessage", "WKScriptMessageHandler", "WKSnapshotConfiguration", "WKUIDelegate", "WKUserContentController", "WKUserScript", "WKWebView", "block2", "objc2-app-kit"] }
+objc2-web-kit = { version = "0.3.2", default-features = false, features = ["std", "WKContentWorld", "WKFindConfiguration", "WKFindResult", "WKFrameInfo", "WKScriptMessage", "WKScriptMessageHandler", "WKSnapshotConfiguration", "WKUIDelegate", "WKUserContentController", "WKUserScript", "WKWebView", "block2", "objc2-app-kit"] }
 percent-encoding = "2"
 postgres-native-tls = "0.5"
 raw-window-handle = "0.6"
