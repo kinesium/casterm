@@ -28,14 +28,13 @@ use raw_window_handle::{HasWindowHandle, RawWindowHandle};
 
 use super::Made;
 use super::embers::kindled;
-use super::water::{LAYERS, Pictures, Sea, Surface};
+use super::water::{LAYERS, PICTURE, Pictures, Sea, Surface};
 use crate::window::theme::Color;
 
 /// The blur at the window's edge has what lies outside too.
 const BEYOND: f64 = 60.0;
-/// How large a tile of the surface is, in points, and its picture in pixels.
+/// How large a tile of the surface is, in points.
 const TILE: f64 = 640.0;
-const PICTURE: usize = 512;
 /// How many tiles there are in each direction, which is enough for any screen.
 const TILES: isize = 14;
 /// By this name the filter finds what bends the light.
@@ -205,8 +204,10 @@ impl GlassView {
 /// The ground of one window.
 pub struct Ground {
     view: Retained<GlassView>,
-    /// What lies on the glass now, and whether it moves.
-    poured: Option<(Surface, bool)>,
+    /// What lies on the glass or is to, whether that moves, and the color of the embers if it has some.
+    poured: Option<(Surface, bool, Option<Color>)>,
+    /// What the glass does to what is behind it, as it was last told.
+    sea: Sea,
 }
 
 impl Ground {
@@ -220,17 +221,25 @@ impl Ground {
         let view = GlassView::new(content.bounds(), MainThreadMarker::new()?);
         content.addSubview_positioned_relativeTo(&view, NSWindowOrderingMode::Below, None);
         view.fit();
-        Some(Self { view, poured: None })
+        Some(Self { view, poured: None, sea: Sea { blur: 0.0, bend: 0.0, light: 0.0 } })
     }
 
-    pub fn wear(&mut self, made: &Made, melts: Duration) {
+    /// Takes a look, and answers whether another surface is to be poured over the glass for it.
+    pub fn wear(&mut self, made: &Made, melts: Duration) -> bool {
         let layers = self.view.ivars();
         self.keep_bright(made);
-        if self.poured != Some((made.surface, made.moves)) {
-            self.poured = Some((made.surface, made.moves));
-            pour(layers, made);
+        let embers = (made.surface == Surface::Heat).then_some(made.backdrop.lights[0]);
+        let is_another = self.poured.replace((made.surface, made.moves, embers)) != self.poured;
+        if is_another {
+            at_once(|| {
+                [&layers.bends, &layers.gathers, &layers.embers].into_iter().for_each(|layer| clear(layer));
+                if let Some(color) = embers {
+                    layers.embers.addSublayer(&kindled(color, layers.embers.bounds().size, made.moves));
+                }
+            });
         }
-        at_once(|| bend(layers, &made.sea));
+        self.sea = made.sea;
+        at_once(|| self.bend());
         let tone = if layers.behind.is_some() { made.backdrop.tone } else { made.backdrop.plain };
         melting(melts, || {
             layers.tone.setBackgroundColor(Some(&painted(tone)));
@@ -243,6 +252,60 @@ impl Ground {
             let places = [0.0, 0.24, 0.7, 1.0].map(NSNumber::new_f64);
             layers.rim.setLocations(Some(&NSArray::from_retained_slice(&places)));
         });
+        is_another && layers.behind.is_some()
+    }
+
+    /// Lays the pictures of a surface on the glass.
+    pub fn pour(&self, pictures: &[Pictures], surface: Surface, moves: bool) {
+        let layers = self.view.ivars();
+        let drifts = drifts_of(surface);
+        at_once(|| {
+            for (picture, drift) in pictures.iter().zip(drifts) {
+                let below = flow(&picture.bends, 0.0, drift, moves);
+                below.setOpacity(drift.strength as f32);
+                layers.bends.addSublayer(&below);
+                let above = flow(&picture.gathers, -BEYOND, drift, moves);
+                // SAFETY: It is the name of a filter that Core Animation knows.
+                unsafe { above.setCompositingFilter(Some(ns_string!("overlayBlendMode"))) };
+                layers.gathers.addSublayer(&above);
+            }
+            self.bend();
+        });
+    }
+
+    /// Blurs what lies behind the window and bends it, and shows a share of the light. A last soft blur hides what the bend
+    /// leaves unbent.
+    fn bend(&self) {
+        let (layers, sea) = (self.view.ivars(), &self.sea);
+        let Some(behind) = &layers.behind else { return };
+        // SAFETY: Nobody else changes the layers meanwhile.
+        let gathers = unsafe { layers.gathers.sublayers() };
+        // Without the pictures there is nothing that says how far each point is to move, and all of it would by the same.
+        let is_poured = gathers.as_ref().is_some_and(|layers| !layers.is_empty());
+        let mut filters = Vec::new();
+        if sea.blur > 0.0 {
+            filters.extend(blurred(sea.blur));
+        }
+        if sea.bend > 0.0
+            && is_poured
+            && let Some(bent) = filter("displacementMap")
+        {
+            set(&bent, "inputSourceSublayerName", &NSString::from_str(BENDS));
+            set(&bent, "inputAmount", &NSNumber::new_f64(sea.bend));
+            set(&bent, "inputOffset", &NSValue::new(CGPoint { x: 0.5, y: 0.5 }));
+            filters.push(bent);
+            if sea.blur > 0.0 {
+                filters.extend(blurred(sea.blur.min(4.0)));
+            }
+        }
+        layers.bends.setHidden(sea.bend <= 0.0);
+        layers.gathers.setHidden(sea.light <= 0.0);
+        let drifts = self.poured.map(|(surface, ..)| drifts_of(surface)).unwrap_or(&WATER);
+        for (light, drift) in gathers.iter().flatten().zip(drifts) {
+            light.setOpacity((sea.light * drift.strength) as f32);
+        }
+        // SAFETY: All of them are filters.
+        unsafe { behind.setFilters(Some(&NSArray::from_retained_slice(&filters))) };
     }
 
     /// Tells the system whether words on the window are dark, for what it draws itself. A window that was told hears no more
@@ -291,65 +354,14 @@ fn set(object: &AnyObject, key: &str, value: &AnyObject) {
     unsafe { msg_send![object, setValue: value, forKey: &*NSString::from_str(key)] }
 }
 
-/// Blurs what lies behind the window and bends it, and shows a share of the light. A last soft blur hides what the bend
-/// leaves unbent.
-fn bend(layers: &Layers, sea: &Sea) {
-    let Some(behind) = &layers.behind else { return };
-    let mut filters = Vec::new();
-    if sea.blur > 0.0 {
-        filters.extend(blurred(sea.blur));
-    }
-    if sea.bend > 0.0
-        && let Some(bent) = filter("displacementMap")
-    {
-        set(&bent, "inputSourceSublayerName", &NSString::from_str(BENDS));
-        set(&bent, "inputAmount", &NSNumber::new_f64(sea.bend));
-        set(&bent, "inputOffset", &NSValue::new(CGPoint { x: 0.5, y: 0.5 }));
-        filters.push(bent);
-        if sea.blur > 0.0 {
-            filters.extend(blurred(sea.blur.min(4.0)));
-        }
-    }
-    layers.bends.setHidden(sea.bend <= 0.0);
-    layers.gathers.setHidden(sea.light <= 0.0);
-    for (light, drift) in unsafe { layers.gathers.sublayers() }.iter().flatten().zip(&WATER) {
-        light.setOpacity((sea.light * drift.strength) as f32);
-    }
-    // SAFETY: All of them are filters.
-    unsafe { behind.setFilters(Some(&NSArray::from_retained_slice(&filters))) };
+fn drifts_of(surface: Surface) -> &'static [Drift; LAYERS] {
+    if surface == Surface::Water { &WATER } else { &HEAT }
 }
 
-/// Lays a surface on the glass, in place of the one before.
-fn pour(layers: &Layers, made: &Made) {
-    let clear = |layer: &CALayer| {
-        // SAFETY: Nobody else changes the layers meanwhile, and the array is a copy, as it changes with what is in it.
-        let old = unsafe { layer.sublayers() }.map(|layers| layers.to_vec()).unwrap_or_default();
-        old.iter().for_each(|layer| layer.removeFromSuperlayer());
-    };
-    let drifts = if made.surface == Surface::Water { &WATER } else { &HEAT };
-    at_once(|| {
-        [&layers.bends, &layers.gathers, &layers.embers].into_iter().for_each(|layer| clear(layer));
-        if made.surface == Surface::Heat {
-            layers.embers.addSublayer(&kindled(made.backdrop.lights[0], layers.embers.bounds().size, made.moves));
-        }
-        if layers.behind.is_none() {
-            return;
-        }
-        // They are made at once, on a thread for each.
-        let pictures: Vec<Pictures> = std::thread::scope(|scope| {
-            let made = (0..LAYERS).map(|layer| scope.spawn(move || made.surface.pictures(layer, PICTURE)));
-            made.collect::<Vec<_>>().into_iter().filter_map(|it| it.join().ok()).collect()
-        });
-        for (picture, drift) in pictures.iter().zip(drifts) {
-            let below = flow(&picture.bends, 0.0, drift, made.moves);
-            below.setOpacity(drift.strength as f32);
-            layers.bends.addSublayer(&below);
-            let above = flow(&picture.gathers, -BEYOND, drift, made.moves);
-            // SAFETY: It is the name of a filter that Core Animation knows.
-            unsafe { above.setCompositingFilter(Some(ns_string!("overlayBlendMode"))) };
-            layers.gathers.addSublayer(&above);
-        }
-    });
+fn clear(layer: &CALayer) {
+    // SAFETY: Nobody else changes the layers meanwhile, and the array is a copy, as it changes with what is in it.
+    let old = unsafe { layer.sublayers() }.map(|layers| layers.to_vec()).unwrap_or_default();
+    old.iter().for_each(|layer| layer.removeFromSuperlayer());
 }
 
 /// Lays a picture as tiles over the whole screen, from a place on, and lets them drift.

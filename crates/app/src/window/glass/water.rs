@@ -3,6 +3,7 @@
 //! (`internal/glass/water.go`).
 
 use std::f64::consts::TAU;
+use std::sync::OnceLock;
 
 /// One wave: how often it goes over a tile in each direction, and its height.
 struct Wave {
@@ -83,7 +84,21 @@ pub struct Pictures {
     pub gathers: Vec<u8>,
 }
 
+/// How large the picture of a tile is, in pixels.
+pub const PICTURE: usize = 512;
+
 impl Surface {
+    /// The pictures of its layers, which are made once for all windows.
+    pub fn all_pictures(self) -> &'static [Pictures] {
+        static MADE: [OnceLock<Vec<Pictures>>; 2] = [const { OnceLock::new() }; 2];
+        MADE[self as usize].get_or_init(|| {
+            std::thread::scope(|scope| {
+                let made = (0..LAYERS).map(|layer| scope.spawn(move || self.pictures(layer, PICTURE)));
+                made.collect::<Vec<_>>().into_iter().filter_map(|it| it.join().ok()).collect()
+            })
+        })
+    }
+
     pub fn pictures(self, layer: usize, size: usize) -> Pictures {
         let slopes = self.slopes(layer, size);
         let part = |slope: f64| (127.5 + 127.0 * slope).round() as u8;

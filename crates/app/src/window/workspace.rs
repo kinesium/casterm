@@ -50,7 +50,7 @@ pub struct Workspace {
     views: HashMap<PaneId, PaneView>,
     /// Tell the daemon where the user is, as a pane gets the focus.
     focus_watches: HashMap<PaneId, Subscription>,
-    glass: Glass,
+    pub glass: Glass,
     /// Where the marks of agents are, and the lights that are on their way from them.
     pub places: Places,
     pub flights: Vec<Flight>,

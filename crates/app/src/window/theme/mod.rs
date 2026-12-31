@@ -12,9 +12,7 @@ use casterm_proto::{Request, paths};
 use gpui_kit::component::{Theme as KitTheme, ThemeConfig};
 use gpui_kit::*;
 
-#[cfg(all(target_os = "macos", not(test)))]
-pub use self::color::byte;
-pub use self::color::{Color, to_light};
+pub use self::color::{Color, byte, to_light};
 pub use self::file::{Mode, Theme, Themes, make};
 pub use self::ground::{ActiveTones, Ground};
 pub use self::tones::{Backdrop, Lamp, Look, Plate, Tones, island};
