@@ -5,10 +5,14 @@ use std::ops::Range;
 use casterm_proto::paths;
 use casterm_term::{Engine, KeyAction, shell_words};
 use gpui_kit::*;
+#[cfg(target_os = "macos")]
+use objc2::MainThreadMarker;
+#[cfg(target_os = "macos")]
+use objc2_app_kit::NSApplication;
 
 use super::{TerminalView, keys};
 use crate::window::commands::Copy;
-use crate::window::config::Config;
+use crate::window::config::{Config, OptionAsAlt};
 
 impl TerminalView {
     /// Sends what the user typed, and shows the present again if they had scrolled away.
@@ -32,7 +36,7 @@ impl TerminalView {
     }
 
     pub fn key_down(&mut self, event: &KeyDownEvent, window: &mut Window, cx: &mut Context<Self>) {
-        let option_as_alt = cx.global::<Config>().window.option_as_alt;
+        let option_as_alt = option_is_alt(cx);
         let stroke = &event.keystroke;
         let is_ours = self.takes_keys(window);
         let Some(engine) = self.engine.as_mut().filter(|_| is_ours) else { return };
@@ -58,7 +62,7 @@ impl TerminalView {
     }
 
     pub fn key_up(&mut self, event: &KeyUpEvent, window: &mut Window, cx: &mut Context<Self>) {
-        let option_as_alt = cx.global::<Config>().window.option_as_alt;
+        let option_as_alt = option_is_alt(cx);
         if event.keystroke.modifiers.platform || !self.takes_keys(window) {
             return;
         }
@@ -93,6 +97,30 @@ impl TerminalView {
         self.focus.focus(window, cx);
         self.paste_text(&format!("{} ", shell_words(&paths)), cx);
     }
+}
+
+/// Whether the Option key that is held now is Alt.
+fn option_is_alt(cx: &App) -> bool {
+    match cx.global::<Config>().window.option_as_alt {
+        OptionAsAlt::Both => true,
+        OptionAsAlt::Left => !holds_right_option(),
+        OptionAsAlt::Right => holds_right_option(),
+        OptionAsAlt::Neither => false,
+    }
+}
+
+/// Whether it is the Option key at the right, which only the system's own event says.
+#[cfg(target_os = "macos")]
+fn holds_right_option() -> bool {
+    /// `NX_DEVICERALTKEYMASK` of IOKit.
+    const RIGHT_OPTION: usize = 0x40;
+    let app = MainThreadMarker::new().map(NSApplication::sharedApplication);
+    app.and_then(|app| app.currentEvent()).is_some_and(|event| event.modifierFlags().0 & RIGHT_OPTION != 0)
+}
+
+#[cfg(not(target_os = "macos"))]
+fn holds_right_option() -> bool {
+    false
 }
 
 /// Keeps a picture from the clipboard as a file, and answers with its path.

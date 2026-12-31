@@ -33,10 +33,33 @@ pub struct Window {
     pub interface_size: f32,
     /// A line's height, as a share of the font's size.
     pub line_height: f32,
-    /// Whether Option types as Alt in terminals, rather than special characters.
-    pub option_as_alt: bool,
+    /// Which Option key is Alt in terminals, rather than typing special characters.
+    pub option_as_alt: OptionAsAlt,
     /// Whether links to websites open in Casterm's browser rather than the system's.
     pub open_links: bool,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Deserialize)]
+#[serde(try_from = "toml::Value")]
+pub enum OptionAsAlt {
+    Both,
+    Left,
+    Right,
+    Neither,
+}
+
+impl TryFrom<toml::Value> for OptionAsAlt {
+    type Error = &'static str;
+
+    fn try_from(written: toml::Value) -> Result<Self, Self::Error> {
+        match (written.as_bool(), written.as_str()) {
+            (Some(true), _) => Ok(Self::Both),
+            (Some(false), _) => Ok(Self::Neither),
+            (_, Some("left")) => Ok(Self::Left),
+            (_, Some("right")) => Ok(Self::Right),
+            _ => Err(r#"option-as-alt is true, false, "left" or "right""#),
+        }
+    }
 }
 
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Deserialize)]
@@ -62,7 +85,7 @@ impl Default for Window {
             font_size: 12.5,
             interface_size: 13.0,
             line_height: 1.6,
-            option_as_alt: true,
+            option_as_alt: OptionAsAlt::Both,
             open_links: true,
         }
     }
@@ -99,7 +122,7 @@ pub const TEMPLATE: &str = r##"# Casterm's settings. Everything here is optional
 # font-size = 12.5
 # interface-size = 13
 # line-height = 1.6
-# option-as-alt = true
+# option-as-alt = true           # or "left" or "right", and the other one types special characters
 # open-links = true              # websites open in Casterm's browser
 
 # Chords and actions; Find anything (cmd-k) lists the actions and their chords.
@@ -125,5 +148,16 @@ mod tests {
         let names: BTreeSet<_> = table.keys().map(String::as_str).collect();
         assert_eq!(names, BTreeSet::from(["shell", "scrollback", "agent", "window", "keys", "remote"]));
         assert_eq!(toml::from_str::<Config>(&settings).unwrap().keys.len(), 1);
+    }
+
+    #[test]
+    fn either_option_key_may_be_alt_alone() {
+        let read = |written: &str| {
+            let read = toml::from_str::<Config>(&format!("[window]\noption-as-alt = {written}"));
+            read.map(|config| config.window.option_as_alt).map_err(|error| error.message().to_owned())
+        };
+        assert_eq!([read("true"), read("false")], [Ok(OptionAsAlt::Both), Ok(OptionAsAlt::Neither)]);
+        assert_eq!([read("\"left\""), read("\"right\"")], [Ok(OptionAsAlt::Left), Ok(OptionAsAlt::Right)]);
+        assert!(read("\"both\"").unwrap_err().contains("\"left\" or \"right\""));
     }
 }
