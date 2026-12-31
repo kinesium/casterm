@@ -144,13 +144,6 @@ impl Address {
             Self::Sqlite(_) => None,
         }
     }
-
-    pub fn with_password(self, password: Option<Secret>) -> Self {
-        match self {
-            Self::Postgres(server) => Self::Postgres(Server { password, ..server }),
-            file => file,
-        }
-    }
 }
 
 /// An address as it may be shown and written down: without its password.
