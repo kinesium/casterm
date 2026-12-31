@@ -78,6 +78,8 @@ pub struct Workspace {
     _subscriptions: [Subscription; 8],
 }
 
+/// How far what is in the window rises as it opens.
+const RISES: f32 = 18.0;
 /// How often the window is drawn for what says since when something is so.
 const TIME_SHOWS_EVERY: Duration = Duration::from_secs(30);
 /// A question that is in view for less than this has not been read.
@@ -860,6 +862,9 @@ impl Render for Workspace {
         }
         let sessions = self.above.is_open.then(|| self.sessions(&state, cx).len());
         let sidebars = self.render_sidebars(follows, window, cx);
+        // As the window opens, what is in it rises into the glass. Keys do not wait for that.
+        let comes = motion::rise("opens", motion::OPENS, window, cx);
+        let rising = |it: Div| it.absolute().inset_0().top(px(RISES * (1.0 - comes))).opacity(comes);
         let top = self.render_top(window, cx).into_any_element();
         let columns = self.columns(window);
         let middle = f32::from(window.viewport_size().width + columns.left - columns.right) / 2.0;
@@ -881,8 +886,7 @@ impl Render for Workspace {
             // Behind all else, which has what is let go before it.
             .child(self.render_hearing(cx))
             .children(above)
-            .children(tiles)
-            .children(sidebars)
+            .child(rising(div()).children(tiles).children(sidebars))
             .child(top)
             // Deferred, so they are drawn over web pages too.
             .children(self.render_flights(window, cx).map(|lights| deferred(lights).with_priority(1)))

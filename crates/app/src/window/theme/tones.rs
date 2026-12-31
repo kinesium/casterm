@@ -119,7 +119,7 @@ impl Look {
             backdrop: Backdrop { tone, plain, lights: [theme.glass.light_a, theme.glass.light_b] },
             well: well.into(),
             page: page.into(),
-            solid: solid(&theme).into(),
+            solid: well.over(tone.over(usually_behind(theme.mode))).into(),
             floats: floats.map(Into::into),
             terminal: terminal_colors(&theme),
             grounds: Ground::ALL.map(on),
@@ -186,12 +186,9 @@ fn well(theme: &Theme, through: f64) -> Color {
     }
 }
 
-/// The well as it looks where nothing shows through it.
-fn solid(theme: &Theme) -> Color {
-    match theme.mode {
-        Mode::Dark => theme.colors.paper_deep,
-        Mode::Light => theme.glass.well.over(theme.glass.tint.over(plain(theme.mode))),
-    }
+/// About what there is behind a window, for what has to look like the glass and let nothing through.
+fn usually_behind(mode: Mode) -> Color {
+    Color::gray(if mode == Mode::Dark { 0.35 } else { 0.85 })
 }
 
 /// What floats has the window's glass without what is behind the window, which only the system can see, and some light of

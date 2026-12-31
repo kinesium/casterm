@@ -169,7 +169,8 @@ impl Island {
             opened: None,
             notes: Vec::new(),
             news: None,
-            size: size(px(250.0), px(34.0)),
+            // It opens from its middle.
+            size: size(px(36.0), px(34.0)),
             place: Bounds::default(),
             answers: None,
             pointing: Pointing::default(),

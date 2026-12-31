@@ -305,6 +305,12 @@ pub fn tick(id: impl Into<ElementId>, ticked: Tick, label: impl Into<SharedStrin
         })
 }
 
+/// A box to tick with what it is about, which ticks it too.
+pub fn to_tick(id: &'static str, words: &'static str, is_on: bool, cx: &App) -> Stateful<Div> {
+    let ticked = if is_on { Tick::All } else { Tick::None };
+    h_flex().id(id).gap(px(8.0)).cursor_pointer().child(tick("tick", ticked, words, cx)).child(words)
+}
+
 /// How many lines were added and removed.
 pub fn line_counts(added: usize, removed: usize, cx: &App) -> Div {
     let count = |sign: &str, count: usize, color: Hsla| {
@@ -318,7 +324,7 @@ pub fn line_counts(added: usize, removed: usize, cx: &App) -> Div {
 /// Words where there is nothing to show.
 pub fn nothing(words: impl Into<SharedString>, cx: &App) -> Div {
     let place = div().size_full().p_4().flex().items_center().justify_center().text_center();
-    place.text_color(cx.tones().ink.faint).child(words.into())
+    place.text_color(cx.tones().ink.faint).child(div().max_w(px(440.0)).child(words.into()))
 }
 
 /// Why there is nothing to show, with the ways out of it.

@@ -3,13 +3,12 @@
 use casterm_git::Commit;
 use casterm_git::github::{GitHub, Words};
 use gpui_kit::assets::IconName;
-use gpui_kit::component::checkbox::Checkbox;
 use gpui_kit::component::input::{Input, InputEvent, InputState, Textarea, TextareaState};
 use gpui_kit::component::{h_flex, v_flex};
 use gpui_kit::*;
 
 use super::drafts::{Drafts, New};
-use crate::ui::{Pill, bar, icon_button, pill};
+use crate::ui::{Pill, bar, icon_button, pill, to_tick};
 use crate::window::hub::{fail, tell};
 use crate::window::island::Note;
 use crate::window::theme::ActiveTones;
@@ -255,14 +254,12 @@ impl Render for Form {
                     .w(px(190.0)),
             );
         let draft = self.branch().is_some().then(|| {
-            Checkbox::new("draft")
-                .text_color(cx.tones().ink.text)
-                .label("A draft, which cannot be merged yet")
-                .checked(self.is_draft)
-                .on_click(cx.listener(|this, is_draft: &bool, _, cx| {
-                    this.is_draft = *is_draft;
+            to_tick("draft", "A draft, which cannot be merged yet", self.is_draft, cx).on_click(cx.listener(
+                |this, _, _, cx| {
+                    this.is_draft = !this.is_draft;
                     this.keep(cx);
-                }))
+                },
+            ))
         });
         let may_send = self.may_send(cx);
         let send = pill("send", verb, Pill::Main).large();

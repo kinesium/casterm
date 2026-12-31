@@ -2,14 +2,13 @@
 
 use casterm_git::{Change, ChangeKind, Repo};
 use gpui_kit::assets::IconName;
-use gpui_kit::component::checkbox::Checkbox;
 use gpui_kit::component::input::Textarea;
 use gpui_kit::component::{Disableable, Sizable, button::*, h_flex, v_flex};
 use gpui_kit::*;
 
 use super::{GitPane, View};
 use crate::panes::patch::{file_name, kind_letter};
-use crate::ui::{Looks, Tick, icon_button, line_counts, nothing, rows, tab, tick};
+use crate::ui::{Looks, Tick, icon_button, line_counts, nothing, rows, tab, tick, to_tick};
 use crate::window::hub::tell;
 use crate::window::island::Note;
 use crate::window::theme::ActiveTones;
@@ -279,11 +278,8 @@ impl GitPane {
                 h_flex()
                     .gap(px(8.0))
                     .child(
-                        Checkbox::new("amend")
-                            .text_color(cx.tones().ink.text)
-                            .label("Amend")
-                            .checked(self.amend)
-                            .on_click(cx.listener(|this, amend: &bool, window, cx| this.set_amend(*amend, window, cx))),
+                        to_tick("amend", "Amend", self.amend, cx)
+                            .on_click(cx.listener(|this, _, window, cx| this.set_amend(!this.amend, window, cx))),
                     )
                     .child(div().flex_1())
                     .child(

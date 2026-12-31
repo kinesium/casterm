@@ -12,7 +12,7 @@ use gpui_kit::prelude::FluentBuilder;
 use gpui_kit::*;
 
 use super::{Island, Opened};
-use crate::ui::{Pill, Tick, pill, tick};
+use crate::ui::{Pill, pill, to_tick};
 use crate::window::commands::ISLAND;
 use crate::window::config::{self, Appearance, Config};
 use crate::window::hub::{fail, request};
@@ -316,11 +316,8 @@ impl Island {
             At::Dial(dial) => dial.about(),
         };
         let switch = |id: &'static str, words: &'static str, is_on: bool| {
-            let row = h_flex().id(id).h(px(26.0)).px(px(8.0)).gap(px(8.0)).rounded_full().text_color(tones.ink.soft);
-            let ticked = if is_on { Tick::All } else { Tick::None };
+            let row = to_tick(id, words, is_on, cx).h(px(26.0)).px(px(8.0)).rounded_full().text_color(tones.ink.soft);
             row.hover(|it| it.bg(tones.hover).text_color(tones.ink.text))
-                .child(tick("tick", ticked, words, cx))
-                .child(words)
         };
         let system = switch("system", "Light and dark as the system", config.appearance == Appearance::System);
         let system = system.on_click(cx.listener(|this, _, window, cx| this.follow_system(window, cx)));
