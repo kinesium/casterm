@@ -16,6 +16,8 @@ pub struct Patch {
     text: String,
     /// As the view has them, in its order.
     pub files: Vec<FileDiff>,
+    /// Another one with each diff that is shown, by which a button that was drawn for an earlier one knows that it is.
+    pub version: usize,
     pub view: Entity<DiffState>,
     width: Pixels,
     /// How the user wants it, which otherwise goes by the room there is.
@@ -33,7 +35,7 @@ const BEFORE: usize = 4;
 impl Patch {
     pub fn new(cx: &mut App) -> Self {
         let view = cx.new(|cx| DiffState::new([], cx));
-        Self { text: String::new(), files: Vec::new(), view, width: px(0.0), mode: None }
+        Self { text: String::new(), files: Vec::new(), version: 0, view, width: px(0.0), mode: None }
     }
 
     /// The room there is for it, with what shows beside it.
@@ -82,6 +84,7 @@ impl Patch {
             return;
         }
         (self.text, self.files) = (text, files);
+        self.version += 1;
         self.view.update(cx, |view, cx| {
             let first = view.files().first().and_then(|file| file.source_lines().next()).map(|(place, _)| place);
             let top = view.top_visible_line(DiffSide::Modified).filter(|top| Some(top) != first.as_ref());
