@@ -154,6 +154,7 @@ commands! {
     SmallerText "smaller-text" "Smaller text" None, ["cmd--"];
     ResetText "reset-text" "Text at its usual size" None, ["cmd-0"];
     Appearance "appearance" "Appearance: theme, transparency, blur, refraction" None, [];
+    About "about" "About Casterm" None, [];
     ToggleRemote "toggle-remote" "Remote control from your phone" None, [];
     Settings "settings" "Settings" None, ["cmd-,"];
     Quit "quit" "Quit, leaving everything running" None, ["cmd-q"];
@@ -221,6 +222,13 @@ const KITS_KEYS: [&str; 4] = ["tab", "shift-tab", "shift-f10", "ctrl-c"];
 struct KitsBindings(Vec<KeyBinding>);
 
 impl Global for KitsBindings {}
+
+/// What is wrong with the user's chords, if anything: one for a command that there is none of does nothing.
+pub fn unknown(config: &Config) -> Option<String> {
+    let is_known = |name: &str| name.is_empty() || COMMANDS.iter().any(|command| command.name == name);
+    let (chord, name) = config.keys.iter().find(|(_, name)| !is_known(name))?;
+    Some(format!("config.toml: {chord} does nothing, as there is no command {name}"))
+}
 
 /// Binds every command's chords and then the user's, which win. It starts over each time, so a chord the user takes out
 /// of the settings goes.

@@ -91,7 +91,7 @@ mod tests {
 
     #[test]
     fn the_macs_keys_for_a_line_are_what_shells_understand() {
-        let sent = |key: &str, apart| in_line(&Keystroke::parse(key).unwrap(), apart);
+        let sent = |key: &'static str, apart| in_line(&Keystroke::parse(key).unwrap(), apart);
         assert_eq!([sent("cmd-left", true), sent("cmd-right", false)], [Some(&b"\x01"[..]), Some(b"\x05")]);
         assert_eq!([sent("alt-left", false), sent("alt-left", true)], [Some(&b"\x1bb"[..]), None]);
         assert_eq!([sent("cmd-shift-left", false), sent("cmd-c", false), sent("left", false)], [None; 3]);
