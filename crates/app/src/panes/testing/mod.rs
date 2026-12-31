@@ -224,14 +224,9 @@ impl TestsPane {
             .children(count(failed, Sign::Became(Outcome::Failed)))
             .children(count(passed, Sign::Became(Outcome::Passed)))
             .child(div().flex_1().min_w_0().truncate().text_color(tones.ink.faint).child(words))
-            .child(
-                h_flex()
-                    .w(px(180.0))
-                    .h(px(28.0))
-                    .rounded(px(8.0))
-                    .bg(tones.hollow)
-                    .child(Input::new(&self.find).small().appearance(false).cleanable(true)),
-            )
+            .child(h_flex().w(px(180.0)).h(px(28.0)).rounded(px(8.0)).bg(tones.hollow).child(
+                Input::new(&self.find).text_color(cx.tones().ink.text).small().appearance(false).cleanable(true),
+            ))
             .child(only.on_click(cx.listener(|this, _, _, cx| {
                 this.only_failed = !this.only_failed;
                 this.lay_out(cx);

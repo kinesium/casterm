@@ -113,14 +113,9 @@ impl RequestsPane {
             .when(!self.is_narrow, |list| list.flex_none().w(WIDTH))
             .h_full()
             .child(
-                h_flex()
-                    .flex_none()
-                    .mx(px(8.0))
-                    .mb(px(6.0))
-                    .h(px(28.0))
-                    .rounded(px(8.0))
-                    .bg(cx.tones().hollow)
-                    .child(Input::new(&self.find).small().appearance(false).cleanable(true)),
+                h_flex().flex_none().mx(px(8.0)).mb(px(6.0)).h(px(28.0)).rounded(px(8.0)).bg(cx.tones().hollow).child(
+                    Input::new(&self.find).text_color(cx.tones().ink.text).small().appearance(false).cleanable(true),
+                ),
             )
             .child(div().flex_1().min_h_0().px(px(6.0)).pb(px(6.0)).child(content))
     }

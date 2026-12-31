@@ -250,14 +250,19 @@ impl Render for Form {
             .gap(px(8.0))
             .children(self.branch().map(|branch| div().min_w_0().truncate().child(branch.to_owned())))
             .child(div().flex_none().text_color(tones.ink.faint).child("goes into"))
-            .child(field(Input::new(&self.base).appearance(false).into_any_element()).w(px(190.0)));
+            .child(
+                field(Input::new(&self.base).text_color(cx.tones().ink.text).appearance(false).into_any_element())
+                    .w(px(190.0)),
+            );
         let draft = self.branch().is_some().then(|| {
-            Checkbox::new("draft").label("A draft, which cannot be merged yet").checked(self.is_draft).on_click(
-                cx.listener(|this, is_draft: &bool, _, cx| {
+            Checkbox::new("draft")
+                .text_color(cx.tones().ink.text)
+                .label("A draft, which cannot be merged yet")
+                .checked(self.is_draft)
+                .on_click(cx.listener(|this, is_draft: &bool, _, cx| {
                     this.is_draft = *is_draft;
                     this.keep(cx);
-                }),
-            )
+                }))
         });
         let may_send = self.may_send(cx);
         let send = pill("send", verb, Pill::Main).large();
@@ -281,8 +286,18 @@ impl Render for Form {
                         .px(px(18.0))
                         .pb(px(24.0))
                         .gap(px(12.0))
-                        .child(field(Input::new(&self.title).appearance(false).into_any_element()))
-                        .child(field(Textarea::new(&self.body).appearance(false).into_any_element()))
+                        .child(field(
+                            Input::new(&self.title)
+                                .text_color(cx.tones().ink.text)
+                                .appearance(false)
+                                .into_any_element(),
+                        ))
+                        .child(field(
+                            Textarea::new(&self.body)
+                                .text_color(cx.tones().ink.text)
+                                .appearance(false)
+                                .into_any_element(),
+                        ))
                         .child(into)
                         .children(draft)
                         .children(self.render_commits(cx))

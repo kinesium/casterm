@@ -246,6 +246,8 @@ impl Render for DebuggerPane {
                     .text_color(cx.tones().ink.faint)
                     .child(output),
             )
-            .child(well().p_1().child(Input::new(&self.input).small().appearance(false)))
+            .child(
+                well().p_1().child(Input::new(&self.input).text_color(cx.tones().ink.text).small().appearance(false)),
+            )
     }
 }

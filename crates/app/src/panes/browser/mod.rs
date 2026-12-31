@@ -490,7 +490,7 @@ impl Render for BrowserPane {
                             .flex_1()
                             .rounded(px(7.0))
                             .bg(cx.tones().hollow)
-                            .child(Input::new(&self.address).small().appearance(false)),
+                            .child(Input::new(&self.address).text_color(cx.tones().ink.text).small().appearance(false)),
                     )
                     .child(
                         icon_button("inspect", IconName::Code, "Inspect")

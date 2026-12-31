@@ -490,14 +490,16 @@ impl WorkBoard {
         let adding = self.adding.as_ref().filter(|(later, ..)| *later == is_later).map(|(_, input, _)| input.clone());
         let waiting: Vec<&Note> = notes.iter().filter(|note| !self.starting.contains(&note.id)).collect();
         let count = waiting.len();
-        let cards = adding.map(|input| Input::new(&input).small().into_any_element()).into_iter();
+        let cards = adding
+            .map(|input| Input::new(&input).text_color(cx.tones().ink.text).small().into_any_element())
+            .into_iter();
         let cards = cards.chain(waiting.into_iter().map(|note| self.render_note(note, is_later, cx))).collect();
         self.render_column(column, count, Some(add), cards, cx)
     }
 
     fn render_note(&self, note: &Note, is_later: bool, cx: &mut Context<Self>) -> AnyElement {
         if let Some(editing) = self.editing.as_ref().filter(|editing| editing.note.id == note.id) {
-            return Textarea::new(&editing.input).into_any_element();
+            return Textarea::new(&editing.input).text_color(cx.tones().ink.text).into_any_element();
         }
         let (view, own, handing, item) = (cx.entity(), note.clone(), note.clone(), Item::Note(note.clone()));
         let card = self

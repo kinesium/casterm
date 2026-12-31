@@ -36,13 +36,9 @@ impl GitPane {
         let list = rows("commits", self.history.commits.len(), cx, |this, index, cx| this.render_commit(index, cx));
         v_flex()
             .size_full()
-            .child(
-                div()
-                    .flex_none()
-                    .px_2()
-                    .py_1()
-                    .child(Input::new(&self.search).small().appearance(false).cleanable(true)),
-            )
+            .child(div().flex_none().px_2().py_1().child(
+                Input::new(&self.search).text_color(cx.tones().ink.text).small().appearance(false).cleanable(true),
+            ))
             .child(div().flex_1().min_h_0().child(list.size_full().track_scroll(&self.commit_scroll)))
             .children(self.commit.as_ref().map(|commit| self.render_shown(commit, cx)))
     }

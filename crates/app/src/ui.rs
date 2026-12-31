@@ -2,6 +2,7 @@
 
 use gpui_kit::assets::IconName;
 use gpui_kit::component::input::{Editor, EditorState, GutterStyle};
+use gpui_kit::component::text::{TextView, TextViewStyle};
 use gpui_kit::component::tooltip::Tooltip;
 use gpui_kit::component::{ActiveTheme, Icon, h_flex, v_flex};
 use gpui_kit::prelude::FluentBuilder;
@@ -355,6 +356,15 @@ pub fn code(editor: &Entity<EditorState>, cx: &App) -> Editor {
     let ink = cx.look().tones(Ground::Well).ink;
     let gutter = GutterStyle::default().with_line_number_color(ink.hint).with_active_line_number_color(ink.soft);
     Editor::new(editor).appearance(false).bordered(false).text_color(ink.text).gutter_style(gutter)
+}
+
+/// Markdown in the colors of what it lies on. Code in it lies in the dark, as everywhere.
+pub fn marked(id: impl Into<ElementId>, text: impl Into<SharedString>, cx: &App) -> TextView {
+    let view = TextView::markdown(id, text).text_color(cx.tones().ink.text);
+    if cx.tones().dark {
+        return view;
+    }
+    view.style(TextViewStyle::default().code_block(StyleRefinement::default().bg(cx.look().solid)))
 }
 
 /// Where code lies on a page, which in a light theme has a dark ground of its own for that.

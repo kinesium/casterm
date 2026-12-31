@@ -4,7 +4,6 @@
 use casterm_git::github::{Comment, GitHub, Lines, OpinionState, Pull, Thread, Trouble};
 use gpui_kit::assets::IconName;
 use gpui_kit::component::input::{InputEvent, Textarea, TextareaState};
-use gpui_kit::component::text::TextView;
 use gpui_kit::component::{Icon, h_flex, v_flex};
 use gpui_kit::prelude::FluentBuilder;
 use gpui_kit::*;
@@ -12,7 +11,7 @@ use serde::{Deserialize, Serialize};
 
 use super::look;
 use super::page::PullPage;
-use crate::ui::{Pill, icon_button, pill};
+use crate::ui::{Pill, icon_button, marked, pill};
 use crate::window::config::Config;
 use crate::window::hub::tell_agent_near;
 use crate::window::theme::ActiveTones;
@@ -92,8 +91,8 @@ fn place(thread: &Thread) -> String {
     line.map_or_else(|| thread.path.clone(), |line| format!("{}:{line}", thread.path))
 }
 
-fn document(id: String, markdown: &str) -> impl IntoElement + use<> {
-    TextView::markdown(SharedString::from(id), as_read(markdown)).selectable(true)
+fn document(id: String, markdown: &str, cx: &App) -> impl IntoElement + use<> {
+    marked(SharedString::from(id), as_read(markdown), cx).selectable(true)
 }
 
 impl PullPage {
@@ -128,7 +127,7 @@ impl PullPage {
             Item::Body if as_read(&pull.body).is_empty() => {
                 div().text_color(ink.faint).child("It has no description").into_any_element()
             }
-            Item::Body => document(format!("body-{}", pull.number), &pull.body).into_any_element(),
+            Item::Body => document(format!("body-{}", pull.number), &pull.body, cx).into_any_element(),
             Item::Comment(at) => match pull.comments.get(at) {
                 Some(comment) => self.render_comment(comment, cx).into_any_element(),
                 None => div().into_any_element(),
@@ -143,7 +142,7 @@ impl PullPage {
                 };
                 let sign = look::of_opinion(review.state, cx);
                 let sign = sign.unwrap_or_else(|| Icon::new(IconName::Eye).size(px(14.0)).text_color(ink.faint));
-                let body = (!as_read(&review.body).is_empty()).then(|| document(review.id.clone(), &review.body));
+                let body = (!as_read(&review.body).is_empty()).then(|| document(review.id.clone(), &review.body, cx));
                 v_flex()
                     .gap(px(5.0))
                     .child(
@@ -186,7 +185,7 @@ impl PullPage {
                     .child(div().text_color(tones.ink.faint).child(look::ago(comment.created)))
                     .children(unsent),
             )
-            .child(document(comment.id.clone(), &comment.body))
+            .child(document(comment.id.clone(), &comment.body, cx))
     }
 
     /// A conversation about lines, which come with it where it does not stand below them.
@@ -410,7 +409,7 @@ impl PullPage {
                     .rounded(px(9.0))
                     .bg(tones.hollow)
                     .px(px(3.0))
-                    .child(Textarea::new(&writing.text).appearance(false)),
+                    .child(Textarea::new(&writing.text).text_color(cx.tones().ink.text).appearance(false)),
             )
             .child(h_flex().gap(px(6.0)).children(buttons).child(leave))
     }

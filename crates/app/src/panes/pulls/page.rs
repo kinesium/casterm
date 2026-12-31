@@ -655,7 +655,8 @@ impl PullPage {
             1 => Some("One comment on lines goes with it".to_owned()),
             count => Some(format!("{count} comments on lines go with it")),
         };
-        let field = gpui_kit::component::input::Textarea::new(&self.said).appearance(false);
+        let field =
+            gpui_kit::component::input::Textarea::new(&self.said).text_color(cx.tones().ink.text).appearance(false);
         v_flex()
             .flex_none()
             .p(px(10.0))

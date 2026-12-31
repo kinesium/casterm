@@ -7,13 +7,12 @@ use casterm_proto::PaneId;
 use gpui_kit::assets::IconName;
 use gpui_kit::base::ElementExt as _;
 use gpui_kit::component::input::{EditorState, Position, TextDecoration};
-use gpui_kit::component::text::TextView;
 use gpui_kit::component::{h_flex, v_flex};
 use gpui_kit::prelude::FluentBuilder;
 use gpui_kit::*;
 
 use super::look;
-use crate::ui::{Looks, Pill, icon_button, nothing, pill, reading, rows};
+use crate::ui::{Looks, Pill, icon_button, marked, nothing, pill, reading, rows};
 use crate::window::commands::SendToAgent;
 use crate::window::hub::{fail, last_of, tell, tell_agent_near};
 use crate::window::island::Note;
@@ -367,7 +366,7 @@ impl ChecksView {
             .px(px(12.0))
             .pb(px(12.0))
             .text_color(cx.tones().ink.soft)
-            .child(TextView::markdown(id, words).selectable(true))
+            .child(marked(id, words, cx).selectable(true))
     }
 }
 

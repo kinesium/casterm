@@ -203,6 +203,7 @@ impl DatabasePane {
             .child(
                 div().flex_1().min_w_0().rounded(px(8.0)).bg(well).child(
                     Input::new(&self.condition)
+                        .text_color(cx.tones().ink.text)
                         .small()
                         .appearance(false)
                         .font_family(cx.global::<Config>().window.font.clone()),

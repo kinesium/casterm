@@ -19,7 +19,6 @@ use casterm_lang::Language;
 use casterm_proto::{Event, Location, PaneContent, PaneId, Request};
 use gpui_kit::assets::IconName;
 use gpui_kit::component::input::{GutterColumn, InputHit, InputHitArea};
-use gpui_kit::component::text::TextView;
 use gpui_kit::component::{Icon, Sizable, button::*, h_flex, v_flex};
 use gpui_kit::prelude::FluentBuilder;
 use gpui_kit::*;
@@ -31,7 +30,7 @@ pub use self::file::{editor_for, highlight_of, read, wraps};
 use super::code::Picture;
 use super::requests::choose_environment;
 use super::terminal::letters_at;
-use crate::ui::{Pill, code, icon_button, nothing, pill};
+use crate::ui::{Pill, code, icon_button, marked, nothing, pill};
 use crate::window::closing::close_pane;
 use crate::window::commands::*;
 use crate::window::config::Config;
@@ -652,7 +651,7 @@ impl EditorPane {
         let Some(file) = self.files.get(self.active) else { return div().into_any_element() };
         let config = &cx.global::<Config>().window;
         match &file.content {
-            Content::Text(text) if text.preview => document(text.value(cx)).into_any_element(),
+            Content::Text(text) if text.preview => document(text.value(cx), cx).into_any_element(),
             Content::Text(text) => div()
                 .size_full()
                 .capture_any_mouse_down(cx.listener(Self::mouse_down))
@@ -714,8 +713,8 @@ impl EditorPane {
 }
 
 /// Markdown as a document to read.
-pub fn document(markdown: String) -> impl IntoElement {
-    let text = TextView::markdown("markdown", markdown).selectable(true);
+pub fn document(markdown: String, cx: &App) -> impl IntoElement + use<> {
+    let text = marked("markdown", markdown, cx).selectable(true);
     div()
         .id("document")
         .size_full()

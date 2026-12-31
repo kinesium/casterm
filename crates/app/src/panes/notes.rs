@@ -184,7 +184,7 @@ impl Render for NotesPane {
         let list: Vec<_> = (0..self.notes.len()).map(|index| self.render_note(index, cx)).collect();
         let text = match &self.open {
             None => nothing("No notes yet", cx).into_any_element(),
-            Some(open) if self.preview => document(open.editor.read(cx).text().to_string()).into_any_element(),
+            Some(open) if self.preview => document(open.editor.read(cx).text().to_string(), cx).into_any_element(),
             Some(open) => div().size_full().p_3().child(code(&open.editor, cx).h_full()).into_any_element(),
         };
         let icon = if self.preview { IconName::Pencil } else { IconName::BookOpen };

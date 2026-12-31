@@ -1,12 +1,11 @@
 //! How columns and cards look, whoever keeps them.
 
 use gpui_kit::assets::IconName;
-use gpui_kit::component::text::TextView;
 use gpui_kit::component::{Icon, h_flex, v_flex};
 use gpui_kit::prelude::FluentBuilder;
 use gpui_kit::*;
 
-use crate::ui::IconButton;
+use crate::ui::{IconButton, marked};
 use crate::window::light::{around_plate, plate};
 use crate::window::theme::ActiveTones;
 
@@ -38,9 +37,9 @@ pub fn card(id: impl Into<SharedString>, title: impl Into<SharedString>, details
         .bg(plate.rest)
         .shadow(around_plate(false, &tones))
         .hover(|it| it.bg(plate.lit))
-        .child(TextView::markdown("title", title.into()))
+        .child(marked("title", title, cx))
         .when(!details.is_empty(), |it| {
-            let details = TextView::markdown("details", details);
+            let details = marked("details", details, cx);
             it.child(div().text_xs().max_h(px(72.0)).overflow_hidden().text_color(tones.ink.soft).child(details))
         })
 }

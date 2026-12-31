@@ -155,7 +155,7 @@ impl PullsPane {
                 .color(tones.failed.ink)
                 .on_click(cx.listener(|this, _, _, cx| this.load(cx)))
         });
-        let find = Input::new(&self.find).small().appearance(false).cleanable(true);
+        let find = Input::new(&self.find).text_color(cx.tones().ink.text).small().appearance(false).cleanable(true);
         let content = if self.list.is_none() && self.found.is_none() {
             match &self.trouble {
                 Some(trouble) => nothing(trouble.to_string(), cx).into_any_element(),

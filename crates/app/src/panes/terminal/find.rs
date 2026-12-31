@@ -71,7 +71,7 @@ impl TerminalView {
                     view.end_find(window, cx);
                 }
             }))
-            .child(Input::new(&finding.input).small().w(px(200.0)).appearance(false))
+            .child(Input::new(&finding.input).text_color(cx.tones().ink.text).small().w(px(200.0)).appearance(false))
             .child(div().px_1().text_xs().text_color(cx.tones().ink.faint).child(count))
             .child(
                 icon_button("older", IconName::ChevronUp, "The one before")

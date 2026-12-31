@@ -119,7 +119,7 @@ impl Look {
             backdrop: Backdrop { tone, plain, lights: [theme.glass.light_a, theme.glass.light_b] },
             well: well.into(),
             page: page.into(),
-            solid: theme.colors.paper_deep.into(),
+            solid: solid(&theme).into(),
             floats: floats.map(Into::into),
             terminal: terminal_colors(&theme),
             grounds: Ground::ALL.map(on),
@@ -183,6 +183,14 @@ fn well(theme: &Theme, through: f64) -> Color {
         _ if more < 0.0 => solid.mixed(own, 1.0 + more),
         Mode::Dark => own.faded(1.0 - more / 3.0),
         Mode::Light => own,
+    }
+}
+
+/// The well as it looks where nothing shows through it.
+fn solid(theme: &Theme) -> Color {
+    match theme.mode {
+        Mode::Dark => theme.colors.paper_deep,
+        Mode::Light => theme.glass.well.over(theme.glass.tint.over(plain(theme.mode))),
     }
 }
 
@@ -343,7 +351,8 @@ fn controls(theme: &Theme) -> Value {
     let colors = [
         // The kit lays it over the whole window, which has a ground of its own.
         ("background", float.at(0.0)),
-        ("foreground", page.ink.text),
+        // Its diffs have this one alone, and lie in the well. Whatever is on a page is given its own.
+        ("foreground", theme.colors.ink),
         ("border", page.line),
         ("input.border", page.rule),
         ("muted.background", page.hover),
@@ -351,10 +360,13 @@ fn controls(theme: &Theme) -> Value {
         ("muted.foreground", if page.dark { page.ink.faint } else { Color::polar(0.56, 0.012, 250.0) }),
         ("primary.background", page.accent),
         ("primary.foreground", page.on_accent),
+        ("button.foreground", page.ink.text),
+        ("secondary.foreground", page.ink.text),
         ("secondary.background", page.ink.text.at(0.11)),
         ("secondary.hover.background", page.ink.text.at(0.17)),
         ("secondary.active.background", page.ink.text.at(0.22)),
         ("accent.background", palette(theme, Ground::Glass).select),
+        ("accent.foreground", theme.glass.ink),
         ("popover.background", float),
         ("popover.foreground", theme.glass.ink),
         ("caret", caret),
