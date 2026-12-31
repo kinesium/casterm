@@ -704,6 +704,11 @@ impl EditorPane {
         (text.intelligence.path.clone(), text.place(cx).0)
     }
 
+    /// Whether the parameters of a call show.
+    pub fn shows_parameters(&self, cx: &App) -> bool {
+        self.text().expect("a text").editor.read(cx).signature_help().is_some()
+    }
+
     /// Where a word of the text is in the window.
     pub fn bounds_of(&self, word: &str, cx: &App) -> Bounds<Pixels> {
         let text = self.text().expect("a text");

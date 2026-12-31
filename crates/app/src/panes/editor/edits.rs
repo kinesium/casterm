@@ -35,9 +35,9 @@ pub fn save_all(window: &mut Window, cx: &mut App) {
     }
 }
 
-pub fn apply(edit: &WorkspaceEdit, window: &mut Window, cx: &mut App) -> Result<()> {
+pub fn apply(edits: BTreeMap<PathBuf, Vec<TextEdit>>, window: &mut Window, cx: &mut App) -> Result<()> {
     let editors = cx.default_global::<Editors>().clone();
-    for (path, edits) in by_file(edit) {
+    for (path, edits) in edits {
         let mut editors = editors.0.iter().filter_map(WeakEntity::upgrade);
         if let Some(editor) = editors.find(|editor| editor.read(cx).holds(&path)) {
             editor.update(cx, |editor, cx| editor.take_edits(&path, edits, window, cx));
@@ -61,7 +61,8 @@ pub fn ranges(text: &Rope, edits: Vec<TextEdit>) -> Vec<(Range<usize>, String)> 
     edits.into_iter().map(|edit| (place(edit.range.start)..place(edit.range.end), edit.new_text)).collect()
 }
 
-fn by_file(edit: &WorkspaceEdit) -> BTreeMap<PathBuf, Vec<TextEdit>> {
+/// What a server's edit does to each file.
+pub fn by_file(edit: &WorkspaceEdit) -> BTreeMap<PathBuf, Vec<TextEdit>> {
     let mut files: BTreeMap<PathBuf, Vec<TextEdit>> = BTreeMap::new();
     for (uri, edits) in edit.changes.iter().flatten() {
         if let Some(path) = path_of(uri.as_str()) {

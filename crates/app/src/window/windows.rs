@@ -691,8 +691,8 @@ mod tests {
         /// Which tests and breakpoints were asked for.
         tried: Vec<Request>,
         breakpoints: Vec<Breakpoint>,
-        /// What language servers say of where any name is defined, or why they cannot.
-        defined: Result<Value, String>,
+        /// What language servers answer to each method, or why they cannot.
+        servers: HashMap<&'static str, Result<Value, String>>,
     }
 
     impl Desk {
@@ -760,7 +760,7 @@ mod tests {
                 turned_on: Vec::new(),
                 tried: Vec::new(),
                 breakpoints: Vec::new(),
-                defined: Ok(Value::Null),
+                servers: HashMap::new(),
             };
             // Or the windows take it for one that is away, as soon as the test has run for a moment.
             desk.says.send(FromDaemon::Connected).unwrap();
@@ -791,9 +791,9 @@ mod tests {
                         Request::OpenSession { path, .. } if path == Path::new("/gone") => {
                             Reply::Error { id, error: "no such folder".into() }
                         }
-                        Request::Lsp { lsp, .. } if lsp == "textDocument/definition" => match self.defined.clone() {
-                            Ok(result) => Reply::Result { id, result },
-                            Err(error) => Reply::Error { id, error },
+                        Request::Lsp { lsp, .. } => match self.servers.get(lsp.as_str()).cloned() {
+                            Some(Err(error)) => Reply::Error { id, error },
+                            answer => Reply::Result { id, result: answer.and_then(Result::ok).unwrap_or_default() },
                         },
                         request => Reply::Result { id, result: self.act(request) },
                     };
@@ -1839,13 +1839,14 @@ mod tests {
             desk.click_with(command, word.center());
         };
 
-        desk.defined = Ok(json!([at(&base, 1)]));
+        let define = |desk: &mut Desk, defined| desk.servers.insert("textDocument/definition", defined);
+        define(&mut desk, Ok(json!([at(&base, 1)])));
         click(&mut desk, "Base");
         assert_eq!(is_at(&mut desk), (base.clone(), 2));
         desk.press("cmd-[");
         assert_eq!(is_at(&mut desk), (file.clone(), 3), "the way back is to the name that was clicked");
 
-        desk.defined = Ok(json!([at(&base, 1), at(&more, 0)]));
+        define(&mut desk, Ok(json!([at(&base, 1), at(&more, 0)])));
         click(&mut desk, "Base");
         assert!(desk.asks(), "which of its parts is the user's to say");
         desk.press("escape");
@@ -1855,7 +1856,7 @@ mod tests {
             (Ok(json!([])), Some("Loading 40%"), "No definition of Base is known yet. roslyn: Loading 40%"),
             (Err("roslyn did not load Core.csproj".to_owned()), None, "roslyn did not load Core.csproj"),
         ] {
-            desk.defined = defined;
+            define(&mut desk, defined);
             let (name, status) = ("roslyn".to_owned(), status.map(str::to_owned));
             let server = Event::LanguageServer { name, languages: vec!["csharp".into()], status, install: None };
             desk.says.send(FromDaemon::Reply(Reply::Event { event: Box::new(server) })).unwrap();
@@ -1865,6 +1866,62 @@ mod tests {
             assert_eq!(said.as_deref(), Some(says));
             assert_eq!(is_at(&mut desk), (file.clone(), 3));
         }
+    }
+
+    #[test]
+    fn a_name_is_changed_where_it_stands_and_in_the_other_files_that_have_it() {
+        let folder = tempfile::tempdir().unwrap();
+        // Servers count the sign as two characters, and the editor as one.
+        let (mut desk, file) = at_text(&folder, "popup.cs", "/* 😀 */ class Base {}\nclass Popup : Base {}\n");
+        let other = folder.path().join("other.cs");
+        std::fs::write(&other, "var it = new Base();\n").unwrap();
+        let edit = |line: u32, start: u32| {
+            let place = |character: u32| json!({ "line": line, "character": character });
+            json!({ "range": { "start": place(start), "end": place(start + 4) }, "newText": "Dialog" })
+        };
+        let changes = json!({
+            casterm_lang::uri(&file): [edit(0, 15), edit(1, 14)],
+            casterm_lang::uri(&other): [edit(0, 13)],
+        });
+        let text = |desk: &mut Desk| {
+            let texts = desk.editor(0, 120).read_with(&desk.cx, |editor, cx| editor.texts(cx));
+            texts.into_iter().map(|(_, text, _)| text).next().unwrap()
+        };
+
+        desk.servers.insert("textDocument/rename", Err("Base is of another project".into()));
+        let name = desk.editor(0, 120).read_with(&desk.cx, |editor, cx| editor.bounds_of("Base", cx));
+        desk.click(name.center());
+        desk.press("shift-f6");
+        desk.press("D i a l o g enter");
+        assert_eq!(text(&mut desk), "/* 😀 */ class Base {}\nclass Popup : Base {}\n", "the server refused");
+        desk.servers.insert("textDocument/rename", Ok(json!({ "changes": changes })));
+        desk.press("enter");
+        assert_eq!(text(&mut desk), "/* 😀 */ class Dialog {}\nclass Popup : Dialog {}\n");
+        assert_eq!(std::fs::read_to_string(&other).unwrap(), "var it = new Dialog();\n");
+        desk.press("cmd-z");
+        assert_eq!(text(&mut desk), "/* 😀 */ class Base {}\nclass Popup : Base {}\n", "it is one step to undo");
+    }
+
+    #[test]
+    fn a_completion_that_is_a_call_shows_its_parameters() {
+        let folder = tempfile::tempdir().unwrap();
+        let (mut desk, _) = at_text(&folder, "a.py", "\n");
+        let call = json!({ "label": "print", "insertText": "print(${1:value})$0", "insertTextFormat": 2 });
+        desk.servers.insert("textDocument/completion", Ok(json!([call])));
+        let help = json!({ "signatures": [{ "label": "print(value)", "parameters": [{ "label": "value" }] }] });
+        desk.servers.insert("textDocument/signatureHelp", Ok(help));
+        let shown = |desk: &mut Desk| {
+            let editor = desk.editor(0, 120);
+            let has_help = editor.read_with(&desk.cx, |editor, cx| editor.shows_parameters(cx));
+            let texts = editor.read_with(&desk.cx, |editor, cx| editor.texts(cx));
+            (texts.into_iter().map(|(_, text, _)| text).next().unwrap(), has_help)
+        };
+        desk.press("p r");
+        assert_eq!(shown(&mut desk), ("pr\n".into(), false));
+        desk.press("tab");
+        assert_eq!(shown(&mut desk), ("print(value)\n".into(), true));
+        desk.press("4 2");
+        assert_eq!(shown(&mut desk).0, "print(42)\n", "what is to be filled in was selected");
     }
 
     #[test]

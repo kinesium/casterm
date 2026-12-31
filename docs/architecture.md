@@ -275,6 +275,10 @@ phone, browser ┘   (WebSocket for these)  └─ state and screens on disk
 - **The user and the agents share the disk.**
   The editor saves a second after the last change, so agents read what the user sees, and takes in what agents change around text that is not saved yet, with the cursor and the view staying on their text.
   It asks only where both changed the same lines, or where the file is gone or cannot be written.
+- **A completion that was chosen is told from one that was typed.**
+  The kit puts it in and says nothing, but it asks about each text that is typed.
+  So a change it did not ask about, after which the text has what an offered completion writes, is that completion.
+  Servers have more follow it, as the values of a property or the parameters of a call, which show at once.
 - **A file goes back as it came.**
   In Casterm a text's lines end with `\n`; its encoding, its mark and its line endings are its form, which it is written back in.
 
@@ -332,6 +336,7 @@ Each file starts with what it is, so `head -1` of a folder's files is its table 
 | A language, its server, formatter or debugger | `lang/src/languages.toml` |
 | How files keep their text, and what differs between two texts | `lang/src/text.rs` |
 | Saving, and what happens as a file changes on disk | `save` and `follow_disk` in `app/src/panes/editor` |
+| What the editor asks of language servers, and which completions fit | `intelligence.rs` in `app/src/panes/editor`; what servers are told that it can do, `abilities_of_client` in `lang/src/languages/server.rs` |
 | When a server has loaded, what it is told of files, and how it says what is wrong | `progress.rs`, `server.rs` and `problems.rs` in `lang/src/languages` |
 | What a project can run | `lang/src/runs.rs` |
 | What a test looks like in a language | `lang/src/testing/found.rs` |

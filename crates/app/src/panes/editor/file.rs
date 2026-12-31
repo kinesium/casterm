@@ -104,6 +104,10 @@ pub enum Trouble {
 /// Larger files are not for reading.
 const LARGEST: u64 = 24 << 20;
 
+/// What servers have a completion do that is followed by another, as the name of a property by its value. The command is
+/// VS Code's, and other editors know it too.
+const ASKS_FOR_MORE: &str = "editor.action.triggerSuggest";
+
 const DISK_SETTLES: Duration = Duration::from_millis(60);
 /// How much of a selection agents are told.
 const QUOTED: usize = 80;
@@ -122,7 +126,7 @@ impl OpenFile {
         file._followed = file.text().map(|text| {
             let typed = cx.subscribe_in(&text.editor, window, move |pane, _, event: &InputEvent, window, cx| {
                 if matches!(event, InputEvent::Change) {
-                    pane.with_text(&own, cx, |text, cx| text.changed(cx));
+                    pane.with_text(&own, cx, |text, cx| text.written(window, cx));
                     pane.save_soon(&own, window, cx);
                     pane.look_into(&own, cx);
                 }
@@ -265,7 +269,7 @@ pub fn editor_for(path: &Path, text: &str, window: &mut Window, cx: &mut Context
 
 impl TextFile {
     fn new(path: &Path, (text, form): (String, Form), window: &mut Window, cx: &mut App) -> Self {
-        let intelligence = Intelligence { path: path.to_owned() };
+        let intelligence = Intelligence::of(path);
         let editor = cx.new(|cx| {
             let mut editor = editor_for(path, &text, window, cx);
             intelligence.install(&mut editor);
@@ -332,7 +336,29 @@ impl TextFile {
         self.refresh_changes(cx);
     }
 
-    /// Takes note that the user typed.
+    /// Takes note of what the user wrote, with their keys or from the completions, and shows what a completion leaves them
+    /// to fill in: values, or the parameters of a call, which the editor shows by itself only for a bracket that is typed.
+    fn written(&mut self, window: &mut Window, cx: &mut App) {
+        let chosen = self.intelligence.chosen(&self.last, &self.rope(cx));
+        self.changed(cx);
+        let Some(chosen) = chosen else { return };
+        let is_at_argument = self.is_at_first_argument(cx);
+        self.editor.update(cx, |editor, cx| {
+            if chosen.command.is_some_and(|next| next.command == ASKS_FOR_MORE) {
+                editor.show_completions(window, cx);
+            } else if is_at_argument {
+                editor.show_signature_help(window, cx);
+            }
+        });
+    }
+
+    fn is_at_first_argument(&self, cx: &App) -> bool {
+        let editor = self.editor.read(cx);
+        let next = editor.selected_range().start;
+        next > 0 && editor.text().byte(next - 1) == b'('
+    }
+
+    /// Takes note that the text is another one.
     pub fn changed(&mut self, cx: &mut App) {
         let text = self.rope(cx);
         self.dirty = text.len() != self.saved.len() || text != self.saved.as_str();

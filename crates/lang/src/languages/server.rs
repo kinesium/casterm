@@ -405,6 +405,7 @@ impl Server {
             "textDocument/codeAction" => "codeActionProvider",
             "textDocument/documentSymbol" => "documentSymbolProvider",
             "textDocument/inlayHint" => "inlayHintProvider",
+            "textDocument/documentHighlight" => "documentHighlightProvider",
             "workspace/symbol" => "workspaceSymbolProvider",
             _ => return !self.has_ended(),
         };
@@ -617,6 +618,7 @@ fn abilities_of_client() -> Value {
             "definition": { "linkSupport": true },
             "implementation": { "linkSupport": true },
             "references": {},
+            "documentHighlight": {},
             "rename": { "prepareSupport": false },
             "formatting": {},
             "documentSymbol": { "hierarchicalDocumentSymbolSupport": true },
@@ -625,14 +627,16 @@ fn abilities_of_client() -> Value {
                 "resolveSupport": { "properties": ["edit"] },
             },
             "completion": {
-                "completionItem": { "documentationFormat": formats, "snippetSupport": false, "insertReplaceSupport": false },
+                "completionItem": { "documentationFormat": formats, "snippetSupport": true, "insertReplaceSupport": false },
                 "contextSupport": true,
             },
             "signatureHelp": {
                 "signatureInformation": {
                     "documentationFormat": formats,
                     "parameterInformation": { "labelOffsetSupport": true },
+                    "activeParameterSupport": true,
                 },
+                "contextSupport": true,
             },
             "inlayHint": {},
         },
