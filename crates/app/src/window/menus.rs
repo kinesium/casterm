@@ -14,6 +14,8 @@ pub fn show(cx: &App) {
     let line = MenuItem::separator;
     cx.set_menus([
         Menu::new("Casterm").items([
+            item(About),
+            line(),
             MenuItem::action("Settings…", Settings),
             line(),
             MenuItem::os_submenu("Services", SystemMenuType::Services),

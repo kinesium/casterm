@@ -1,7 +1,7 @@
 //! The command line: every [`Request`] is a command, beside the few that are not requests.
 
 use std::io::{IsTerminal, Write};
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 
 use anyhow::{Result, bail};
 use casterm_proto::client::Connection;
@@ -54,9 +54,29 @@ pub fn run() -> Result<()> {
         // A command that is not one is taken for a folder, so what is neither opens no window.
         None => match cli.folder {
             Some(folder) if !folder.is_dir() => bail!("{} is neither a command nor a folder", folder.display()),
-            folder => crate::window::open(folder.map(|folder| folder.canonicalize().unwrap_or(folder))),
+            folder => {
+                let folder = folder.map(|folder| folder.canonicalize().unwrap_or(folder));
+                // A build that is being worked on has a window of its own beside that of the installed one.
+                if !cfg!(debug_assertions) && shows_in_open_window(folder.as_deref()) {
+                    return Ok(());
+                }
+                crate::window::open(folder)
+            }
         },
     }
+}
+
+/// Brings the window that is open to the front, on a folder's session when one is given, and says whether there is one.
+fn shows_in_open_window(folder: Option<&Path>) -> bool {
+    // Where no daemon runs, no window does.
+    let Ok(mut daemon) = Connection::open(&paths::socket()) else { return false };
+    if daemon.ask(Request::Raise).is_err() {
+        return false;
+    }
+    if let Some(path) = folder.map(Path::to_owned) {
+        let _ = daemon.ask(Request::OpenSession { path, name: None, new: false, command: Vec::new() });
+    }
+    true
 }
 
 const SKILL: &str = include_str!("../assets/SKILL.md");

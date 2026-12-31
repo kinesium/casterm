@@ -236,6 +236,7 @@ impl Core {
                 });
                 return;
             }
+            Request::Raise => return self.ask_window(Request::Raise, answer),
             Request::Shutdown => {
                 let core = self.messages.clone();
                 self.runtime.spawn(async move {

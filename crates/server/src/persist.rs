@@ -208,6 +208,9 @@ impl Core {
             if engine.full_screen() {
                 engine.write(TO_MAIN_SCREEN);
             }
+            if let Err(error) = engine.drop_right_prompt() {
+                eprintln!("pane {id} keeps its right-hand prompt: {error:#}");
+            }
             engine.write(TO_SHELL);
             engine
         });
@@ -269,6 +272,7 @@ mod tests {
             mark: casterm_proto::Mark::default(),
             tabs: Vec::new(),
             active_tab: 0,
+            been: Vec::new(),
             branch: None,
         };
         let mut state = State { sessions: vec![session(1), session(2)], last_id: 100, ..State::default() };

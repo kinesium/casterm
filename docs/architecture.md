@@ -367,6 +367,9 @@ Each file starts with what it is, so `head -1` of a folder's files is its table 
 | Edits agents propose, with the lines they take away | `app/src/panes/proposal.rs` on `inline.rs` |
 | What a terminal understands | `term`; what it looks like and how it takes keys and the mouse, `app/src/panes/terminal` |
 | What outlives a restart | `server/src/persist.rs` |
+| Which tab one that closes leads to | `Session::go_back` in `proto/src/state.rs` |
+| What `casterm` does while a window is open | `shows_in_open_window` in `app/src/cli.rs`; a debug build opens its own beside it |
+| Finding on a web page | `app/src/panes/browser/find.rs` |
 | Where remote control listens, and where it goes as the computer changes its network | `server/src/remote.rs`, and `network.rs` beside it for the addresses |
 | How a phone is paired, and the ways it can come by | `app/src/window/island/pairing.rs` |
 | Who gets into remote control, and what a phone may ask | `server/src/web/mod.rs` |

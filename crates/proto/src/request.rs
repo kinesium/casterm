@@ -1101,6 +1101,8 @@ pub enum Request {
     /// The protocol the daemon speaks (see [`crate::event::protocol`]).
     #[command(skip)]
     Protocol,
+    /// Brings the open window to the front.
+    Raise,
     /// Ends the daemon and every program in it.
     Shutdown,
 

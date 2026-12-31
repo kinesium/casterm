@@ -66,6 +66,10 @@ const BUT_TERMINAL: &str = "!Terminal";
 const NOT_THE_KITS: &str = "Terminal || Browser || DataTable";
 /// The editor, with the text in it, which has chords of its own.
 const IN_EDITOR: &str = "CodeEditor || (CodeEditor > Input)";
+/// The browser pane, with its page and what is typed above that.
+const IN_BROWSER: &str = "Browser || (Browser > Input)";
+/// What the user goes through and may go back in.
+const WITH_HISTORY: &str = "CodeEditor || (CodeEditor > Input) || Browser || (Browser > Input)";
 /// Where a test is at the cursor, or is the chosen one.
 const TESTED: &str = "CodeEditor || (CodeEditor > Input) || Tests";
 /// Where there is something for an agent to read: code, changes, and what a program wrote.
@@ -150,6 +154,7 @@ commands! {
     SmallerText "smaller-text" "Smaller text" None, ["cmd--"];
     ResetText "reset-text" "Text at its usual size" None, ["cmd-0"];
     Appearance "appearance" "Appearance: theme, transparency, blur, refraction" None, [];
+    About "about" "About Casterm" None, [];
     ToggleRemote "toggle-remote" "Remote control from your phone" None, [];
     Settings "settings" "Settings" None, ["cmd-,"];
     Quit "quit" "Quit, leaving everything running" None, ["cmd-q"];
@@ -178,11 +183,14 @@ commands! {
     BreakpointLog "breakpoint-log" "Write something at this line instead of stopping" Some(IN_EDITOR), [];
     RunTest "run-test" "Run this test" Some(TESTED), ["ctrl-shift-r"];
     DebugTest "debug-test" "Debug this test" Some(TESTED), ["ctrl-shift-d"];
-    GoBack "go-back" "Back" Some(IN_EDITOR), ["cmd-["];
-    GoForward "go-forward" "Forward" Some(IN_EDITOR), ["cmd-]"];
+    GoBack "go-back" "Back" Some(WITH_HISTORY), ["cmd-["];
+    GoForward "go-forward" "Forward" Some(WITH_HISTORY), ["cmd-]"];
     NextProblem "next-problem" "Next problem" Some(IN_EDITOR), ["f2"];
     TogglePreview "toggle-preview" "Show Markdown as a document, or its text" Some(IN_EDITOR), ["cmd-shift-v"];
     SendToAgent "send-to-agent" "Send the selection to the agent" Some(CODE), ["cmd-enter"];
+
+    GoToAddress "go-to-address" "Go to the page's address" Some(IN_BROWSER), ["cmd-l"];
+    ReloadPage "reload-page" "Reload the page" Some(IN_BROWSER), ["cmd-r"];
 
     RunStatement "run-statement" "Run the statement, or apply the changes" Some(IN_DATABASE), ["cmd-enter"];
     SendRequest "send-request" "Send the request" Some(IN_REQUESTS), ["cmd-enter"];
@@ -214,6 +222,13 @@ const KITS_KEYS: [&str; 4] = ["tab", "shift-tab", "shift-f10", "ctrl-c"];
 struct KitsBindings(Vec<KeyBinding>);
 
 impl Global for KitsBindings {}
+
+/// What is wrong with the user's chords, if anything: one for a command that there is none of does nothing.
+pub fn unknown(config: &Config) -> Option<String> {
+    let is_known = |name: &str| name.is_empty() || COMMANDS.iter().any(|command| command.name == name);
+    let (chord, name) = config.keys.iter().find(|(_, name)| !is_known(name))?;
+    Some(format!("config.toml: there is no command {name}, for {chord}"))
+}
 
 /// Binds every command's chords and then the user's, which win. It starts over each time, so a chord the user takes out
 /// of the settings goes.
