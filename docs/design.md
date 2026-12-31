@@ -79,6 +79,9 @@ A theme has the colors of two grounds, since a word needs another ink on light g
 So whatever is drawn asks for the colors of what it lies on: the glass, the well, a page or the island.
 One of your own is a file in `~/.casterm/themes`, in Booster's form: it names only what it changes of the theme it is `from`, and an edit shows at once.
 
+A program in a terminal has the theme's colors for its own, and Castro draws in the theme they are of.
+One that asked to hear of it (mode 2031, as Castro does) is told as they change, so what already runs goes along with the window.
+
 In every theme amber is waiting, the cool blue is working, green is done and red failed.
 The accent is where you are, and the main thing to do.
 Violet is what is not saved.
