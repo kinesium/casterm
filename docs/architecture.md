@@ -350,6 +350,7 @@ Each file starts with what it is, so `head -1` of a folder's files is its table 
 | When a request is sent, what is kept of it, and which of an agent's wait | `server/src/http` |
 | How requests and answers look | `app/src/panes/requests`, whose signs and colors the editor has too; what the editor does with them, `http.rs` in `app/src/panes/editor` |
 | Which agents are known, and how | `server/src/agents/rules.toml` |
+| What agents say of their accounts' limits, and how it shows | `Limit` in `proto/src/agent.rs`; `app/src/window/limits.rs` |
 | How an agent's question and its answers are read, and how one is given | `server/src/agents/questions.rs` |
 | What waits for an agent's turn to end, and when it counts as ended | `server/src/agents/turns.rs` |
 | What kalfa asks of Casterm | `app/src/kalfa.rs` |

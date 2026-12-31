@@ -170,6 +170,7 @@ mod tests {
             progress: None,
             since: 0,
             resume: None,
+            limit: None,
         });
         Pane { id: 1, content, title: title.into(), cwd: "/".into(), agent, exited: None }
     }

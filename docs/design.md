@@ -229,6 +229,8 @@ From above they step aside, since every session is in view then.
   One plate lies under the row the user is in, and goes with them to the next.
   An agent that asks has its question there in amber, with the answers.
   After the last one is a row for a new session.
+- **Limits**: above the tools is what the agents' accounts have used of their limits, a line and a bar for each account, with the limit that is closest to running out and how long it is until it begins anew.
+  It is quiet while there is room, amber from 60% on and red from 85%, as the bars in Castro are.
 - **All agents**: those that wait for the user first, then those that work, then the idle, each with the mark of its session.
   These are the agents of every window, and going to one goes to its window.
 

@@ -55,6 +55,24 @@ pub struct Report {
     #[arg(last = true)]
     #[serde(default)]
     pub resume: Option<Vec<String>>,
+    /// The limit of its account that is closest to running out.
+    #[arg(skip)]
+    #[serde(default)]
+    pub limit: Option<Limit>,
+}
+
+/// How much of a limit of an account's is used.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+pub struct Limit {
+    /// The account's name, as its agents know it.
+    pub account: String,
+    /// Which limit it is, such as `5h` or `week`.
+    pub window: String,
+    /// In percent, which may be more than all of it.
+    pub used: u16,
+    /// When it begins anew, in seconds since the epoch.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub resets: Option<u64>,
 }
 
 /// What an agent asks, with the answers it offers.
@@ -99,4 +117,7 @@ pub struct Agent {
     /// The command that brings its conversation back after a restart, when the agent told it.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub resume: Option<Vec<String>>,
+    /// The limit of its account that is closest to running out, when the agent told it.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub limit: Option<Limit>,
 }

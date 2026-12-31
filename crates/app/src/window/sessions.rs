@@ -17,6 +17,7 @@ use super::commands::{Cast, OpenFolder};
 use super::hub::{request, state};
 use super::island::agents_of;
 use super::light::placed;
+use super::limits;
 use super::marks;
 use super::motion::{self, glide};
 use super::sidebar::{ASIDE, Bar};
@@ -171,6 +172,7 @@ impl Workspace {
                     .pt(px(6.0))
                     .child(div().relative().w_full().h(px(at)).children(areas).children(plate).children(rows)),
             )
+            .children(limits::render(&state, cx))
             .child(
                 // Two rows, one below the other.
                 div()

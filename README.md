@@ -14,7 +14,7 @@ It runs any agent CLI, shows which of them work and which wait for you, and work
 
 - **Terminals** on Ghostty's engine: kitty graphics and keyboard, 24-bit color, links to files and pages, search, and jumps between prompts.
 - **Sessions that stay.** Programs keep running without a window, through upgrades, and come back over their screens after a reboot, with agents picking up their conversations.
-- **Agents at a glance.** Claude Code, Codex, Castro, omp, pi, OpenCode, Gemini and more: what each does, and one key (⌘J) to the one that waits for you.
+- **Agents at a glance.** Claude Code, Codex, Castro, omp, pi, OpenCode, Gemini and more: what each does, and one key (⌘J) to the one that waits for you. Where they say so, as Castro does, how much of your accounts' limits is used, and until when.
 - **Questions that come to you.** When an agent asks, its question is at the top of the window with its answers, and ⌘↩ gives the first one from wherever you are.
 - **Every session in view.** ⌘E steps back until all of them are side by side, live, with a glow where someone waits.
 - **A window of glass**, through which what is behind it shows, blurred and bent, with sparks that rise in it or water that drifts over it. Six themes, sliders for how much shows through, how soft it is and how much it bends, and themes of your own as files.
