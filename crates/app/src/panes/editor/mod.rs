@@ -2,6 +2,7 @@
 
 mod actions;
 mod breakpoints;
+mod completions;
 mod edits;
 mod file;
 mod http;
@@ -702,6 +703,11 @@ impl EditorPane {
     pub fn is_at(&self, cx: &App) -> (PathBuf, u32) {
         let text = self.text().expect("a text");
         (text.intelligence.path.clone(), text.place(cx).0)
+    }
+
+    /// Whether the parameters of a call show.
+    pub fn shows_parameters(&self, cx: &App) -> bool {
+        self.text().expect("a text").editor.read(cx).signature_help().is_some()
     }
 
     /// Where a word of the text is in the window.

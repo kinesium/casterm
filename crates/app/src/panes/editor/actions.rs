@@ -1,6 +1,6 @@
 //! What the editor's commands do with the text at the cursor, most of them by asking its language servers.
 
-use std::collections::HashMap;
+use std::collections::{BTreeSet, HashMap};
 use std::ops::Range;
 use std::path::{Path, PathBuf};
 
@@ -9,7 +9,7 @@ use casterm_proto::Request;
 use gpui_kit::component::highlighter::DiagnosticSeverity;
 use gpui_kit::component::input::RopeExt;
 use gpui_kit::*;
-use lsp_types::{DocumentSymbol, DocumentSymbolResponse, GotoDefinitionResponse, Location, WorkspaceEdit};
+use lsp_types::{DocumentSymbol, DocumentSymbolResponse, GotoDefinitionResponse, Location};
 use serde_json::json;
 
 use super::edits;
@@ -121,29 +121,12 @@ impl EditorPane {
         .detach();
     }
 
-    pub fn rename_symbol(&mut self, _: &RenameSymbol, _: &mut Window, cx: &mut Context<Self>) {
+    pub fn rename_symbol(&mut self, _: &RenameSymbol, window: &mut Window, cx: &mut Context<Self>) {
         let Some(text) = self.text() else { return };
-        let word = text.word_at_cursor(cx);
-        if word.is_empty() {
-            return;
+        if text.is_only_read {
+            return tell(Note::new("This file can only be read"), cx);
         }
-        let (intelligence, params) = (text.intelligence.clone(), text.at_cursor(cx));
-        let title = format!("Rename {word} on line {} to", text.place(cx).0);
-        ask_for_text(title, word, cx, move |name, window, cx| {
-            let mut params = params.clone();
-            params["newName"] = json!(name);
-            let asked = intelligence.ask::<WorkspaceEdit>("textDocument/rename", params, cx);
-            let renaming = window.spawn(cx, async move |cx| {
-                let Some(edit) = asked.await? else { anyhow::bail!("the language server has no name for it") };
-                cx.update(|window, cx| edits::apply(&edit, window, cx))?
-            });
-            cx.spawn(async move |cx| {
-                if let Err(error) = renaming.await {
-                    cx.update(|cx| fail(format!("It is not renamed: {error:#}"), cx));
-                }
-            })
-            .detach();
-        });
+        text.editor.update(cx, |editor, cx| editor.rename(window, cx));
     }
 
     pub fn format(&mut self, _: &Format, window: &mut Window, cx: &mut Context<Self>) {
@@ -169,11 +152,12 @@ impl EditorPane {
         let Some(text) = self.text() else { return };
         let comment = Language::of(&text.intelligence.path).map_or("#", |(_, language)| &language.comment);
         text.editor.update(cx, |editor, cx| {
-            let (rope, selected) = (editor.text().clone(), editor.selected_range());
+            let (rope, selections) = (editor.text().clone(), editor.selections());
             let row = |offset| rope.offset_to_position(offset).line as usize;
-            let rows = row(selected.start)..=row(selected.end);
+            let rows: BTreeSet<_> =
+                selections.into_iter().flat_map(|(selected, _)| row(selected.start)..=row(selected.end)).collect();
             let lines: Vec<_> =
-                rows.map(|row| (rope.line_start_offset(row), rope.slice_line(row).to_string())).collect();
+                rows.into_iter().map(|row| (rope.line_start_offset(row), rope.slice_line(row).to_string())).collect();
             edits::change(editor, comment_toggled(&lines, comment), window, cx);
         });
     }

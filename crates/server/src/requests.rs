@@ -149,7 +149,7 @@ impl Core {
             Request::Diagnostics { paths, patience } => {
                 later(async move { languages.diagnostics(&paths, patience.time()).await })
             }
-            Request::Lsp { path, lsp, params } => later(async move { languages.ask(&path, &lsp, params).await }),
+            Request::Lsp { path, lsp, params } => later(languages.ask(path, lsp, params)),
             Request::LspText { path, text: None, .. } => {
                 languages.release(Some(&path));
                 DONE
