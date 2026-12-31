@@ -276,9 +276,11 @@ fn puts_in(same: &[CompletionItem], before: &Rope, after: &Rope) -> bool {
         above += if range.start <= start { more } else { 0 };
     }
     let has = |text: &Rope, start: usize| start <= text.len() && text.bytes_at(start).take(new.len()).eq(new.bytes());
+    // A name that was typed to its end may be chosen too, which changes nothing.
+    let was_there = has(before, start) && before != after;
     !new.is_empty()
         && has(after, start.saturating_add_signed(above))
-        && !has(before, start)
+        && !was_there
         && (!is_whole || after.len() == before.len().saturating_add_signed(grown))
 }
 
@@ -386,7 +388,9 @@ mod tests {
         assert_eq!(chosen(&[&imported], "x Li", "use a; x List").as_ref(), Some(&imported));
 
         assert!(chosen(&[&list], "x Li", "x Li!").is_none());
-        assert!(chosen(&[&list], "x List", "x List\nmore").is_none(), "it was there already");
+        let whole = completion("List", "List", Some((2, 6)));
+        assert_eq!(chosen(&[&whole], "x List", "x List").as_ref(), Some(&whole), "it was typed to its end");
+        assert!(chosen(&[&whole], "x List", "x List\nmore").is_none(), "it was there already");
         assert!(chosen(&[&list], "x Li", "x").is_none(), "the text may be shorter than it was");
 
         let completions = Completions::default();

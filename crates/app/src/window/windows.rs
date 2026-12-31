@@ -1943,6 +1943,12 @@ mod tests {
         desk.press("cmd-down p r");
         desk.press("tab");
         assert_eq!(text(&mut desk), "import \"./price\";\nlet a;\nprice");
+        // Also of a name that was typed to its end, and is chosen for the import alone.
+        desk.press("cmd-z cmd-z cmd-z");
+        assert_eq!(text(&mut desk), "let a;\n");
+        desk.press("p r i c e");
+        desk.press("tab");
+        assert_eq!(text(&mut desk), "import \"./price\";\nlet a;\nprice");
 
         let of = |module: &str| {
             let details = json!({ "description": module });
