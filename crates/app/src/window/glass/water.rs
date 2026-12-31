@@ -49,26 +49,8 @@ const WATER: [&[Wave]; LAYERS] = [
     ],
 ];
 const HEAT: [&[Wave]; LAYERS] = [
-    &[
-        wave(2, 1, 1.0),
-        wave(-3, 1, 0.9),
-        wave(4, -1, 0.7),
-        wave(-5, 2, 0.5),
-        wave(6, 1, 0.35),
-        wave(1, 2, 0.5),
-        wave(-8, 3, 0.2),
-        wave(9, 2, 0.14),
-    ],
-    &[
-        wave(-2, 1, 1.0),
-        wave(3, 1, 0.9),
-        wave(-4, 1, 0.7),
-        wave(5, -2, 0.5),
-        wave(-7, 1, 0.35),
-        wave(1, -2, 0.5),
-        wave(8, 2, 0.2),
-        wave(-9, 3, 0.14),
-    ],
+    &[wave(1, 1, 1.0), wave(-2, 1, 0.9), wave(3, -1, 0.6), wave(-1, 2, 0.6), wave(4, 1, 0.25), wave(-5, 2, 0.12)],
+    &[wave(-1, 1, 1.0), wave(2, 1, 0.8), wave(-3, 1, 0.6), wave(1, -2, 0.6), wave(-4, 1, 0.25), wave(5, 1, 0.12)],
 ];
 
 /// What the glass does to what lies behind it.
@@ -106,8 +88,10 @@ impl Surface {
         let slopes = self.slopes(layer, size);
         let part = |slope: f64| (127.5 + 127.0 * slope).round() as u8;
         let bends = slopes.iter().flat_map(|[across, down]| [part(*across), part(*down), 255, 255]).collect();
-        let grays = gathered(&slopes, size).into_iter().map(|light| {
-            let light = light.powf(2.5);
+        // Water draws the light together in lines, and air only softly.
+        let (depth, soft, strong) = if self == Self::Water { (17.0, 3, 2.5) } else { (30.0, 14, 2.0) };
+        let grays = gathered(&slopes, size, size as f64 / depth, soft).into_iter().map(|light| {
+            let light = light.powf(strong);
             (255.0 * light / (1.0 + light)).round() as u8
         });
         Pictures { bends, gathers: grays.flat_map(|gray| [gray, gray, gray, 255]).collect() }
@@ -121,8 +105,7 @@ impl Surface {
             let (across, down) = (across + 0.25 * (down + kind).sin(), down + 0.25 * (across + 2.0 * kind).sin());
             waves.iter().enumerate().fold([0.0, 0.0], |[x, y], (index, wave)| {
                 let phase = wave.across * across + wave.down * down + 2.1 * index as f64;
-                let slope =
-                    wave.height * (phase.cos() + 0.35 * (2.0 * phase).cos()) / wave.across.hypot(wave.down);
+                let slope = wave.height * (phase.cos() + 0.35 * (2.0 * phase).cos()) / wave.across.hypot(wave.down);
                 [x + slope * wave.across, y + slope * wave.down]
             })
         };
@@ -132,11 +115,11 @@ impl Surface {
     }
 }
 
-/// How much light falls on each point: rays fall evenly on the tile, and each lands where the slope under it sends it.
-fn gathered(slopes: &[[f64; 2]], size: usize) -> Vec<f64> {
+/// How much light falls on each point, `depth` below the surface: rays fall evenly on the tile, and each lands where the
+/// slope under it sends it. Then it is softened some times.
+fn gathered(slopes: &[[f64; 2]], size: usize, depth: f64, softened: usize) -> Vec<f64> {
     /// On each side of a point.
     const RAYS: usize = 3;
-    let depth = size as f64 / 17.0;
     let wrap = |at: usize| at % size;
     let mut light = vec![0.0; size * size];
     for (at, here) in slopes.iter().enumerate() {
@@ -157,7 +140,7 @@ fn gathered(slopes: &[[f64; 2]], size: usize) -> Vec<f64> {
             }
         }
     }
-    for _ in 0..3 {
+    for _ in 0..softened {
         let near = |at: usize| {
             let (x, y) = (at % size, at / size);
             let points = (0..9).map(|near| wrap(y + size + near / 3 - 1) * size + wrap(x + size + near % 3 - 1));
@@ -181,7 +164,9 @@ mod tests {
     #[test]
     fn a_tile_goes_on_in_the_next_one() {
         const SIZE: usize = 64;
-        for (surface, layer) in [Surface::Water, Surface::Heat].into_iter().flat_map(|it| (0..LAYERS).map(move |at| (it, at))) {
+        for (surface, layer) in
+            [Surface::Water, Surface::Heat].into_iter().flat_map(|it| (0..LAYERS).map(move |at| (it, at)))
+        {
             let pictures = surface.pictures(layer, SIZE);
             let (bends, gathers) = (&pictures.bends, &pictures.gathers);
             assert_eq!((bends.len(), gathers.len()), (SIZE * SIZE * 4, SIZE * SIZE * 4));

@@ -158,7 +158,10 @@ fn turned(theme: &Theme, hue: Option<f64>) -> Theme {
             (&mut glass.light_b, agent.light_b),
             (&mut glass.accent, agent.accent),
         ];
-        roles.into_iter().filter_map(|(role, turns)| Some((role, turns?))).for_each(|(role, it)| *role = it.turned(hue));
+        roles
+            .into_iter()
+            .filter_map(|(role, turns)| Some((role, turns?)))
+            .for_each(|(role, it)| *role = it.turned(hue));
     }
     theme
 }
@@ -486,10 +489,13 @@ mod tests {
             ("what changed", tones.modified),
             ("what is new", tones.untracked),
         ];
-        let grounds: Vec<Color> = grounds(theme, through).iter().map(|it| below.map_or(*it, |below| below.over(*it))).collect();
+        let grounds: Vec<Color> =
+            grounds(theme, through).iter().map(|it| below.map_or(*it, |below| below.over(*it))).collect();
         let mut all = Vec::new();
         for (name, ink) in words {
-            for (place, plate) in [("", None), (" under the pointer", Some(tones.hover)), (" chosen", Some(tones.select))] {
+            for (place, plate) in
+                [("", None), (" under the pointer", Some(tones.hover)), (" chosen", Some(tones.select))]
+            {
                 // A hint on something lit is written as what is quiet.
                 if name == "a hint" && plate.is_some() {
                     continue;
@@ -506,11 +512,17 @@ mod tests {
     fn words_can_be_read_over_any_desktop() {
         for theme in ship() {
             // More than the standard is the user's choice, whose cost the setting tells: a word keeps what a large one needs.
-            for (through, word, lit) in [(0.0, 4.4, 3.9), (STANDARD / 2.0, 4.4, 3.9), (STANDARD, 4.4, 3.9), (1.0, 3.0, 0.0)] {
+            for (through, word, lit) in
+                [(0.0, 4.4, 3.9), (STANDARD / 2.0, 4.4, 3.9), (STANDARD, 4.4, 3.9), (1.0, 3.0, 0.0)]
+            {
                 for ground in Ground::ALL {
                     for (what, contrast) in least(&theme, ground, through) {
                         let least = if what.ends_with("pointer") || what.ends_with("chosen") { lit } else { word };
-                        assert!(contrast >= least, "{what} on {ground:?} in {} at {through} is {contrast:.2}:1", theme.id);
+                        assert!(
+                            contrast >= least,
+                            "{what} on {ground:?} in {} at {through} is {contrast:.2}:1",
+                            theme.id
+                        );
                     }
                 }
             }
@@ -522,7 +534,8 @@ mod tests {
         for theme in ship() {
             for ground in grounds(&theme, STANDARD).into_iter().map(|ground| well(&theme, STANDARD).over(ground)) {
                 let syntax = theme.syntax;
-                for color in [syntax.keyword, syntax.string, syntax.func, syntax.r#type, syntax.comment, syntax.number] {
+                for color in [syntax.keyword, syntax.string, syntax.func, syntax.r#type, syntax.comment, syntax.number]
+                {
                     assert!(color.contrast(ground) >= 4.4, "{} {}", theme.id, color.contrast(ground));
                 }
             }

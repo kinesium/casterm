@@ -415,20 +415,16 @@ impl Workspace {
             .collect();
         let pick = Pick::Tab(tab.id);
         let hit = placed(onto(stage));
-        div()
-            .absolute()
-            .inset_0()
-            .children(panes)
-            .when(self.above.is_open, |it| {
-                it.child(
-                    hit.id(("pick", tab.id))
-                        .on_mouse_move(cx.listener(move |this, _, _, cx| this.pick(pick, cx)))
-                        .on_click(cx.listener(move |this, _, window, cx| {
-                            this.above.picked = pick;
-                            this.go_to_picked(window, cx);
-                        })),
-                )
-            })
+        div().absolute().inset_0().children(panes).when(self.above.is_open, |it| {
+            it.child(
+                hit.id(("pick", tab.id))
+                    .on_mouse_move(cx.listener(move |this, _, _, cx| this.pick(pick, cx)))
+                    .on_click(cx.listener(move |this, _, window, cx| {
+                        this.above.picked = pick;
+                        this.go_to_picked(window, cx);
+                    })),
+            )
+        })
     }
 
     /// What is in a pane, small: its screen or its code, and the sign of what would say nothing at that size.

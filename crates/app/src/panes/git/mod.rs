@@ -94,13 +94,7 @@ const SETTLES: Duration = Duration::from_millis(500);
 const NARROW: Pixels = px(860.0);
 
 impl GitPane {
-    pub fn new(
-        pane: PaneId,
-        root: PathBuf,
-        draft: Draft,
-        window: &mut Window,
-        cx: &mut Context<Self>,
-    ) -> Self {
+    pub fn new(pane: PaneId, root: PathBuf, draft: Draft, window: &mut Window, cx: &mut Context<Self>) -> Self {
         let this = cx.weak_entity();
         let watch = crate::watch::project(&root, SETTLES, cx, move |cx| {
             let _ = this.update(cx, |this, cx| {

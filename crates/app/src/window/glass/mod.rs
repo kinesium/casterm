@@ -46,7 +46,11 @@ pub struct Glass {
 impl Glass {
     /// How a window is made that is to have this ground.
     pub fn appearance() -> WindowBackgroundAppearance {
-        if cfg!(target_os = "macos") { WindowBackgroundAppearance::Transparent } else { WindowBackgroundAppearance::Opaque }
+        if cfg!(target_os = "macos") {
+            WindowBackgroundAppearance::Transparent
+        } else {
+            WindowBackgroundAppearance::Opaque
+        }
     }
 
     /// Lays the ground into a window.

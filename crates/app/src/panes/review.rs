@@ -57,13 +57,7 @@ const WITH_FILES: Pixels = px(820.0);
 
 impl ReviewPane {
     /// A review in which some things were `reverted` before.
-    pub fn new(
-        pane: PaneId,
-        review: Review,
-        reverted: Vec<Done>,
-        window: &mut Window,
-        cx: &mut Context<Self>,
-    ) -> Self {
+    pub fn new(pane: PaneId, review: Review, reverted: Vec<Done>, window: &mut Window, cx: &mut Context<Self>) -> Self {
         let this = cx.weak_entity();
         // What lies between two commits stays as it is.
         let watch = review.to.is_none().then(|| {

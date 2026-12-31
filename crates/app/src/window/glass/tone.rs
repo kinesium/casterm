@@ -166,7 +166,12 @@ mod tests {
             let theme = themes.find(id).unwrap();
             let over = Tone::new(theme.mode, theme.glass.tint, through).over();
             let near = over.rgb().iter().zip(rgb).all(|(got, want): (&u8, u8)| got.abs_diff(want) <= 1);
-            assert!(near && (over.alpha - alpha).abs() < 0.006, "{id} at {through} is {:?} of {:.3}", over.rgb(), over.alpha);
+            assert!(
+                near && (over.alpha - alpha).abs() < 0.006,
+                "{id} at {through} is {:?} of {:.3}",
+                over.rgb(),
+                over.alpha
+            );
         }
     }
 
@@ -178,7 +183,9 @@ mod tests {
             assert!(grays.is_sorted(), "{grays:?}");
         }
         let hue = |color: Color| color.chroma_and_hue().1.to_degrees();
-        for color in [[230, 50, 40], [20, 160, 90], [30, 100, 240], [130, 60, 230], [250, 130, 30]].map(Color::of_screen) {
+        for color in
+            [[230, 50, 40], [20, 160, 90], [30, 100, 240], [130, 60, 230], [250, 130, 30]].map(Color::of_screen)
+        {
             let away = (hue(deep_water(STANDARD).of(color)) - hue(color) + 180.0).rem_euclid(360.0) - 180.0;
             assert!(away.abs() < 25.0, "{color:?} is turned by {away}");
         }
@@ -186,7 +193,8 @@ mod tests {
 
     #[test]
     fn nothing_shows_through_what_is_solid_and_each_step_is_a_small_one() {
-        let apart = |through| deep_water(through).of(Color::WHITE).lightness - deep_water(through).of(Color::BLACK).lightness;
+        let apart =
+            |through| deep_water(through).of(Color::WHITE).lightness - deep_water(through).of(Color::BLACK).lightness;
         assert!(apart(0.0).abs() < 1e-9);
         assert_eq!(deep_water(0.0).over().alpha, 1.0);
         for step in 1..=100 {

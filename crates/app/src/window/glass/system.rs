@@ -16,12 +16,13 @@ use objc2_app_kit::{
 };
 use objc2_core_foundation::{CFData, CGPoint, CGRect, CGSize};
 use objc2_core_graphics::{
-    CGBitmapInfo, CGColor, CGColorRenderingIntent, CGColorSpace, CGDataProvider, CGImage, CGImageAlphaInfo, kCGColorSpaceSRGB,
+    CGBitmapInfo, CGColor, CGColorRenderingIntent, CGColorSpace, CGDataProvider, CGImage, CGImageAlphaInfo,
+    kCGColorSpaceSRGB,
 };
 use objc2_foundation::{NSArray, NSData, NSNumber, NSObjectProtocol, NSString, NSValue, ns_string};
 use objc2_quartz_core::{
-    CAAnimation, CABasicAnimation, CAFrameRateRange, CAGradientLayer, CALayer, CAMediaTiming,
-    CAReplicatorLayer, CATransaction, CATransform3D, kCAGradientLayerRadial,
+    CAAnimation, CABasicAnimation, CAFrameRateRange, CAGradientLayer, CALayer, CAMediaTiming, CAReplicatorLayer,
+    CATransaction, CATransform3D, kCAGradientLayerRadial,
 };
 use raw_window_handle::{HasWindowHandle, RawWindowHandle};
 
@@ -116,7 +117,9 @@ impl GlassView {
         let this = Self::alloc(main).set_ivars(layers);
         // SAFETY: This is the initializer of NSView.
         let this: Retained<Self> = unsafe { msg_send![super(this), initWithFrame: frame] };
-        this.setAutoresizingMask(NSAutoresizingMaskOptions::ViewWidthSizable | NSAutoresizingMaskOptions::ViewHeightSizable);
+        this.setAutoresizingMask(
+            NSAutoresizingMaskOptions::ViewWidthSizable | NSAutoresizingMaskOptions::ViewHeightSizable,
+        );
         this.setWantsLayer(true);
         this.stack();
         this.fit();
@@ -388,7 +391,9 @@ pub fn picture_of(pixels: &[u8], size: usize, is_clear: bool) -> Option<objc2_co
     let alpha = if is_clear { CGImageAlphaInfo::PremultipliedLast } else { CGImageAlphaInfo::NoneSkipLast };
     let (info, intent) = (CGBitmapInfo(alpha.0), CGColorRenderingIntent::RenderingIntentDefault);
     // SAFETY: The data is as long as the picture says, and there is nothing to decode.
-    unsafe { CGImage::new(size, size, 8, 32, size * 4, Some(&space), info, Some(&from), std::ptr::null(), true, intent) }
+    unsafe {
+        CGImage::new(size, size, 8, 32, size * 4, Some(&space), info, Some(&from), std::ptr::null(), true, intent)
+    }
 }
 
 pub fn show(layer: &CALayer, picture: &CGImage) {
@@ -405,7 +410,13 @@ pub fn painted(color: Color) -> objc2_core_foundation::CFRetained<CGColor> {
 
 pub fn paint(gradient: &CAGradientLayer, colors: &[Color]) {
     let colors: Vec<_> = colors.iter().map(|color| painted(*color)).collect();
-    let colors: Vec<&AnyObject> = colors.iter().map(|color| { let color: &CGColor = color; color.as_ref() }).collect();
+    let colors: Vec<&AnyObject> = colors
+        .iter()
+        .map(|color| {
+            let color: &CGColor = color;
+            color.as_ref()
+        })
+        .collect();
     // SAFETY: All of them are colors.
     unsafe { gradient.setColors(Some(&NSArray::from_slice(&colors))) };
 }

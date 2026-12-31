@@ -406,7 +406,11 @@ impl PullPage {
         v_flex()
             .gap(px(7.0))
             .child(
-                div().rounded(px(9.0)).bg(tones.hollow).px(px(3.0)).child(Textarea::new(&writing.text).appearance(false)),
+                div()
+                    .rounded(px(9.0))
+                    .bg(tones.hollow)
+                    .px(px(3.0))
+                    .child(Textarea::new(&writing.text).appearance(false)),
             )
             .child(h_flex().gap(px(6.0)).children(buttons).child(leave))
     }

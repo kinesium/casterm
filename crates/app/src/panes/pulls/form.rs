@@ -244,7 +244,8 @@ impl Render for Form {
             (Purpose::Reword { number }, true) => (format!("#{number}"), "Saving…"),
             (Purpose::Reword { number }, false) => (format!("#{number}"), "Save"),
         };
-        let field = |content: AnyElement| div().rounded(px(9.0)).bg(tones.hollow).px(px(4.0)).py(px(2.0)).child(content);
+        let field =
+            |content: AnyElement| div().rounded(px(9.0)).bg(tones.hollow).px(px(4.0)).py(px(2.0)).child(content);
         let into = h_flex()
             .gap(px(8.0))
             .children(self.branch().map(|branch| div().min_w_0().truncate().child(branch.to_owned())))

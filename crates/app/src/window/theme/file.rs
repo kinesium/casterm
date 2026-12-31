@@ -167,7 +167,9 @@ impl Themes {
         let mut files: BTreeMap<String, File> = BTreeMap::new();
         for entry in std::fs::read_dir(folder).into_iter().flatten().flatten() {
             let name = entry.file_name().to_string_lossy().into_owned();
-            let Some(id) = name.strip_suffix(".json").filter(|id| !id.is_empty() && !id.starts_with('.')) else { continue };
+            let Some(id) = name.strip_suffix(".json").filter(|id| !id.is_empty() && !id.starts_with('.')) else {
+                continue;
+            };
             let read = if PRESETS.iter().any(|(preset, _)| *preset == id) {
                 Err("a theme that ships has this name, so give the file another".into())
             } else {
@@ -308,7 +310,8 @@ impl Terminal {
 
 /// Writes a new theme of the user's that changes nothing yet of the one it is from, and answers with its name's id.
 pub fn make(folder: &Path, from: &Theme, name: &str) -> std::io::Result<String> {
-    let is_taken = |id: &str| PRESETS.iter().any(|(preset, _)| *preset == id) || folder.join(format!("{id}.json")).exists();
+    let is_taken =
+        |id: &str| PRESETS.iter().any(|(preset, _)| *preset == id) || folder.join(format!("{id}.json")).exists();
     let words = name.to_lowercase();
     let words = words.split(|it: char| !it.is_ascii_alphanumeric()).filter(|word| !word.is_empty());
     let plain = words.collect::<Vec<_>>().join("-");
@@ -368,7 +371,14 @@ mod tests {
             (".hidden.json", "no JSON"),
             ("notes.txt", "no theme"),
         ]);
-        let whys = ["a theme that ships has this name", "from nowhere", "goes round to one", "goes round to two", "unknown field `inc`", "white is no color"];
+        let whys = [
+            "a theme that ships has this name",
+            "from nowhere",
+            "goes round to one",
+            "goes round to two",
+            "unknown field `inc`",
+            "white is no color",
+        ];
         assert_eq!(themes.faults.len(), whys.len(), "{:?}", themes.faults);
         for (fault, why) in themes.faults.iter().zip(whys) {
             assert!(fault.contains(why), "{fault}");

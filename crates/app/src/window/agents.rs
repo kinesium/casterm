@@ -128,7 +128,9 @@ pub fn light(state: AgentState, cx: &App) -> Div {
             let light = svg().absolute().inset_0().size(px(SIZE)).text_color(tones.works.light).data(LIT);
             mark().child(light.with_timed_transformation(breath()))
         }
-        AgentState::Blocked if tones.dark => lit(tones.asks.light).shadow(vec![glow(tones.asks.light.opacity(0.26), 0.0, 3.5)]),
+        AgentState::Blocked if tones.dark => {
+            lit(tones.asks.light).shadow(vec![glow(tones.asks.light.opacity(0.26), 0.0, 3.5)])
+        }
         // Amber that is bright enough to mean that is too pale for a bright ground, so it has a dark ring there.
         AgentState::Blocked => {
             let rings = vec![glow(tones.asks.light.opacity(0.4), 0.0, 4.0), glow(tones.asks.ink, 0.0, 1.5)];
@@ -141,8 +143,7 @@ const SIZE: f32 = 8.0;
 /// How large a tick is, whose lines leave most of that free.
 const SIGN: f32 = 13.0;
 
-const LIT: &[u8] =
-    br#"<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 8 8"><circle cx="4" cy="4" r="4"/></svg>"#;
+const LIT: &[u8] = br#"<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 8 8"><circle cx="4" cy="4" r="4"/></svg>"#;
 
 /// How a light goes down and comes back while an agent works.
 fn breath() -> TimedTransformation {

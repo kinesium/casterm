@@ -259,11 +259,8 @@ fn of_hsl(hue: f64, saturation: f64, lightness: f64) -> Color {
 }
 
 fn of_hwb(hue: f64, white: f64, black: f64) -> Color {
-    let (white, black) = if white + black > 1.0 {
-        (white / (white + black), black / (white + black))
-    } else {
-        (white, black)
-    };
+    let (white, black) =
+        if white + black > 1.0 { (white / (white + black), black / (white + black)) } else { (white, black) };
     let full = of_hsl(hue, 1.0, 0.5).screen();
     Color::of_light(full.map(|part| to_light(part * (1.0 - white - black) + white)))
 }
@@ -272,8 +269,7 @@ fn of_hwb(hue: f64, white: f64, black: f64) -> Color {
 fn of_lab(lightness: f64, red: f64, yellow: f64) -> Color {
     let middle = (lightness + 16.0) / 116.0;
     let part = |at: f64| if at > 6.0 / 29.0 { at.powi(3) } else { (at - 4.0 / 29.0) * 3.0 * (6.0_f64 / 29.0).powi(2) };
-    let (x, y, z) =
-        (0.964_296 * part(middle + red / 500.0), part(middle), 0.825_105 * part(middle - yellow / 200.0));
+    let (x, y, z) = (0.964_296 * part(middle + red / 500.0), part(middle), 0.825_105 * part(middle - yellow / 200.0));
     Color::of_light([
         3.134_136 * x - 1.617_386 * y - 0.490_662 * z,
         -0.978_795 * x + 1.916_254 * y + 0.033_443 * z,
@@ -313,7 +309,9 @@ mod tests {
         assert_eq!(read("#fff8").hex(), "#ffffff88");
         assert_eq!(read("rgb(0 0 0 / 30%)").alpha, 0.3);
         assert_eq!(read("oklch(1 0 none / 0.4)").hex(), "#ffffff66");
-        for broken in ["", "#12", "#12345", "red", "rgb(1 2)", "rgb(1 2 3 4 5)", "oklch(a b c)", "rgb(1 2 3", "hsl(2px 1% 1%)"] {
+        for broken in
+            ["", "#12", "#12345", "red", "rgb(1 2)", "rgb(1 2 3 4 5)", "oklch(a b c)", "rgb(1 2 3", "hsl(2px 1% 1%)"]
+        {
             assert!(broken.parse::<Color>().is_err(), "{broken}");
         }
     }

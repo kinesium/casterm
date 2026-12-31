@@ -42,7 +42,10 @@ pub fn around_pane(corner: Pixels, is_dark: bool, rim: Option<(Hsla, f32)>) -> i
         let (color, share) = rim.unwrap_or((lip, 0.0));
         let mut below = ring(1.0, 1.0, lip);
         below.bounds.origin.y += px(0.5);
-        let foot = Bounds::from_corners(bounds.bottom_left() - point(px(1.0), corner * 0.7), bounds.bottom_right() + point(px(1.0), px(2.0)));
+        let foot = Bounds::from_corners(
+            bounds.bottom_left() - point(px(1.0), corner * 0.7),
+            bounds.bottom_right() + point(px(1.0), px(2.0)),
+        );
         window.with_content_mask(Some(ContentMask { bounds: foot }), |window| window.paint_quad(below));
         window.paint_quad(ring(0.5, 0.5, hairline.opacity(1.0 - share)));
         if share > 0.0 {
@@ -88,9 +91,8 @@ pub fn of_pane(ground: Ground, cx: &App) -> Hsla {
 
 /// A plate of light, which lies on a page as a thing of its own. One that asks is amber as a whole.
 pub fn plate(asks: bool, tones: &Tones) -> Plate<Background> {
-    let falls = |above: Hsla, below: Hsla| {
-        linear_gradient(180.0, linear_color_stop(above, 0.0), linear_color_stop(below, 1.0))
-    };
+    let falls =
+        |above: Hsla, below: Hsla| linear_gradient(180.0, linear_color_stop(above, 0.0), linear_color_stop(below, 1.0));
     match (asks, tones.dark) {
         (false, _) => Plate { rest: tones.card.rest.into(), lit: tones.card.lit.into() },
         (true, true) => {
@@ -140,7 +142,8 @@ pub struct Shines(pub Vec<(AgentState, f32)>);
 impl Shines {
     /// The light of all of them together, and how much of it there is.
     fn light(&self, cx: &App) -> Option<(Hsla, f32)> {
-        let (state, share) = self.0.iter().copied().max_by(|(_, a), (_, b)| a.total_cmp(b)).filter(|(_, share)| *share > 0.0)?;
+        let (state, share) =
+            self.0.iter().copied().max_by(|(_, a), (_, b)| a.total_cmp(b)).filter(|(_, share)| *share > 0.0)?;
         Some((agents::lamp(state, cx)?.light, share))
     }
 }

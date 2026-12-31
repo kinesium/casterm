@@ -61,11 +61,8 @@ pub fn chosen<'a>(config: &Config, window: Option<&Window>, cx: &'a App) -> &'a 
         Appearance::System => matches!(system, WindowAppearance::Dark | WindowAppearance::VibrantDark),
     };
     let usual = super::config::Window::default();
-    let (name, usual) = if dark {
-        (&config.window.theme, &usual.theme)
-    } else {
-        (&config.window.light_theme, &usual.light_theme)
-    };
+    let (name, usual) =
+        if dark { (&config.window.theme, &usual.theme) } else { (&config.window.light_theme, &usual.light_theme) };
     let themes = known(cx);
     themes.find(name).or_else(|| themes.find(usual)).unwrap_or(&themes.all[0])
 }

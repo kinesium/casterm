@@ -9,8 +9,9 @@ use objc2_core_foundation::{CGPoint, CGRect, CGSize};
 use objc2_core_graphics::CGMutablePath;
 use objc2_foundation::{NSArray, NSNumber, NSString, ns_string};
 use objc2_quartz_core::{
-    CAAutoresizingMask, CABasicAnimation, CAGradientLayer, CAKeyframeAnimation, CALayer, CAMediaTiming, CAMediaTimingFunction,
-    CAReplicatorLayer, CATransform3D, kCAGradientLayerRadial, kCAMediaTimingFunctionEaseInEaseOut,
+    CAAutoresizingMask, CABasicAnimation, CAGradientLayer, CAKeyframeAnimation, CALayer, CAMediaTiming,
+    CAMediaTimingFunction, CAReplicatorLayer, CATransform3D, kCAGradientLayerRadial,
+    kCAMediaTimingFunctionEaseInEaseOut,
 };
 
 use super::system::{forever, paint, picture_of, show};
@@ -32,8 +33,24 @@ struct Group {
 
 /// Those far behind the glass, and those near to it.
 const GROUPS: [Group; 2] = [
-    Group { wide: 520.0, sparks: 9, size: (3.0, 5.0), climbs: (260.0, 760.0), takes: (15.0, 26.0), bright: 0.5, apart: 6.1 },
-    Group { wide: 680.0, sparks: 6, size: (6.0, 11.0), climbs: (420.0, 1100.0), takes: (11.0, 19.0), bright: 0.85, apart: 4.3 },
+    Group {
+        wide: 520.0,
+        sparks: 11,
+        size: (7.0, 12.0),
+        climbs: (260.0, 820.0),
+        takes: (15.0, 26.0),
+        bright: 0.62,
+        apart: 6.1,
+    },
+    Group {
+        wide: 680.0,
+        sparks: 6,
+        size: (13.0, 24.0),
+        climbs: (420.0, 1100.0),
+        takes: (12.0, 21.0),
+        bright: 0.9,
+        apart: 4.3,
+    },
 ];
 /// Enough stretches for any screen.
 const STRETCHES: isize = 10;
@@ -74,7 +91,13 @@ pub fn kindled(color: Color, window: CGSize, moves: bool) -> Retained<CALayer> {
 }
 
 /// A part of the bed, `at` a share of the window's width and as far as it reaches, which breathes in some seconds.
-fn glow(color: Color, window: CGSize, (at, reach): (f64, f64), share: f64, breath: Option<f64>) -> Retained<CAGradientLayer> {
+fn glow(
+    color: Color,
+    window: CGSize,
+    (at, reach): (f64, f64),
+    share: f64,
+    breath: Option<f64>,
+) -> Retained<CAGradientLayer> {
     let glow = CAGradientLayer::new();
     glow.setFrame(CGRect { origin: CGPoint { x: 0.0, y: 0.0 }, size: CGSize { width: window.width, height: BED } });
     glow.setAutoresizingMask(CAAutoresizingMask::LayerWidthSizable | CAAutoresizingMask::LayerMaxYMargin);
@@ -104,7 +127,8 @@ fn glow(color: Color, window: CGSize, (at, reach): (f64, f64), share: f64, breat
 fn risen(group: &Group, chance: &mut fastrand::Rng) -> Retained<CALayer> {
     let mut between = |(least, most): (f64, f64)| least + (most - least) * chance.f64();
     let (size, climbs, takes) = (between(group.size), between(group.climbs), between(group.takes));
-    let (from, after, bright) = (between((0.0, group.wide)), between((0.0, takes)), group.bright * between((0.55, 1.0)));
+    let (from, after, bright) =
+        (between((0.0, group.wide)), between((0.0, takes)), group.bright * between((0.55, 1.0)));
     let (sway, phase, drift) = (between((10.0, 34.0)), between((0.0, TAU)), between((-60.0, 90.0)));
     let one = CALayer::new();
     one.setBounds(CGRect { origin: CGPoint { x: 0.0, y: 0.0 }, size: CGSize { width: size, height: size } });
@@ -116,7 +140,8 @@ fn risen(group: &Group, chance: &mut fastrand::Rng) -> Retained<CALayer> {
     let path = CGMutablePath::new();
     for step in 0..=STEPS {
         let share = step as f64 / STEPS as f64;
-        let swayed = sway * share.sqrt() * ((share * 2.3 * TAU + phase).sin() - 0.4 * (share * 5.1 * TAU + 2.0 * phase).sin());
+        let swayed =
+            sway * share.sqrt() * ((share * 2.3 * TAU + phase).sin() - 0.4 * (share * 5.1 * TAU + 2.0 * phase).sin());
         let (x, y) = (from + swayed + drift * share, climbs * share.powf(0.92) - 2.0 * size);
         // SAFETY: Without a transform there is nothing to point at.
         unsafe {

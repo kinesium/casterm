@@ -357,7 +357,10 @@ fn render_sheet(group: Group, frame: Bounds<Pixels>, window: &mut Window, cx: &m
     let lit = fade(ElementId::from((group.id.clone(), "lit")), group.is_here, motion::SHINE, window, cx);
     let plate = light::plate(group.asks, &tones);
     let layer = || div().absolute().inset_0().rounded(CORNER);
-    let sheet = placed(frame).id(group.id).rounded(CORNER).child(layer().bg(plate.rest).shadow(light::around_plate(group.asks, &tones)));
+    let sheet = placed(frame)
+        .id(group.id)
+        .rounded(CORNER)
+        .child(layer().bg(plate.rest).shadow(light::around_plate(group.asks, &tones)));
     let sheet = sheet.child(layer().bg(plate.lit).opacity(lit));
     let Some((id, index)) = group.session else { return sheet.into_any_element() };
     sheet

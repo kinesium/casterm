@@ -110,7 +110,7 @@ impl PullsPane {
         pane: PaneId,
         root: PathBuf,
         content: &PaneContent,
-            window: &mut Window,
+        window: &mut Window,
         cx: &mut Context<Self>,
     ) -> Self {
         let find = cx.new(|cx| InputState::new(window, cx).placeholder("Find, or ⏎ to search GitHub"));
