@@ -34,6 +34,7 @@ CODES |= {"enter": 36, "tab": 48, "space": 49, " ": 49, "backspace": 51, "escape
 CODES |= {"delete": 117, "end": 119, "pagedown": 121, "left": 123, "right": 124, "down": 125, "up": 126}
 CODES |= {"f1": 122, "f2": 120, "f3": 99, "f4": 118, "f5": 96, "f6": 97, "f7": 98, "f8": 100, "f9": 101, "f10": 109}
 CODES |= {"f11": 103, "f12": 111}
+WITH_SHIFT = dict(zip('~!@#$%^&*()_+{}|:"<>?ABCDEFGHIJKLMNOPQRSTUVWXYZ', "`1234567890-=[]\\;',./abcdefghijklmnopqrstuvwxyz"))
 
 
 def stop():
@@ -87,7 +88,7 @@ def in_events(command):
     if verb == "key" and not rest[:1].isdigit():
         return [key(rest)]
     if verb == "type":
-        return [key(f"shift-{letter.lower()}" if letter.isupper() else letter) for letter in rest]
+        return [key(f"shift-{WITH_SHIFT[letter]}" if letter in WITH_SHIFT else letter) for letter in rest]
     return [command]
 
 
