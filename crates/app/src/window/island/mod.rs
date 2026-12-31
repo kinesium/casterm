@@ -3,6 +3,7 @@
 
 mod faces;
 mod find;
+mod looks;
 mod note;
 mod pairing;
 mod question;
@@ -20,6 +21,7 @@ pub use self::faces::agents_of;
 use self::faces::{LINE, render_above, render_lost};
 use self::find::Find;
 pub use self::find::Mode;
+use self::looks::Looks;
 pub use self::note::Note;
 pub use self::pairing::Pairing;
 use self::question::Question;
@@ -70,6 +72,7 @@ enum Opened {
     Tools(usize),
     Question(Question),
     Pairing(Pairing),
+    Looks(Looks),
 }
 
 /// Whether the pointer is at the island, and whether it is on its way there.
@@ -383,7 +386,8 @@ impl Render for Island {
             (lights[index], fade(("burns", index), burns == Some(lights[index]), motion::LAMP, window, cx))
         });
         let burns = light::mixed(&lights);
-        let spread = fade("spread", is_open, policy, window, cx);
+        // What it looks like is judged by all of the window.
+        let dims = fade("dims", is_open && !matches!(self.opened, Some(Opened::Looks(_))), policy, window, cx);
 
         let content = self.render_face(face, &state, window, cx);
         let this = cx.weak_entity();
@@ -438,7 +442,7 @@ impl Render for Island {
         div()
             .absolute()
             .inset_0()
-            .when(spread > 0.0, |all| all.child(div().absolute().inset_0().bg(light::scrim()).opacity(spread)))
+            .when(dims > 0.0, |all| all.child(div().absolute().inset_0().bg(light::scrim()).opacity(dims)))
             .when(is_open, |all| {
                 let away = div().id("away").absolute().inset_0().occlude();
                 all.child(
@@ -458,6 +462,7 @@ impl Island {
                 Some(Opened::Tools(chosen)) => self.render_tools(*chosen, cx).into_any_element(),
                 Some(Opened::Question(question)) => question.render(&self.focus, cx).into_any_element(),
                 Some(Opened::Pairing(pairing)) => pairing.render(&self.focus, cx).into_any_element(),
+                Some(Opened::Looks(looks)) => self.render_looks(looks, window, cx).into_any_element(),
                 None => div().into_any_element(),
             },
             Face::Lost => render_lost(cx).into_any_element(),

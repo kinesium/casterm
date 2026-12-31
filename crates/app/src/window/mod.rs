@@ -11,8 +11,8 @@ pub mod glass;
 pub mod hub;
 pub mod island;
 mod kept;
-pub mod marks;
 pub mod light;
+pub mod marks;
 mod menus;
 pub mod motion;
 #[cfg(all(feature = "driver", target_os = "macos"))]
@@ -63,6 +63,9 @@ pub fn open(folder: Option<PathBuf>) -> Result<()> {
         cx.set_app_identity("dev.casterm.Casterm", "Casterm");
         cx.set_global(TextScale::default());
         cx.set_global(config.clone());
+        // Before the commands, which bind theirs anew with each change of the settings.
+        #[cfg(all(feature = "driver", target_os = "macos"))]
+        pictured::bind(cx);
         commands::bind(&config, cx);
         menus::show(cx);
         Hub::start(cx);
@@ -72,8 +75,6 @@ pub fn open(folder: Option<PathBuf>) -> Result<()> {
         theme::apply(&config, None, cx);
         watch_config(cx);
         take_app_commands(cx);
-        #[cfg(all(feature = "driver", target_os = "macos"))]
-        pictured::bind(cx);
         cx.activate(true);
         windows::start(folder, paths::windows(), cx);
     });

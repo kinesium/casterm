@@ -146,9 +146,8 @@ pub fn mixed(lights: &[(Hsla, f32)]) -> Option<(Hsla, f32)> {
     if whole <= 0.0 {
         return None;
     }
-    let part = |of: fn(&Rgba) -> f32| {
-        lights.iter().map(|(color, share)| of(&Rgba::from(*color)) * share / whole).sum::<f32>()
-    };
+    let part =
+        |of: fn(&Rgba) -> f32| lights.iter().map(|(color, share)| of(&Rgba::from(*color)) * share / whole).sum::<f32>();
     Some((Rgba { r: part(|it| it.r), g: part(|it| it.g), b: part(|it| it.b), a: 1.0 }.into(), most))
 }
 

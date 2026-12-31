@@ -22,9 +22,8 @@ use super::{Island, Opened};
 use crate::search::{self, Named, Place};
 use crate::ui::{keys, rows};
 use crate::window::commands::{COMMANDS, ISLAND};
-use crate::window::config;
-use crate::window::hub::{Hub, TakesText, ask, fail, request, state};
-use crate::window::theme::{self, ActiveTones};
+use crate::window::hub::{Hub, TakesText, ask, request, state};
+use crate::window::theme::ActiveTones;
 use crate::window::{agents, windows};
 
 #[derive(Clone)]
@@ -50,7 +49,6 @@ pub enum Mode {
     Runs {
         debug: bool,
     },
-    Themes,
     /// The tabs one can be moved into.
     Tabs {
         moved: TabId,
@@ -200,7 +198,6 @@ impl Find {
                 let projects = items::projects(&state);
                 self.load_with(cx, move || std::iter::once(items::home()).chain(projects()).collect());
             }
-            Mode::Themes => self.set_items(items::themes(cx), cx),
             Mode::Tabs { moved } => self.set_items(items::tabs(&state, *moved), cx),
             Mode::Places { places, title } => self.set_items(items::places(places, title, &root), cx),
             Mode::Runs { .. } => {
@@ -457,7 +454,6 @@ impl Find {
             Act::Command(index) => {
                 window.defer(cx, move |window, cx| window.dispatch_action((COMMANDS[index].action)(), cx));
             }
-            Act::Theme(name) => choose_theme(&name, cx),
             Act::Pane(pane) => windows::go_to(pane, cx),
             Act::Beside(tab, target) => request(Request::TabToPane { tab, target, side: Side::Right }, cx),
             Act::Session(session) => windows::go_to_session(session, cx),
@@ -603,7 +599,6 @@ impl Mode {
             Self::Folders => "New session: a project's name, or a path",
             Self::Runs { debug: false } => "Run",
             Self::Runs { debug: true } => "Debug",
-            Self::Themes => "Choose a theme",
             Self::Tabs { .. } => "Move the tab into another one",
         };
         words.to_owned().into()
@@ -667,11 +662,7 @@ impl Render for Find {
 /// What is typed stands on a line of light, which falls from it on what is found.
 fn falling(light: Hsla) -> Div {
     let between = |angle, from: f32, to: f32| {
-        linear_gradient(
-            angle,
-            linear_color_stop(light.opacity(from), 0.0),
-            linear_color_stop(light.opacity(to), 1.0),
-        )
+        linear_gradient(angle, linear_color_stop(light.opacity(from), 0.0), linear_color_stop(light.opacity(to), 1.0))
     };
     let line = h_flex()
         .h(px(1.0))
@@ -688,19 +679,4 @@ fn is_path(query: &str) -> bool {
 /// time: whoever chooses it wants a terminal there, and not what they do in the one before.
 fn has_one_session(folder: &Path) -> bool {
     paths::is_project(folder)
-}
-
-/// Writes the chosen theme into `config.toml`, whose change puts it on.
-fn choose_theme(name: &str, cx: &mut App) {
-    let path = paths::config();
-    let text = std::fs::read_to_string(&path).unwrap_or_else(|_| config::TEMPLATE.to_owned());
-    let light = theme::known(cx).find(name).is_some_and(|theme| theme.mode == theme::Mode::Light);
-    let saved = text.parse::<toml_edit::DocumentMut>().map_err(anyhow::Error::from).and_then(|mut document| {
-        document["window"][if light { "light-theme" } else { "theme" }] = toml_edit::value(name);
-        document["window"]["appearance"] = toml_edit::value(if light { "light" } else { "dark" });
-        Ok(paths::write(&path, document.to_string())?)
-    });
-    if let Err(error) = saved {
-        fail(format!("The theme is not saved: {error:#}"), cx);
-    }
 }

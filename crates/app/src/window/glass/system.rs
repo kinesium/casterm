@@ -315,10 +315,9 @@ fn bend(layers: &Layers, sea: &Sea) {
 /// Lays a surface on the glass, in place of the one before.
 fn pour(layers: &Layers, made: &Made) {
     let clear = |layer: &CALayer| {
-        // SAFETY: Nobody else changes the layers meanwhile.
-        for old in unsafe { layer.sublayers() }.iter().flatten() {
-            old.removeFromSuperlayer();
-        }
+        // SAFETY: Nobody else changes the layers meanwhile, and the array is a copy, as it changes with what is in it.
+        let old = unsafe { layer.sublayers() }.map(|layers| layers.to_vec()).unwrap_or_default();
+        old.iter().for_each(|layer| layer.removeFromSuperlayer());
     };
     let drifts = if made.surface == Surface::Water { &WATER } else { &HEAT };
     at_once(|| {

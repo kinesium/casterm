@@ -662,7 +662,7 @@ impl Workspace {
             OpenFolder => |this, window, cx| this.find(Mode::Folders, window, cx);
             Run => |this, window, cx| this.find(Mode::Runs { debug: false }, window, cx);
             DebugRun => |this, window, cx| this.find(Mode::Runs { debug: true }, window, cx);
-            ChooseTheme => |this, window, cx| this.find(Mode::Themes, window, cx);
+            Appearance => |this, window, cx| this.island.update(cx, |island, cx| island.show_looks(window, cx));
             RenameTab => |this, _window, cx| this.with_here(cx, |_, _, tab, cx| rename_tab(tab, cx));
             RenameSession => |this, _window, cx| this.with_here(cx, |_, session, _, cx| rename_session(session, cx));
 

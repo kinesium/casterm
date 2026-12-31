@@ -149,7 +149,7 @@ commands! {
     BiggerText "bigger-text" "Bigger text" None, ["cmd-=", "cmd-+"];
     SmallerText "smaller-text" "Smaller text" None, ["cmd--"];
     ResetText "reset-text" "Text at its usual size" None, ["cmd-0"];
-    ChooseTheme "choose-theme" "Choose theme" None, [];
+    Appearance "appearance" "Appearance: theme, transparency, blur, refraction" None, [];
     ToggleRemote "toggle-remote" "Remote control from your phone" None, [];
     Settings "settings" "Settings" None, ["cmd-,"];
     Quit "quit" "Quit, leaving everything running" None, ["cmd-q"];

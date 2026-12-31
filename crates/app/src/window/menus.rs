@@ -57,7 +57,7 @@ pub fn show(cx: &App) {
             item(BiggerText),
             item(SmallerText),
             item(ResetText),
-            item(ChooseTheme),
+            item(Appearance),
         ]),
         Menu::new("Window").items([item(Minimize), item(ZoomWindow)]),
     ]);

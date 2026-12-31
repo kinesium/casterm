@@ -270,7 +270,8 @@ impl Workspace {
         let clear =
             px(self.strip.left + fades(offset > 2.0))..px(self.strip.left + shown - fades(offset < end - shown - 2.0));
         // One plate lies under the open tab, and goes to the next one.
-        let open = places.iter().find(|(tab, _)| tab.is_open).filter(|(tab, _)| held.is_none_or(|held| held.id != tab.id));
+        let open =
+            places.iter().find(|(tab, _)| tab.is_open).filter(|(tab, _)| held.is_none_or(|held| held.id != tab.id));
         let open = open.map(|(tab, x)| Bounds::new(point(px(*x), (HEIGHT - TAB) / 2.0), size(px(tab.width), TAB)));
         let plate = open.map(|at| glide("plate", at, None, motion::TAB, window, cx));
         let plate = plate.map(|at| placed(at).rounded_full().bg(cx.tones().select));

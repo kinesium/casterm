@@ -16,7 +16,7 @@ use super::carry::DraggedTab;
 use super::commands::{Cast, OpenFolder};
 use super::hub::{request, state};
 use super::island::agents_of;
-use super::light::{self, placed};
+use super::light::placed;
 use super::marks;
 use super::motion::{self, glide};
 use super::sidebar::{ASIDE, Bar};
@@ -162,9 +162,14 @@ impl Workspace {
             .text_color(tones.ink.faint)
             .child(self.bar_header(Bar::Sessions, views, cx))
             .child(
-                div().id("rows").flex_1().min_h_0().overflow_y_scroll().px(px(ASIDE)).pt(px(6.0)).child(
-                    div().relative().w_full().h(px(at)).children(areas).children(plate).children(rows),
-                ),
+                div()
+                    .id("rows")
+                    .flex_1()
+                    .min_h_0()
+                    .overflow_y_scroll()
+                    .px(px(ASIDE))
+                    .pt(px(6.0))
+                    .child(div().relative().w_full().h(px(at)).children(areas).children(plate).children(rows)),
             )
             .child(
                 // Two rows, one below the other.
@@ -344,7 +349,8 @@ impl Workspace {
             let line = div().text_size(px(12.0)).line_height(px(LINE)).text_color(says_in).child(says);
             if lines == 1 { line.truncate() } else { line.text_ellipsis().line_clamp(lines) }
         });
-        let light = div().absolute().left(px(at_light)).top(px((AGENT - 8.0) / 2.0)).child(agents::light(agent.state, cx));
+        let light =
+            div().absolute().left(px(at_light)).top(px((AGENT - 8.0) / 2.0)).child(agents::light(agent.state, cx));
         let content = div()
             .id(("agent", id))
             .relative()

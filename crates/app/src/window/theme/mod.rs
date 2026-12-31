@@ -15,7 +15,7 @@ use gpui_kit::*;
 pub use self::color::{Color, byte, to_light};
 pub use self::file::{Mode, Theme, Themes, make};
 pub use self::ground::{ActiveTones, Ground};
-pub use self::tones::{Backdrop, Inks, Lamp, Look, Plate, Tones, island};
+pub use self::tones::{Backdrop, Lamp, Look, Plate, Tones, island};
 use super::config::{Appearance, Config};
 use super::hub::request;
 
