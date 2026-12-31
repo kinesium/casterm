@@ -27,6 +27,14 @@ What to know of `script/drive`:
 - `appearance light` does not switch Casterm's own theme: write `appearance = "light"` below `[window]` in the home's `config.toml`.
 - On a real board, end a drag with `key escape` before `up`, or the user's tasks change.
 
+What to know of `script/native`:
+
+- The window draws only while it is driven here too, and what listens to a drag is there only once that has been drawn.
+  So let it draw before a drag and after each step of one, with `script/drive "wait 250"`.
+- A dead key, as for an accent, composes nothing, since the system does that only for the app that is really in front.
+- While the Mac's display is off, the system has none, so a window opens in the middle of nothing, and places in it may be a little off.
+  `pmset -g log | grep "Display is turned"` tells since when.
+
 Stand-ins, so that nothing of the user's is touched:
 
 - **GitHub:** a `gh` of your own first in the `PATH` that `script/drive start` is run with, which answers from a file and writes down what it was asked.
