@@ -41,6 +41,7 @@ struct Start {
     prompt: String,
     #[serde(default)]
     env: BTreeMap<String, String>,
+    /// Its name, or a program of kalfa's that starts it.
     harness: Option<String>,
 }
 
@@ -75,8 +76,9 @@ struct Notify {
 pub fn answer(verb: Verb) -> Result<()> {
     let mut document = String::new();
     std::io::stdin().read_to_string(&mut document)?;
-    let answered =
-        Connection::open(&paths::socket()).and_then(|mut daemon| ask(verb, &document, |request| daemon.ask(request)));
+    // kalfa asks from outside Casterm too, for work that begins while no window is open.
+    let answered = Connection::open_or_start(&paths::socket())
+        .and_then(|mut daemon| ask(verb, &document, |request| daemon.ask(request)));
     let mut answer = answered.as_ref().cloned().unwrap_or_else(|error| json!({ "error": format!("{error:#}") }));
     answer["protocol"] = json!(PROTOCOL);
     println!("{answer}");
@@ -89,7 +91,9 @@ pub fn answer(verb: Verb) -> Result<()> {
 fn ask(verb: Verb, document: &str, mut daemon: impl FnMut(Request) -> Result<Value>) -> Result<Value> {
     let mut state = || Ok::<State, anyhow::Error>(serde_json::from_value(daemon(Request::State)?)?);
     match verb {
-        Verb::Sessions => Ok(json!({ "sessions": sessions(&state()?) })),
+        // Whoever reaches the socket can type into every terminal, so kalfa shuts it to a session that works for
+        // somebody else.
+        Verb::Sessions => Ok(json!({ "sessions": sessions(&state()?), "sockets": [paths::socket()] })),
         Verb::Start => {
             let Start { cwd, prompt, env, harness } = read(document)?;
             let cwd = cwd.canonicalize().with_context(|| format!("no folder {}", cwd.display()))?;

@@ -337,7 +337,7 @@ impl Core {
         let own = self.state.sessions.iter().find(|session| Some(&session.root) == cwd.as_ref()).map(|own| own.id);
         let (core, folder) = (self.messages.clone(), self.folder(cwd, None));
         async move {
-            let mut command: Vec<String> = agent.split_whitespace().map(Into::into).collect();
+            let mut command = program_and_arguments(&agent);
             ensure!(!command.is_empty(), "which agent?");
             let has_prompt = prompt.is_some();
             command.extend(prompt);
@@ -374,5 +374,31 @@ impl Core {
         {
             session.branch = casterm_git::branch(&session.root);
         }
+    }
+}
+
+/// The words of an agent's command, of which a program named by its whole path is one, whatever its folders are called.
+fn program_and_arguments(command: &str) -> Vec<String> {
+    let path = Path::new(command);
+    if path.is_absolute() && path.is_file() {
+        return vec![command.into()];
+    }
+    command.split_whitespace().map(Into::into).collect()
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_program_by_its_path_is_one_word() {
+        let folder = std::env::temp_dir().join(format!("casterm agents {}", std::process::id()));
+        std::fs::create_dir_all(&folder).unwrap();
+        let program = folder.join("castro");
+        std::fs::write(&program, "").unwrap();
+        let program = program.to_str().unwrap();
+        assert_eq!(program_and_arguments(program), [program]);
+        assert_eq!(program_and_arguments("claude --model opus"), ["claude", "--model", "opus"]);
+        std::fs::remove_dir_all(folder).unwrap();
     }
 }
