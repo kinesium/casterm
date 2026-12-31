@@ -98,6 +98,9 @@ pub struct Session {
     pub mark: Mark,
     pub tabs: Vec<Tab>,
     pub active_tab: TabId,
+    /// The tabs the user was in before that one, the last at the end, to which a tab that closes leads back.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub been: Vec<TabId>,
     /// The checkout's branch, when the folder is in a git repository.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub branch: Option<String>,
@@ -312,6 +315,23 @@ impl State {
 }
 
 impl Session {
+    /// Goes to a tab of it.
+    pub fn go_to(&mut self, tab: TabId) {
+        let before = std::mem::replace(&mut self.active_tab, tab);
+        self.been.retain(|it| *it != tab && *it != before);
+        if before != tab {
+            self.been.push(before);
+        }
+    }
+
+    /// Goes back to the tab the user was in before, as the one they are in is gone, or else to the one now at its place.
+    pub fn go_back(&mut self, index: usize) {
+        let tabs = &self.tabs;
+        self.been.retain(|it| tabs.iter().any(|tab| tab.id == *it));
+        let near = self.tabs.get(index).or(self.tabs.last()).map(|tab| tab.id);
+        self.active_tab = self.been.pop().or(near).unwrap_or(0);
+    }
+
     pub fn tab(&self, id: TabId) -> Option<&Tab> {
         self.tabs.iter().find(|tab| tab.id == id)
     }

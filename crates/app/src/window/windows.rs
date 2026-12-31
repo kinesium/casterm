@@ -707,6 +707,7 @@ mod tests {
                     mark: Default::default(),
                     tabs: Vec::new(),
                     active_tab: 0,
+                    been: Vec::new(),
                     branch: None,
                 }
             };
@@ -889,6 +890,7 @@ mod tests {
                         mark: Default::default(),
                         tabs: Vec::new(),
                         active_tab: 0,
+                        been: Vec::new(),
                         branch: None,
                     };
                     state.sessions.push(session);

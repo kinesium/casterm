@@ -269,6 +269,7 @@ mod tests {
             mark: casterm_proto::Mark::default(),
             tabs: Vec::new(),
             active_tab: 0,
+            been: Vec::new(),
             branch: None,
         };
         let mut state = State { sessions: vec![session(1), session(2)], last_id: 100, ..State::default() };
