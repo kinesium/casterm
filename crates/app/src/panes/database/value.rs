@@ -86,7 +86,7 @@ impl DatabasePane {
                 .p(px(12.0))
                 .gap(px(9.0))
                 .rounded(px(10.0))
-                .bg(cx.tones().well)
+                .bg(cx.tones().hollow)
                 .on_key_down(cx.listener(|this, event: &KeyDownEvent, window, cx| {
                     if event.keystroke.key == "escape" {
                         cx.stop_propagation();

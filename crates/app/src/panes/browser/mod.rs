@@ -489,7 +489,7 @@ impl Render for BrowserPane {
                         div()
                             .flex_1()
                             .rounded(px(7.0))
-                            .bg(cx.tones().well)
+                            .bg(cx.tones().hollow)
                             .child(Input::new(&self.address).small().appearance(false)),
                     )
                     .child(

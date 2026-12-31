@@ -26,8 +26,8 @@ use self::question::Question;
 pub use self::question::{ask_before_loss, ask_which};
 use super::hub::{Hub, state};
 use super::light::{self, Shines, placed};
-use super::motion::{self, fade, rise};
-use super::theme::ActiveTones;
+use super::motion::{self, fade};
+use super::theme::{self, ActiveTones, Ground};
 use super::top;
 
 pub struct Island {
@@ -327,7 +327,7 @@ impl Island {
             center: self.around.middle.min(high).max(low),
             top: if is_below { BELOW_TOP } else { TOP },
             size: self.size,
-            corner: if is_card || face == Face::Opened { 21.0 } else { 17.0 },
+            corner: if is_card || face == Face::Opened { 24.0 } else { 18.0 },
         }
     }
 
@@ -353,6 +353,7 @@ impl Focusable for Island {
 
 impl Render for Island {
     fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
+        let _on = Ground::Island.stand();
         let state = state(cx);
         self.answers = None;
         let face = self.face(&state, Hub::of(cx).read(cx).is_lost());
@@ -372,8 +373,6 @@ impl Render for Island {
             .map(|state| (state, fade(("burns", state as usize), burns == Some(state), motion::LAMP, window, cx)));
         let shines = Shines(shares.to_vec());
         let spread = fade("spread", is_open, policy, window, cx);
-
-        let lamp = rise("lamp", motion::DAWN, window, cx);
 
         let content = self.render_face(face, &state, window, cx);
         let this = cx.weak_entity();
@@ -396,14 +395,13 @@ impl Render for Island {
                 move |content, share| content.opacity(if is_open { 1.0 } else { share }),
             );
         let tones = *cx.tones();
-        let is_card = shape.corner > 17.0;
         let bounds = Bounds::new(point(px(center - width / 2.0), px(top)), size(px(width), px(height)));
         let island = placed(bounds)
             .id("island")
             .rounded(corner)
-            .bg(tones.island.paint())
+            .bg(theme::island())
             .text_color(tones.ink.text)
-            .shadow(light::around_island(&shines, is_card, cx))
+            .shadow(light::around_island(&shines, spread, cx))
             // While something is dragged the pointer goes through it.
             .when(!cx.has_active_drag(), |island| island.occlude())
             .child(
@@ -414,8 +412,9 @@ impl Render for Island {
                     .flex()
                     .justify_center()
                     .items_start()
-                    .child(content),
-            );
+                    .child(Ground::Island.holds(content)),
+            )
+            .children(light::rim_of_island(&shines, spread, cx).map(|(color, share)| light::rim(corner, color, share)));
         self.place = bounds;
         let this = cx.weak_entity();
         let follows = move |_: Bounds<Pixels>, (), window: &mut Window, _: &mut App| {
@@ -428,7 +427,7 @@ impl Render for Island {
         div()
             .absolute()
             .inset_0()
-            .child(light::from_island(center, spread, &shines, cx).opacity(lamp))
+            .when(spread > 0.0, |all| all.child(div().absolute().inset_0().bg(light::scrim()).opacity(spread)))
             .when(is_open, |all| {
                 let away = div().id("away").absolute().inset_0().occlude();
                 all.child(

@@ -229,7 +229,7 @@ impl TestsPane {
                     .w(px(180.0))
                     .h(px(28.0))
                     .rounded(px(8.0))
-                    .bg(tones.well)
+                    .bg(tones.hollow)
                     .child(Input::new(&self.find).small().appearance(false).cleanable(true)),
             )
             .child(only.on_click(cx.listener(|this, _, _, cx| {
@@ -261,7 +261,7 @@ impl TestsPane {
                 .p(px(12.0))
                 .gap(px(8.0))
                 .rounded(px(10.0))
-                .bg(tones.well)
+                .bg(tones.hollow)
                 .child(
                     h_flex()
                         .flex_none()

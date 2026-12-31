@@ -22,7 +22,7 @@ use super::{Island, Opened};
 use crate::search::{self, Named, Place};
 use crate::ui::{keys, rows};
 use crate::window::commands::{COMMANDS, ISLAND};
-use crate::window::config::{self, Config};
+use crate::window::config;
 use crate::window::hub::{Hub, TakesText, ask, fail, request, state};
 use crate::window::theme::{self, ActiveTones};
 use crate::window::{agents, windows};
@@ -200,7 +200,7 @@ impl Find {
                 let projects = items::projects(&state);
                 self.load_with(cx, move || std::iter::once(items::home()).chain(projects()).collect());
             }
-            Mode::Themes => self.set_items(items::themes(cx.global::<Config>()), cx),
+            Mode::Themes => self.set_items(items::themes(cx), cx),
             Mode::Tabs { moved } => self.set_items(items::tabs(&state, *moved), cx),
             Mode::Places { places, title } => self.set_items(items::places(places, title, &root), cx),
             Mode::Runs { .. } => {
@@ -522,7 +522,7 @@ impl Find {
         };
         let title = StyledText::new(item.title.clone());
         let title = title.with_highlights(self.letters(&item.title, cx).into_iter().map(|range| (range, letters)));
-        let chosen = tones.shine.opacity(if tones.dark { 0.2 } else { 0.0 });
+        let chosen = tones.accent.opacity(0.19);
         let light = linear_gradient(90.0, linear_color_stop(chosen, 0.0), linear_color_stop(chosen.opacity(0.3), 1.0));
         h_flex()
             .id(index)
@@ -532,7 +532,7 @@ impl Find {
             .gap(px(11.0))
             .rounded(px(10.0))
             .text_color(tones.ink.soft)
-            .when(place == self.chosen, |row| if tones.dark { row.bg(light) } else { row.bg(tones.select) })
+            .when(place == self.chosen, |row| row.bg(light))
             .child(mark)
             .child(
                 div()
@@ -677,7 +677,7 @@ fn has_one_session(folder: &Path) -> bool {
 fn choose_theme(name: &str, cx: &mut App) {
     let path = paths::config();
     let text = std::fs::read_to_string(&path).unwrap_or_else(|_| config::TEMPLATE.to_owned());
-    let light = theme::is_light(cx.global::<Config>(), name);
+    let light = theme::known(cx).find(name).is_some_and(|theme| theme.mode == theme::Mode::Light);
     let saved = text.parse::<toml_edit::DocumentMut>().map_err(anyhow::Error::from).and_then(|mut document| {
         document["window"][if light { "light-theme" } else { "theme" }] = toml_edit::value(name);
         document["window"]["appearance"] = toml_edit::value(if light { "light" } else { "dark" });

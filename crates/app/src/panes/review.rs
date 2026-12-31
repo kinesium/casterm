@@ -13,7 +13,6 @@ use gpui_kit::component::diff::{DiffFile, DiffLineRange, DiffSide};
 use gpui_kit::component::{ActiveTheme, Disableable, Sizable, button::*, h_flex, v_flex};
 use gpui_kit::*;
 
-use super::InLight;
 use super::patch::{Patch, count, covered, these_lines};
 use crate::ui::{bar, icon_button, line_counts, nothing};
 use crate::window::commands::{NextChange, PreviousChange, RevertLines, SendToAgent, UndoRevert};
@@ -62,7 +61,6 @@ impl ReviewPane {
         pane: PaneId,
         review: Review,
         reverted: Vec<Done>,
-        light: InLight,
         window: &mut Window,
         cx: &mut Context<Self>,
     ) -> Self {
@@ -76,7 +74,7 @@ impl ReviewPane {
                 });
             })
         });
-        let (patch, focus) = (Patch::new(light, cx), cx.focus_handle());
+        let (patch, focus) = (Patch::new(cx), cx.focus_handle());
         let subscriptions = [
             // Its buttons follow what is selected in it.
             cx.observe(&patch.view, |_, _, cx| cx.notify()),

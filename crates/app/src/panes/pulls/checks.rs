@@ -340,7 +340,7 @@ impl ChecksView {
             .min_h_0()
             .m(px(8.0))
             .rounded(px(10.0))
-            .bg(tones.well)
+            .bg(tones.hollow)
             .child(
                 h_flex()
                     .flex_none()

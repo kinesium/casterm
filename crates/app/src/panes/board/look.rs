@@ -2,11 +2,12 @@
 
 use gpui_kit::assets::IconName;
 use gpui_kit::component::text::TextView;
-use gpui_kit::component::{ActiveTheme, Icon, h_flex, v_flex};
+use gpui_kit::component::{Icon, h_flex, v_flex};
 use gpui_kit::prelude::FluentBuilder;
 use gpui_kit::*;
 
 use crate::ui::IconButton;
+use crate::window::light::{around_plate, plate};
 use crate::window::theme::ActiveTones;
 
 /// A column with what is over its cards, which it holds in [`cards`].
@@ -17,14 +18,15 @@ pub fn column(name: &str, count: usize, add: Option<IconButton>, cx: &App) -> Di
     v_flex().size_full().gap_2().child(head)
 }
 
-pub fn cards(column: usize, cx: &App) -> Stateful<Div> {
+pub fn cards(column: usize) -> Stateful<Div> {
     let cards = v_flex().id(("cards", column)).flex_1().min_h_0().overflow_y_scroll().restrict_scroll_to_axis();
-    cards.gap_2().p_1().rounded(cx.theme().radius_lg)
+    cards.gap_2().p_1().rounded(px(16.0))
 }
 
 /// A card with its title and what else it says.
 pub fn card(id: impl Into<SharedString>, title: impl Into<SharedString>, details: &str, cx: &App) -> Stateful<Div> {
     let tones = *cx.tones();
+    let plate = plate(false, &tones);
     let details = details.trim().to_owned();
     v_flex()
         .id(id.into())
@@ -32,9 +34,10 @@ pub fn card(id: impl Into<SharedString>, title: impl Into<SharedString>, details
         .px(px(12.0))
         .py(px(10.0))
         .gap_1()
-        .rounded(px(10.0))
-        .bg(tones.card)
-        .hover(|it| it.bg(tones.card.blend(tones.hover)))
+        .rounded(px(14.0))
+        .bg(plate.rest)
+        .shadow(around_plate(false, &tones))
+        .hover(|it| it.bg(plate.lit))
         .child(TextView::markdown("title", title.into()))
         .when(!details.is_empty(), |it| {
             let details = TextView::markdown("details", details);

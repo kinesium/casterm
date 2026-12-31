@@ -9,7 +9,7 @@ use gpui_kit::assets::IconName;
 use gpui_kit::component::{ActiveTheme, Icon, h_flex};
 use gpui_kit::*;
 
-use crate::window::light::glow;
+use crate::window::light::{edge, glow};
 use crate::window::motion::{QUICK, fade};
 use crate::window::theme::ActiveTones;
 
@@ -130,16 +130,15 @@ pub fn board<B: Holds>(this: &mut B, columns: Vec<AnyElement>, window: &mut Wind
         let lit = fade(("lit", index), takes && over == Some(index), QUICK, window, cx);
         let shut = fade(("shut", index), matches!(stands, Some(Stands::Refuses(_))), QUICK, window, cx);
         let tones = cx.tones();
-        // Light would not show on a bright ground, so there it is a shadow.
-        let light = if tones.dark { tones.shine } else { tones.ink.text.opacity(0.45) };
-        let ground = div().absolute().inset(px(-6.0)).rounded(px(16.0)).bg(light.opacity(0.07 * open + 0.05 * lit));
+        let light = tones.accent;
+        let ground = div().absolute().inset(px(-6.0)).rounded(px(16.0)).bg(light.opacity(0.06 * open + 0.1 * lit));
         div()
             .relative()
             .flex_1()
             .min_w(px(190.0))
             .max_w(px(340.0))
             .h_full()
-            .child(ground.shadow(vec![glow(light.opacity(0.08 * lit), 14.0, 1.0)]))
+            .child(ground.shadow(vec![edge(light.opacity(0.9 * lit))]))
             .child(div().size_full().opacity(1.0 - (1.0 - SHUT) * shut).child(column))
     });
     let columns: Vec<_> = columns.collect();
@@ -187,11 +186,11 @@ impl<B: Holds> Render for Lifted<B> {
             Some(Stands::Takes(Some(words))) => {
                 (IconName::ArrowRight, words.into(), theme.primary, theme.primary_foreground)
             }
-            Some(Stands::Refuses(words)) => (IconName::Ban, words, tones.raised, tones.ink.soft),
-            _ => (IconName::ArrowRight, SharedString::default(), tones.raised, tones.ink.soft),
+            Some(Stands::Refuses(words)) => (IconName::Ban, words, tones.over, tones.ink.soft),
+            _ => (IconName::ArrowRight, SharedString::default(), tones.over, tones.ink.soft),
         };
-        let below = |y: f32, blur: f32| BoxShadow::new(px(0.0), px(y), tones.shadow).blur_radius(px(blur));
-        let edge = glow(tones.shine.opacity(0.2), 0.0, 1.0);
+        let below = |y: f32, blur: f32| BoxShadow::new(px(0.0), px(y), black().opacity(0.42)).blur_radius(px(blur));
+        let ring = glow(tones.accent, 0.0, 1.0);
         let says = h_flex()
             .h(px(26.0))
             .px(px(10.0))
@@ -201,7 +200,7 @@ impl<B: Holds> Render for Lifted<B> {
             .text_color(ink)
             .text_size(px(12.5))
             .whitespace_nowrap()
-            .shadow(vec![below(5.0, 9.0), edge.clone()])
+            .shadow(vec![below(5.0, 9.0), ring.clone()])
             .child(Icon::new(icon).size(px(13.0)))
             .child(words.clone());
         // On the card's upper edge, where it hides nothing of it, and in the window wherever that is.
@@ -216,9 +215,9 @@ impl<B: Holds> Render for Lifted<B> {
             .justify_center()
             .child(says);
         let card = div()
-            .rounded(px(10.0))
-            .bg(tones.raised)
-            .shadow(vec![below(4.0, 6.0), below(16.0, 20.0), edge])
+            .rounded(px(14.0))
+            .bg(tones.over)
+            .shadow(vec![below(14.0, 15.0), ring])
             .child(board.face(&self.card, cx));
         div()
             .w(self.width)

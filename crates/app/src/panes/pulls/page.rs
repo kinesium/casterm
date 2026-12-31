@@ -23,7 +23,6 @@ use super::form::{self, Form};
 use super::fresh::{Fresh, KeepsUp};
 use super::look;
 use super::talk::{Item, Writing};
-use crate::panes::InLight;
 use crate::panes::patch::Patch;
 use crate::ui::{Pill, bar, icon_button, line_counts, nothing, pill, tab};
 use crate::window::commands::SendToAgent;
@@ -184,7 +183,6 @@ impl PullPage {
         pane: PaneId,
         github: GitHub,
         number: u64,
-        light: InLight,
         drafts: Entity<Drafts>,
         window: &mut Window,
         cx: &mut Context<Self>,
@@ -194,7 +192,7 @@ impl PullPage {
             let said = TextareaState::new(window, cx).auto_grow(1, 12).default_value(draft.said);
             said.placeholder("Say something about it")
         });
-        let patch = Patch::new(light, cx);
+        let patch = Patch::new(cx);
         let of = format!("pull request #{number}");
         let checks = cx.new(|cx| ChecksView::new(pane, github.clone(), of, Vec::new(), cx));
         let subscriptions = [
@@ -630,7 +628,7 @@ impl PullPage {
             .py(px(7.0))
             .gap(px(10.0))
             .rounded(px(10.0))
-            .bg(tones.well)
+            .bg(tones.hollow)
             .child(div().text_color(tones.ink.soft).child(words))
             .children(is_open.then_some(people).into_iter().flatten())
             .child(h_flex().flex_none().ml_auto().gap(px(7.0)).children(offers))
@@ -662,7 +660,7 @@ impl PullPage {
             .flex_none()
             .p(px(10.0))
             .gap(px(8.0))
-            .child(div().rounded(px(10.0)).bg(tones.well).px(px(3.0)).child(field))
+            .child(div().rounded(px(10.0)).bg(tones.hollow).px(px(3.0)).child(field))
             .child(
                 h_flex()
                     .gap(px(7.0))

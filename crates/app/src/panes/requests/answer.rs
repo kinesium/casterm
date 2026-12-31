@@ -454,7 +454,7 @@ impl RequestsPane {
                     .mx(px(8.0))
                     .mb(px(8.0))
                     .rounded(px(10.0))
-                    .bg(tones.well)
+                    .bg(tones.hollow)
                     .overflow_hidden()
                     .when(is_old, |it| it.opacity(0.5))
                     .child(content),

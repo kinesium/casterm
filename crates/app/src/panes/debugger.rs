@@ -221,7 +221,7 @@ impl Render for DebuggerPane {
         let output = program.output[above..].to_owned();
         let column =
             |id: &'static str| v_flex().id(id).flex_1().min_w_0().h_full().overflow_y_scroll().px(px(7.0)).py_1();
-        let well = || div().flex_none().mx(px(10.0)).mb(px(10.0)).rounded(px(10.0)).bg(cx.tones().well);
+        let well = || div().flex_none().mx(px(10.0)).mb(px(10.0)).rounded(px(10.0)).bg(cx.tones().hollow);
         v_flex()
             .size_full()
             .track_focus(&self.focus)

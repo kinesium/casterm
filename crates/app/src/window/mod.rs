@@ -7,12 +7,15 @@ pub mod closing;
 pub mod commands;
 pub mod config;
 mod files;
+pub mod glass;
 pub mod hub;
 pub mod island;
 mod kept;
 pub mod light;
 mod menus;
 pub mod motion;
+#[cfg(all(feature = "driver", target_os = "macos"))]
+mod pictured;
 mod places;
 mod sessions;
 mod sidebar;
@@ -62,9 +65,14 @@ pub fn open(folder: Option<PathBuf>) -> Result<()> {
         commands::bind(&config, cx);
         menus::show(cx);
         Hub::start(cx);
+        for fault in theme::read(cx) {
+            eprintln!("{fault}");
+        }
         theme::apply(&config, None, cx);
         watch_config(cx);
         take_app_commands(cx);
+        #[cfg(all(feature = "driver", target_os = "macos"))]
+        pictured::bind(cx);
         cx.activate(true);
         windows::start(folder, paths::windows(), cx);
     });
@@ -82,9 +90,18 @@ fn take_app_commands(cx: &mut App) {
     cx.on_action(|_: &ShowAll, cx| cx.unhide_other_apps());
 }
 
-/// Takes up `config.toml` as soon as it changes.
+/// Takes up `config.toml` and the user's themes as soon as they change.
 fn watch_config(cx: &mut App) {
-    crate::watch::file(&paths::config(), Duration::from_millis(100), cx, |cx| match Config::load() {
+    let settle = Duration::from_millis(100);
+    crate::watch::places(vec![paths::themes()], settle, cx, |cx| {
+        for fault in theme::read(cx) {
+            hub::fail(fault, cx);
+        }
+        theme::apply(&cx.global::<Config>().clone(), None, cx);
+        cx.refresh_windows();
+    })
+    .detach();
+    crate::watch::file(&paths::config(), settle, cx, |cx| match Config::load() {
         Ok(config) => {
             commands::bind(&config, cx);
             menus::show(cx);

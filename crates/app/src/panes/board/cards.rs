@@ -171,7 +171,7 @@ impl Cards {
         let add = icon_button("add", IconName::Plus, "Add a card")
             .on_click(cx.listener(move |this, _, window, cx| this.add(index, window, cx)));
         look::column(&column.name, count, Some(add), cx)
-            .child(look::cards(index, cx).children(cards).children(adding.map(|input| Input::new(&input).small())))
+            .child(look::cards(index).children(cards).children(adding.map(|input| Input::new(&input).small())))
     }
 
     /// Hands a card to an agent, which begins to work on it.

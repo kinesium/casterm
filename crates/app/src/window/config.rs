@@ -5,15 +5,12 @@ use std::collections::BTreeMap;
 use casterm_proto::paths;
 use serde::Deserialize;
 
-use super::theme::Palette;
-
 #[derive(Clone, Debug, Default, Deserialize)]
 #[serde(default)]
 pub struct Config {
     pub window: Window,
     /// Key chords and the actions they run, over the built-in ones. An empty action frees a chord.
     pub keys: BTreeMap<String, String>,
-    pub themes: Vec<Palette>,
 }
 
 #[derive(Clone, Debug, Deserialize)]
@@ -22,6 +19,13 @@ pub struct Window {
     pub appearance: Appearance,
     pub theme: String,
     pub light_theme: String,
+    /// How much of what lies behind the window shows through its glass, from 0 to 100.
+    pub transparency: u8,
+    /// How soft that is, and how much it bends, both from 0 to 100.
+    pub blur: u8,
+    pub refraction: u8,
+    /// Whether what is on the glass moves: its water, or the sparks over embers.
+    pub moving_glass: bool,
     /// The font of terminals and code.
     pub font: String,
     pub font_size: f32,
@@ -48,8 +52,12 @@ impl Default for Window {
     fn default() -> Self {
         Self {
             appearance: Appearance::Dark,
-            theme: "dusk".into(),
-            light_theme: "day".into(),
+            theme: "ember".into(),
+            light_theme: "frost".into(),
+            transparency: 50,
+            blur: 65,
+            refraction: 50,
+            moving_glass: true,
             font: "CommitMono".into(),
             font_size: 12.5,
             interface_size: 13.0,
@@ -81,8 +89,12 @@ pub const TEMPLATE: &str = r##"# Casterm's settings. Everything here is optional
 
 [window]
 # appearance = "dark"            # dark, light or system
-# theme = "dusk"                 # the dark one; Choose theme, in Find anything (cmd-k), lists them all
-# light-theme = "day"
+# theme = "ember"                # the dark one; Appearance, in Find anything (cmd-k), shows them all
+# light-theme = "frost"
+# transparency = 50              # how much of what is behind the window shows through its glass, from 0 to 100
+# blur = 65                      # how soft that is
+# refraction = 50                # how much it bends, as under water
+# moving-glass = true            # water, or the sparks over embers, move on the glass
 # font = "CommitMono"
 # font-size = 12.5
 # interface-size = 13

@@ -1,5 +1,6 @@
-//! A tab's panes: the one the user is in lies in the light, and the others in the shade beside it. Their frames glide to
-//! where they belong, while what is in them has its new size at once, or a program would draw itself anew on every frame.
+//! A tab's panes, which lie in the window's glass. A thin rim of light is around the one the user is in, and goes with
+//! them to the next. Frames glide to where they belong, while what is in them has its new size at once, or a program would
+//! draw itself anew on every frame.
 
 use std::rc::Rc;
 
@@ -7,17 +8,17 @@ use casterm_proto::request::{Kind, Open};
 use casterm_proto::{AgentState, Axis, Layout, PaneId, Request, Side, Tab, TabId};
 use gpui_kit::assets::IconName;
 use gpui_kit::component::menu::{ContextMenuExt, PopupMenuItem};
-use gpui_kit::component::{ActiveTheme, Icon, Sizable, h_flex, v_flex};
+use gpui_kit::component::{Icon, Sizable, h_flex, v_flex};
 use gpui_kit::prelude::FluentBuilder;
 use gpui_kit::*;
 
 use super::agents::{self, Offer};
 use super::carry::{self, Carried, DraggedPane, DraggedTab, GRIP};
 use super::hub::{Hub, request, state};
-use super::light::{self, placed};
+use super::light::{self, IN_SHADE, placed};
 use super::motion::{self, fade, glide};
 use super::places::{Gap, Places, half};
-use super::theme::{ActiveTones, Fall};
+use super::theme::{ActiveTones, Ground};
 use super::windows;
 use super::workspace::Workspace;
 use crate::panes;
@@ -26,7 +27,7 @@ use crate::ui::icon_button;
 
 /// The space between panes, and around them.
 pub const GAP: Pixels = px(10.0);
-pub const CORNER: Pixels = px(14.0);
+pub const CORNER: Pixels = px(18.0);
 pub const HEADER: Pixels = px(38.0);
 
 /// The space of a tab's panes, in the part of the window the tab has.
@@ -63,34 +64,35 @@ pub struct Resizing {
     gap: Gap,
 }
 
-/// A pane's frame, as far in the light as it is `lit`, with what is around it.
+/// A pane's frame, which lies in the window's glass.
 pub struct Sheet {
     pub frame: Bounds<Pixels>,
     pub corner: Pixels,
-    pub lit: f32,
-    pub around: Vec<BoxShadow>,
-    /// A line of light in it.
-    pub edge: Option<BoxShadow>,
+    pub ground: Ground,
+    /// The light on its rim, and how much there is of it.
+    pub rim: Option<(Hsla, f32)>,
     /// Whether it is only its content, as something with the same surface is behind it.
     pub is_bare: bool,
 }
 
 impl Sheet {
     pub fn render(self, content: impl IntoElement, cx: &App) -> Div {
-        let Self { frame, corner, lit, around, edge, is_bare } = self;
-        let tones = cx.tones();
-        let layer = || div().absolute().inset_0().rounded(corner);
-        let surface = |fall: Fall<Hsla>, brink: f32| layer().bg(fall.paint()).shadow(vec![light::brink(brink)]);
-        let (shade, light) = if tones.dark { (0.045, 0.13) } else { (0.4, 0.4) };
+        let Self { frame, corner, ground, rim, is_bare } = self;
         placed(frame)
             .rounded(corner)
             .when(!is_bare, |sheet| {
-                let lit = surface(tones.lit, light).opacity(lit);
-                sheet.shadow(around).child(surface(tones.shade, shade)).child(lit)
+                let around = light::around_pane(corner, cx.look().tones(ground).dark, rim);
+                sheet.bg(light::of_pane(ground, cx)).child(around)
             })
-            .children(edge.map(|edge| layer().shadow(vec![edge])))
-            .child(layer().overflow_hidden().child(content))
+            .child(div().absolute().inset_0().rounded(corner).overflow_hidden().child(ground.holds(content)))
     }
+}
+
+/// A pane as it is drawn, and how far the user is in it.
+struct Drawing {
+    element: AnyElement,
+    frame: Bounds<Pixels>,
+    lit: f32,
 }
 
 /// How a pane is drawn: where it belongs, whether it has the user, and whether another one fills the tab.
@@ -132,14 +134,24 @@ impl Workspace {
                 is_behind: tab.zoomed.is_some_and(|zoomed| zoomed != pane),
             })
             .collect();
-        // The one in the light is nearest to the lamp, so what it hides of that falls on the others.
+        // The one the user is in is over the others while they change places.
         tiles.sort_by_key(|tile| tile.is_active);
 
-        let shine = motion::SHINE.with_travel(!follows);
-        let pool = glide(("pool", tab.id), place(tab.active_pane), None, shine, window, cx);
-        let light = motion::rise("light", motion::DAWN, window, cx);
+        let is_among_others = tiles.len() > 1 && tab.zoomed.is_none();
+        let rim = fade(("rim", tab.id), is_among_others, motion::SHINE, window, cx);
         let tiles: Vec<_> =
             tiles.into_iter().filter_map(|tile| self.render_tile(tile, tab, follows, seen, window, cx)).collect();
+        // As the light leaves one pane it comes to another, so between the two it is on its way.
+        let whole = tiles.iter().map(|tile| tile.lit).sum::<f32>().max(f32::EPSILON);
+        let along = |side: fn(&Bounds<Pixels>) -> Pixels| {
+            tiles.iter().map(|tile| side(&tile.frame) * (tile.lit / whole)).fold(px(0.0), |sum, part| sum + part)
+        };
+        let lit = Bounds::from_corners(
+            point(along(|it| it.left()), along(|it| it.top())),
+            point(along(|it| it.right()), along(|it| it.bottom())),
+        );
+        let accent = cx.look().tones(Ground::Glass).accent;
+        let rim = (rim > 0.0).then(|| placed(lit).child(light::rim(CORNER, accent, rim)));
         let gaps = places.gaps.iter().filter(|_| tab.zoomed.is_none()).map(|gap| render_gap(tab.id, gap, cx));
         let gaps: Vec<_> = gaps.collect();
         let zoomed = tab.zoomed.map(|pane| Places::of(&Layout::Pane(pane), space, GAP));
@@ -151,8 +163,9 @@ impl Workspace {
             .absolute()
             .inset_0()
             .opacity(seen)
-            .child(light::pool(pool, light, cx))
-            .children(tiles)
+            // Below the panes, through whose glass it shows as it passes.
+            .children(rim)
+            .children(tiles.into_iter().map(|tile| tile.element))
             .children(gaps)
             .children(lands.map(|half| light::landing(half, CORNER, cx)))
     }
@@ -178,7 +191,7 @@ impl Workspace {
         seen: f32,
         window: &mut Window,
         cx: &mut Context<Self>,
-    ) -> Option<AnyElement> {
+    ) -> Option<Drawing> {
         let Tile { pane, place, is_active, is_behind } = tile;
         let id = ElementId::from(("tile", pane));
         let sheet = motion::SHEET.with_travel(!follows);
@@ -190,49 +203,46 @@ impl Workspace {
             (frame, lit, fade("shown", !is_behind, motion::SHEET, window, cx))
         });
         let view = self.pane_view(pane, window, cx).filter(|_| shown > 0.0 || !is_behind)?;
-        view.light.set(lit);
         let is_alone = matches!(tab.layout, Layout::Pane(_));
         let state = state(cx);
         let shown_pane = state.panes.get(&pane)?;
-        let (agent, is_terminal) = (shown_pane.agent.as_ref(), shown_pane.content.kind() == Kind::Terminal);
+        let (agent, kind) = (shown_pane.agent.as_ref(), shown_pane.content.kind());
+        let ground = Ground::of(kind);
+        let _on = ground.stand();
         // The tab says all there is to say of a pane that is alone in it and has no agent.
         let header = (!is_alone || agent.is_some()).then(|| self.render_header(tile, tab, cx));
         let asks = agent.is_some_and(|agent| agent.state == AgentState::Blocked) && !is_active;
         let tones = *cx.tones();
-        let shade = light::in_shade(cx);
-        let shows = shade + (1.0 - shade) * lit;
+        let shows = IN_SHADE + (1.0 - IN_SHADE) * lit;
         let page = view.as_a::<BrowserPane>();
         if let Some(browser) = &page {
             browser.update(cx, |browser, cx| browser.dim(shows, cx));
         }
         // A bright page would turn dark for a moment if a surface came between it and its picture.
         let is_bare = page.is_some() && seen < 1.0;
-        let aside = (frame.center().x - window.viewport_size().width / 2.0) / window.viewport_size().width;
-        let mut around = light::shadow_of_lit(aside, lit, cx);
-        around.extend(asks.then(|| light::behind_asking(cx)));
+        let burns = window.with_id(id.clone(), |window| fade("asks", asks, motion::LAMP, window, cx));
         let is_carried = self.carrying.is_some_and(|it| it.what == Carried::Pane(pane));
         let held = if is_carried { 0.5 } else { 1.0 };
-        let edge = asks.then(|| light::edge(tones.asks.light.opacity(0.34)));
         let content = v_flex()
             .w(place.size.width)
             .h(place.size.height)
             .opacity(shows)
-            .text_color(tones.cool.text.blend(tones.plain.opacity(lit)))
+            .text_color(tones.ink.text)
             // A screen without a header over it would begin in the corner.
-            .when(header.is_none() && is_terminal, |it| it.pt(px(8.0)))
+            .when(header.is_none() && kind == Kind::Terminal, |it| it.pt(px(10.0)))
             .children(header)
             .child(div().flex_1().min_h_0().child(view.view));
-        let sheet = Sheet { frame, corner: CORNER, lit, around, edge, is_bare };
-        let tile = sheet.render(content, cx).id(id).opacity(shown * held);
-        Some(tile.into_any_element())
+        let rim = (burns > 0.0).then_some((tones.asks.light, burns));
+        let sheet = Sheet { frame, corner: CORNER, ground, rim, is_bare };
+        let element = sheet.render(content, cx).id(id).opacity(shown * held).into_any_element();
+        Some(Drawing { element, frame, lit })
     }
 
     fn render_header(&self, tile: Tile, tab: &Tab, cx: &mut Context<Self>) -> impl IntoElement + use<> {
         let id = tile.pane;
         let state = state(cx);
         let pane = &state.panes[&id];
-        let tones = *cx.tones();
-        let ink = if tile.is_active { tones.ink } else { tones.cool };
+        let ink = cx.tones().ink;
         let title = pane.agent.as_ref().map_or_else(|| pane.title.clone().into(), agents::name);
         let mark = match &pane.agent {
             Some(agent) => agents::light(agent.state, cx).into_any_element(),
@@ -349,7 +359,7 @@ fn render_gap(tab: TabId, gap: &Gap, cx: &mut Context<Workspace>) -> impl IntoEl
 
 /// What the user takes to make what is beside it larger and smaller, which shows once the pointer is there.
 pub fn render_grip(id: impl Into<ElementId>, bounds: Bounds<Pixels>, axis: Axis, cx: &App) -> Stateful<Div> {
-    let handle = div().rounded(px(3.0)).group_hover("grip", |handle| handle.bg(cx.theme().primary.opacity(0.7)));
+    let handle = div().rounded(px(3.0)).group_hover("grip", |handle| handle.bg(cx.tones().accent.opacity(0.8)));
     let (cursor, handle) = match axis {
         Axis::Horizontal => (CursorStyle::ResizeLeftRight, handle.w(px(4.0)).h(px(40.0))),
         Axis::Vertical => (CursorStyle::ResizeUpDown, handle.w(px(40.0)).h(px(4.0))),

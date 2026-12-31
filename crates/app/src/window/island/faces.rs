@@ -191,7 +191,7 @@ impl Island {
         let detail = ask.and_then(|ask| ask.detail.clone()).filter(|detail| !words.contains(detail.as_str()));
         let config = &cx.global::<Config>().window;
         let detail = detail.map(|detail| {
-            let detail = div().mb(px(11.0)).px(px(10.0)).py(px(7.0)).rounded_lg().bg(tones.well).child(detail);
+            let detail = div().mb(px(11.0)).px(px(10.0)).py(px(7.0)).rounded_lg().bg(tones.hollow).child(detail);
             detail.font_family(config.font.clone()).text_size(px(config.font_size)).text_color(tones.ink.soft)
         });
         let answers = agents::answers(pane, state, Offer::All, self.around.pane, cx);

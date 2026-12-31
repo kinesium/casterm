@@ -22,17 +22,17 @@ pub struct Colors {
     pub dark: bool,
 }
 
-/// What programs are told until a window gives its theme's colors: those of the built-in dark one.
+/// What programs are told until a window gives its theme's colors: those of Ember.
 impl Default for Colors {
     fn default() -> Self {
         let rgb = |hex: u32| [(hex >> 16) as u8, (hex >> 8) as u8, hex as u8];
         Self {
-            foreground: rgb(0xe8e0da),
-            background: rgb(0x3e3642),
-            cursor: rgb(0xffd3b2),
+            foreground: rgb(0xf9f4f2),
+            background: rgb(0x150c09),
+            cursor: rgb(0xffc9b4),
             ansi: [
-                0x343344, 0xff9398, 0x90e7b6, 0xfcd08b, 0x9bbbf5, 0xe9a7e3, 0xa4dff2, 0xe8e0da, 0xbcaab2, 0xffaaae,
-                0xa8ecc6, 0xfcdaa4, 0xb1c9f7, 0xedbae9, 0xb8e6f4, 0xffffff,
+                0x382722, 0xff958d, 0x6ed79c, 0xfcba43, 0x86c5fa, 0xc3a1ff, 0x6cd3fa, 0xdbd2d0, 0xab9c98, 0xff958d,
+                0x6ed79c, 0xfcba43, 0x86c5fa, 0xc3a1ff, 0x6cd3fa, 0xf9f4f2,
             ]
             .map(rgb),
             dark: true,

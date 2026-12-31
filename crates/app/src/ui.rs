@@ -9,9 +9,9 @@ use gpui_kit::*;
 
 use crate::window::commands::{READING, chord_of};
 use crate::window::config::Config;
-use crate::window::light::glow;
+use crate::window::light::floating;
 use crate::window::text_scale::TextScale;
-use crate::window::theme::ActiveTones;
+use crate::window::theme::{ActiveTones, Ground};
 
 /// A small button that is only an icon, in the color of what it lies on, with what it does as its tooltip.
 #[derive(IntoElement)]
@@ -74,7 +74,7 @@ impl IconButton {
 
 impl RenderOnce for IconButton {
     fn render(self, _: &mut Window, cx: &mut App) -> impl IntoElement {
-        let (hover, select, radius) = (cx.tones().hover, cx.tones().select, cx.theme().radius);
+        let (hover, select) = (cx.tones().hover, cx.tones().select);
         let Self { tip, command, act, .. } = self;
         let button = h_flex()
             .id(self.id)
@@ -83,7 +83,7 @@ impl RenderOnce for IconButton {
             .flex_none()
             .size(self.size)
             .justify_center()
-            .rounded(radius)
+            .rounded(self.size * 0.31)
             .when_some(self.color, |button, color| button.text_color(color))
             .when(self.is_selected, |button| button.bg(select))
             .child(Icon::new(self.icon).size(self.size * 0.54))
@@ -97,6 +97,7 @@ impl RenderOnce for IconButton {
         }
         button
             .hover(|button| button.bg(hover))
+            .active(|button| button.bg(select))
             .on_mouse_down(MouseButton::Left, keep_press)
             .when_some(act, |button, act| button.on_click(act))
     }
@@ -148,16 +149,17 @@ impl PillButton {
 
 impl RenderOnce for PillButton {
     fn render(self, _: &mut Window, cx: &mut App) -> impl IntoElement {
-        let (tones, theme) = (*cx.tones(), cx.theme());
-        let (height, aside, small) = if self.is_large { (29.0, 13.0, 13.0) } else { (24.0, 10.0, 12.5) };
-        let (ground, over, ink) = match self.kind {
-            Pill::Lit => (
-                tones.answer.paint(),
-                tones.answer.map(|color| color.blend(white().opacity(0.2))).paint(),
-                tones.answer_ink,
-            ),
-            Pill::Main => (theme.primary.into(), theme.primary.opacity(0.88).into(), theme.primary_foreground),
-            Pill::Soft => (tones.hover.into(), tones.select.into(), tones.ink.text),
+        let tones = *cx.tones();
+        let (height, aside, small) = if self.is_large { (32.0, 14.0, 13.0) } else { (24.0, 11.0, 12.0) };
+        // A round plate in the light of what it does.
+        let lit = |color: Hsla| (color, color.blend(tones.ink.text.opacity(0.1)), color.blend(black().opacity(0.06)));
+        let ((ground, over, pressed), ink) = match self.kind {
+            Pill::Lit => (lit(tones.asks.light), tones.on_asks),
+            Pill::Main => (lit(tones.accent), tones.on_accent),
+            Pill::Soft => {
+                let of = |share| tones.ink.text.opacity(share);
+                ((of(0.11), of(0.17), of(0.22)), tones.ink.text)
+            }
         };
         h_flex()
             .id(self.id)
@@ -171,9 +173,10 @@ impl RenderOnce for PillButton {
             .bg(ground)
             .text_color(ink)
             .text_size(px(small))
-            .font_weight(FontWeight::MEDIUM)
+            .font_weight(if self.kind == Pill::Soft { FontWeight::MEDIUM } else { FontWeight::SEMIBOLD })
             .whitespace_nowrap()
             .hover(|button| button.bg(over))
+            .active(|button| button.bg(pressed))
             .on_mouse_down(MouseButton::Left, keep_press)
             .child(div().min_w_0().max_w(px(430.0)).truncate().child(self.words))
             .children(self.chord.map(|chord| div().opacity(0.7).child(caps(&chord).concat())))
@@ -254,11 +257,10 @@ pub trait Looks: InteractiveElement + Styled + FluentBuilder + Sized {
         if is_chosen { self.bg(select) } else { self.hover(|row| row.bg(hover)) }
     }
 
-    /// A panel over what is behind it.
+    /// A panel over what is behind it: a piece of the window's glass.
     fn floating(self, cx: &App) -> Self {
-        let tones = cx.tones();
-        let below = BoxShadow::new(px(0.0), px(10.0), tones.shadow).blur_radius(px(15.0));
-        self.rounded(cx.theme().radius_lg).bg(tones.raised).shadow(vec![below, glow(tones.line, 0.0, 1.0)])
+        let (ground, around) = floating(cx);
+        self.rounded(cx.theme().radius_lg).bg(ground).shadow(around).text_color(cx.look().tones(Ground::Glass).ink.text)
     }
 }
 
@@ -368,8 +370,8 @@ pub fn tab(words: &'static str, is_shown: bool, cx: &App) -> Stateful<Div> {
         .h(px(26.0))
         .px(px(10.0))
         .gap(px(6.0))
-        .rounded(px(7.0))
-        .text_color(if is_shown { ink.text } else { ink.soft })
+        .rounded_full()
+        .text_color(if is_shown { ink.text } else { ink.faint })
         .choice(is_shown, cx)
         .child(words)
 }
@@ -414,15 +416,15 @@ impl DragLabel {
 
 impl Render for DragLabel {
     fn render(&mut self, _: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
-        let tones = cx.tones();
+        let ((ground, around), ink) = (floating(cx), cx.look().tones(Ground::Glass).ink.text);
         div().relative().left(self.at.x).top(self.at.y).when((self.is_shown)(cx), |label| {
             label
                 .px(px(10.0))
                 .py(px(5.0))
-                .rounded(px(9.0))
-                .bg(tones.raised)
-                .text_color(tones.ink.text)
-                .shadow(vec![BoxShadow::new(px(0.0), px(14.0), tones.shadow).blur_radius(px(17.0))])
+                .rounded_full()
+                .bg(ground)
+                .text_color(ink)
+                .shadow(around)
                 .child(self.words.clone())
         })
     }

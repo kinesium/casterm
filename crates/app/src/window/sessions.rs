@@ -15,11 +15,10 @@ use super::carry::DraggedTab;
 use super::commands::{Cast, OpenFolder};
 use super::hub::{request, state};
 use super::island::agents_of;
-use super::light;
+use super::light::{self, placed};
 use super::motion::{self, fade};
 use super::sidebar::{ASIDE, Bar};
 use super::theme::ActiveTones;
-use super::tiles::Sheet;
 use super::windows;
 use super::workspace::{Workspace, rename_session};
 use crate::panes::TOOLS;
@@ -125,10 +124,10 @@ impl Workspace {
                 .px(px(9.0))
                 .gap(px(6.0))
                 .rounded_lg()
-                .hover(|it| it.bg(tones.hover).text_color(tones.cool.text))
+                .hover(|it| it.bg(tones.hover).text_color(tones.ink.text))
                 .when(is_shown, |it| it.text_color(tones.ink.text).font_weight(FontWeight::MEDIUM))
                 .child(id)
-                .children(count.map(|count| div().text_color(tones.cool.faint).child(count.to_string())))
+                .children(count.map(|count| div().text_color(tones.ink.faint).child(count.to_string())))
                 .on_click(cx.listener(move |this, _, _, cx| {
                     this.sidebars.view = view;
                     cx.notify();
@@ -147,7 +146,7 @@ impl Workspace {
         let tools: Vec<_> = tools.collect();
         v_flex()
             .size_full()
-            .text_color(tones.cool.soft)
+            .text_color(tones.ink.soft)
             .child(self.bar_header(Bar::Sessions, views, cx))
             .child(
                 div()
@@ -200,7 +199,7 @@ impl Workspace {
             .px(px(WITHIN + AROUND))
             .gap(px(9.0))
             .rounded(CORNER)
-            .hover(|row| row.bg(tones.hover).text_color(tones.cool.text))
+            .hover(|row| row.bg(tones.hover).text_color(tones.ink.text))
             .child(Icon::new(IconName::Plus).size(px(14.0)))
             .child(div().flex_1().child("New session"))
             .children(keys_of(&OpenFolder, cx))
@@ -218,7 +217,7 @@ impl Workspace {
         let here = self.pane(cx);
         let title = |words: &'static str, cx: &App| {
             let title = h_flex().h_full().px(px(WITHIN)).text_size(px(12.0)).font_weight(FontWeight::MEDIUM);
-            let title = title.text_color(cx.tones().cool.faint).child(words);
+            let title = title.text_color(cx.tones().ink.faint).child(words);
             Row { id: words.into(), height: TITLE, content: title.into_any_element() }
         };
         let mut groups = Vec::new();
@@ -243,7 +242,7 @@ impl Workspace {
 
     fn render_session(&self, session: &Session, is_here: bool, cx: &mut Context<Self>) -> AnyElement {
         let tones = *cx.tones();
-        let ink = if is_here { tones.ink } else { tones.cool };
+        let ink = if is_here { tones.ink } else { tones.ink };
         let (id, name, this) = (session.id, SharedString::from(session.name.clone()), cx.entity());
         h_flex()
             .id(("session", id))
@@ -297,7 +296,7 @@ impl Workspace {
         let (id, agent, here) = (pane.id, pane.agent.as_ref()?, self.pane(cx));
         let is_here = here == Some(id);
         let tones = *cx.tones();
-        let ink = if is_lit { tones.ink } else { tones.cool };
+        let ink = if is_lit { tones.ink } else { tones.ink };
         // One with nothing to say of itself needs no line for that.
         let says = agents::own_words(agent);
         let beside = within.map_or_else(|| agents::state_in_words(agent.state), |session| session.name.clone().into());
@@ -352,16 +351,14 @@ impl Workspace {
     }
 }
 
-/// What a group's rows lie on: a sheet as the panes are, in the light where the user is, and before amber where an agent
-/// asks.
+/// What a group's rows lie on: a plate, which is lit where the user is, and amber where an agent asks.
 fn render_sheet(group: Group, frame: Bounds<Pixels>, window: &mut Window, cx: &mut App) -> AnyElement {
     let tones = *cx.tones();
     let lit = fade(ElementId::from((group.id.clone(), "lit")), group.is_here, motion::SHINE, window, cx);
-    let around = light::around_small(lit, group.asks, cx);
-    // They are small and many, so a line helps to tell where each ends.
-    let edge = light::edge(if group.asks { tones.asks.light.opacity(0.34) } else { tones.line });
-    let sheet =
-        Sheet { frame, corner: CORNER, lit, around, edge: Some(edge), is_bare: false }.render(div(), cx).id(group.id);
+    let plate = light::plate(group.asks, &tones);
+    let layer = || div().absolute().inset_0().rounded(CORNER);
+    let sheet = placed(frame).id(group.id).rounded(CORNER).child(layer().bg(plate.rest).shadow(light::around_plate(group.asks, &tones)));
+    let sheet = sheet.child(layer().bg(plate.lit).opacity(lit));
     let Some((id, index)) = group.session else { return sheet.into_any_element() };
     sheet
         .drag_over::<DraggedSession>(move |sheet, _, _, _| sheet.bg(tones.select))

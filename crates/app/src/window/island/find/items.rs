@@ -14,7 +14,6 @@ use crate::search::{self, Place};
 use crate::ui::elapsed;
 use crate::window::agents;
 use crate::window::commands::{self, COMMANDS};
-use crate::window::config::Config;
 use crate::window::theme;
 use crate::window::top;
 
@@ -276,14 +275,12 @@ pub fn runs(answer: &Value) -> Vec<Item> {
     runs.collect()
 }
 
-pub fn themes(config: &Config) -> Vec<Item> {
-    let themes = theme::all(config).into_iter();
-    themes
-        .map(|theme| {
-            let detail = if theme.is_dark() { "dark" } else { "light" };
-            Item::new("Themes", IconName::Palette, theme.name.clone(), Act::Theme(theme.name)).detail(detail)
-        })
-        .collect()
+pub fn themes(cx: &App) -> Vec<Item> {
+    let themes = theme::known(cx).all.iter().map(|theme| {
+        let detail = if theme.mode == theme::Mode::Dark { "dark" } else { "light" };
+        Item::new("Themes", IconName::Palette, theme.name.clone(), Act::Theme(theme.id.clone())).detail(detail)
+    });
+    themes.collect()
 }
 
 fn name(path: &Path) -> String {

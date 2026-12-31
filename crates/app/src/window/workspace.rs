@@ -13,6 +13,7 @@ use casterm_proto::{Ask, Event, Pane, PaneId, Request, Session, SessionId, Side,
 use gpui_kit::component::notification::Notification;
 use gpui_kit::component::{ActiveTheme, WindowExt};
 
+use gpui_kit::prelude::FluentBuilder;
 use gpui_kit::*;
 use serde_json::Value;
 
@@ -23,6 +24,7 @@ use super::closing::close_pane;
 use super::commands::*;
 use super::config::{self, Config};
 use super::files::Files;
+use super::glass::Glass;
 use super::hub::{self, Hub, HubEvent, ask_for_text, request, state};
 use super::island::{Around, Island, Mode, Note};
 use super::motion::{self, fade};
@@ -44,6 +46,7 @@ pub struct Workspace {
     views: HashMap<PaneId, PaneView>,
     /// Tell the daemon where the user is, as a pane gets the focus.
     focus_watches: HashMap<PaneId, Subscription>,
+    glass: Glass,
     pub island: Entity<Island>,
     pub sidebars: Sidebars,
     pub above: Above,
@@ -111,6 +114,7 @@ impl Workspace {
             title: String::new(),
             views: HashMap::new(),
             focus_watches: HashMap::new(),
+            glass: Glass::lay(window),
             island,
             sidebars: Sidebars::new(files),
             above: Above::new(cx),
@@ -807,6 +811,7 @@ impl Focusable for Workspace {
 impl Render for Workspace {
     fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
         self.follow_focus(window, cx);
+        self.glass.follow(cx);
         if !cx.has_active_drag() {
             self.carrying = None;
         }
@@ -844,8 +849,8 @@ impl Render for Workspace {
         self.with_commands(root, cx)
             .size_full()
             .relative()
-            .bg(cx.tones().ground.paint())
-            .text_color(cx.tones().cool.text)
+            .when(!self.glass.is_laid(), |root| root.bg(Hsla::from(cx.look().backdrop.plain)))
+            .text_color(cx.tones().ink.text)
             .text_size(cx.theme().font_size)
             // Behind all else, which has what is let go before it.
             .child(self.render_hearing(cx))

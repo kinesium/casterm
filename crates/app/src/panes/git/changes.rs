@@ -231,7 +231,7 @@ impl GitPane {
             },
         ));
         // Over the counts, which matter less while the row is pointed at.
-        let button = div().absolute().right(px(4.0)).rounded(px(7.0)).bg(cx.tones().raised).child(button);
+        let button = div().absolute().right(px(4.0)).rounded(px(7.0)).bg(cx.tones().over).child(button);
         button.invisible().group_hover(group, |button| button.visible())
     }
 
@@ -271,7 +271,7 @@ impl GitPane {
             .child(
                 div()
                     .rounded(px(10.0))
-                    .bg(cx.tones().well)
+                    .bg(cx.tones().hollow)
                     .px(px(3.0))
                     .child(Textarea::new(&self.message).appearance(false)),
             )

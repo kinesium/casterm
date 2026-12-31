@@ -31,6 +31,11 @@ pub fn config() -> PathBuf {
     home().join("config.toml")
 }
 
+/// The user's own themes, a file each.
+pub fn themes() -> PathBuf {
+    home().join("themes")
+}
+
 pub fn state() -> PathBuf {
     home().join("state.json")
 }

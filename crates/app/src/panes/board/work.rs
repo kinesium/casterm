@@ -479,7 +479,7 @@ impl WorkBoard {
         cx: &mut Context<Self>,
     ) -> AnyElement {
         look::column(name(column), count, add, cx)
-            .child(look::cards(column as usize, cx).children(cards))
+            .child(look::cards(column as usize).children(cards))
             .into_any_element()
     }
 

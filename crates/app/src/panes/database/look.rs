@@ -149,7 +149,7 @@ impl DatabasePane {
                 .p(px(12.0))
                 .gap(px(9.0))
                 .rounded(px(10.0))
-                .bg(tones.well)
+                .bg(tones.hollow)
                 .child(
                     div()
                         .id("changes")
@@ -175,7 +175,7 @@ impl DatabasePane {
     }
 
     fn render_table(&self, name: &str, cx: &mut Context<Self>) -> AnyElement {
-        let well = cx.tones().well;
+        let well = cx.tones().hollow;
         let is_open = self.grid.read(cx).delegate().table.is_some();
         let selected = self.grid.read(cx).selected_cell().map(|(row, _)| row);
         let facts = self.render_facts(cx);

@@ -13,6 +13,7 @@ use gpui_kit::*;
 use serde::{Deserialize, Serialize};
 
 use super::carry;
+use super::glass::Glass;
 use super::hub::{self, Hub, HubEvent, ask, fail, request, state};
 use super::island::{Island, ask_which};
 use super::kept::{self, Frame, Kept};
@@ -269,6 +270,7 @@ fn show(kept: Kept, first: Option<PaneId>, focus: bool, cx: &mut App) -> Task<()
         }),
         // The system would take the window by whatever is at the top of it, also by a tab.
         app_owns_titlebar_drag: true,
+        window_background: Glass::appearance(),
         ..WindowOptions::default()
     };
     let opened = open_window(options, cx, move |window, cx| {
@@ -278,6 +280,8 @@ fn show(kept: Kept, first: Option<PaneId>, focus: bool, cx: &mut App) -> Task<()
             false
         });
         workspace.update(cx, |it, _| it.sidebars.bars = bars);
+        #[cfg(all(feature = "driver", target_os = "macos"))]
+        super::pictured::show_behind(window);
         let island = workspace.read(cx).island.clone();
         let shown = Shown { window: window_handle, workspace: workspace.clone(), island, tabs, place, first };
         cx.global_mut::<Windows>().open.push(shown);
@@ -722,6 +726,7 @@ mod tests {
                 cx.set_global(config.clone());
                 commands::bind(&config, cx);
                 Hub::listen(requests, received, cx);
+                theme::read(cx);
                 theme::apply(&config, None, cx);
                 take_app_commands(cx);
                 start(project, file, cx);

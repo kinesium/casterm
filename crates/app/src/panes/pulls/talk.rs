@@ -235,7 +235,7 @@ impl PullPage {
                 .py(px(6.0))
                 .overflow_hidden()
                 .rounded(px(8.0))
-                .bg(tones.well)
+                .bg(tones.hollow)
                 .font_family(cx.global::<Config>().window.font.clone())
                 .text_size(px(12.0))
                 .children(lines.collect::<Vec<_>>())
@@ -266,7 +266,7 @@ impl PullPage {
         v_flex()
             .gap(px(8.0))
             .when(is_in_place, |it| {
-                it.px(px(13.0)).py(px(10.0)).my(px(4.0)).mx(px(8.0)).rounded(px(10.0)).bg(tones.raised)
+                it.px(px(13.0)).py(px(10.0)).my(px(4.0)).mx(px(8.0)).rounded(px(10.0)).bg(tones.over)
             })
             .children(head)
             .children(fold)
@@ -406,7 +406,7 @@ impl PullPage {
         v_flex()
             .gap(px(7.0))
             .child(
-                div().rounded(px(9.0)).bg(tones.well).px(px(3.0)).child(Textarea::new(&writing.text).appearance(false)),
+                div().rounded(px(9.0)).bg(tones.hollow).px(px(3.0)).child(Textarea::new(&writing.text).appearance(false)),
             )
             .child(h_flex().gap(px(6.0)).children(buttons).child(leave))
     }

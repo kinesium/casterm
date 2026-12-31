@@ -20,7 +20,6 @@ use gpui_kit::component::input::{InputEvent, InputState, TextareaState};
 use gpui_kit::component::{ActiveTheme, Sizable, button::*, h_flex, v_flex};
 use gpui_kit::*;
 
-use crate::panes::InLight;
 use crate::panes::patch::Patch;
 use crate::ui::{Pill, bar, icon_button, pill, tab};
 use crate::window::commands::{OpenPullRequests, SendToAgent};
@@ -99,7 +98,6 @@ impl GitPane {
         pane: PaneId,
         root: PathBuf,
         draft: Draft,
-        light: InLight,
         window: &mut Window,
         cx: &mut Context<Self>,
     ) -> Self {
@@ -115,7 +113,7 @@ impl GitPane {
             message.placeholder("What it does (⌘↩ commits)")
         });
         let search = cx.new(|cx| InputState::new(window, cx).placeholder("Search messages"));
-        let patch = Patch::new(light, cx);
+        let patch = Patch::new(cx);
         let subscriptions = [
             cx.subscribe(&search, |this, _, event: &InputEvent, cx| {
                 if matches!(event, InputEvent::PressEnter { .. }) {

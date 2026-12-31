@@ -87,7 +87,7 @@ impl DatabasePane {
                     .mb(px(6.0))
                     .h(px(28.0))
                     .rounded(px(8.0))
-                    .bg(cx.tones().well)
+                    .bg(cx.tones().hollow)
                     .child(Input::new(&self.find).small().appearance(false).cleanable(true)),
             )
             .child(div().flex_1().min_h_0().px(px(6.0)).child(list.size_full()))
