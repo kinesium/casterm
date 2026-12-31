@@ -18,7 +18,7 @@ It runs any agent CLI, shows which of them work and which wait for you, and work
 - **Questions that come to you.** When an agent asks, its question is at the top of the window with its answers, and ⌘↩ gives the first one from wherever you are.
 - **Every session in view.** ⌘E steps back until all of them are side by side, live, with a glow where someone waits.
 - **A window of glass**, through which what is behind it shows, blurred and bent, with sparks that rise in it or water that drifts over it. Six themes, sliders for how much shows through, how soft it is and how much it bends, and themes of your own as files.
-- **An editor** that saves on its own and works on a file together with your agents, with 25 language servers, which it finds or offers to install, formatters, go to definition and implementations, usages, any symbol of the project, rename, and a Markdown preview.
+- **An editor** that saves on its own and works on a file together with your agents, with 25 language servers, which it finds or offers to install, formatters, completions that you fill in from place to place with a call's parameters above them, go to definition and implementations, usages, any symbol of the project, rename, and a Markdown preview.
 - **Git** like a desktop client: stage by file, hunk or line, and the history as a graph.
 - **Pull requests** through GitHub's own `gh`: read what they say and change, comment on lines, approve and merge them, and open one from your branch. Their checks show as they run, and what a job wrote that failed goes to an agent with one click.
 - **Reviews** of what an agent changed, in one scroll: revert any change, line or file, and put it back. Agents can also ask before an edit, which you change where it stands before you accept it.
@@ -55,6 +55,9 @@ You need Rust and Xcode's command line tools.
 | ⌘J | Go to the agent that waits for you |
 | ⌘P, ⌘⇧P, ⌘⇧F | Go to file, go to symbol in the project, find in files |
 | ⌘B or ⌘ click, ⌘⌥B, ⌥F7, ⇧F6 | Go to definition, to implementations, usages, rename |
+| ⌃Space, ⌘⇧Space | In an editor: show completions, and the parameters of the call |
+| ⌃G, ⌃⌘G | In an editor: select the next place with the same text too, or every one |
+| ⌥⇧↑ and ⌥⇧↓, ⌘⇧K, ⌘/ | In an editor: move the line, delete it, comment it |
 | ⌘↩ | Let the agent that asks go on, in an editor or a diff send the selection to the agent, and in an `.http` file send the request |
 | F7, ⌘⌥Z, ⌘Z | In a review: next change, revert the selected lines, put back what you reverted last |
 | ⌘R, ⌘⇧R, F7 to F9 | Run, debug, and step |
@@ -63,6 +66,7 @@ You need Rust and Xcode's command line tools.
 | ⌘Q, ⌘⌥Q | Quit and leave every program running, or end them too |
 
 Find anything lists every command with its keys, and `[keys]` in the settings (⌘,) changes them.
+A command of the editor has its keys only there: with `"cmd-d" = "duplicate-line"`, ⌘D duplicates the line as in JetBrains' IDEs, and still splits everywhere else.
 In a terminal, every key without ⌘ is the program's, but for Ctrl+Tab.
 Panes, tabs, sessions and the sidebars move by dragging, and what is between them makes them larger and smaller.
 A tab that is put down beside a pane becomes one, and a pane that is put down among the tabs becomes a tab.

@@ -3,7 +3,10 @@
 
 use casterm_term::keys::{single, types};
 /// The kit's own, so that they do in a terminal what they do in text and on web pages.
-pub use gpui_kit::component::input::{Copy, Cut, Paste, Redo, Search as Find, SelectAll, Undo};
+pub use gpui_kit::component::input::{
+    Copy, CopyLineDown, Cut, DeleteLine, MoveLineDown, MoveLineUp, Paste, Redo, Search as Find, SelectAll,
+    SelectAllOccurrences, SelectNextOccurrence, ShowCompletions, ShowSignatureHelp, Undo,
+};
 use gpui_kit::*;
 
 use super::config::Config;
@@ -83,6 +86,14 @@ commands! {
         Copy "copy" "Copy" Some(NOT_THE_KITS), ["cmd-c"];
         Paste "paste" "Paste" Some(NOT_THE_KITS), ["cmd-v"];
         SelectAll "select-all" "Select all" Some(NOT_THE_KITS), ["cmd-a"];
+        ShowCompletions "show-completions" "Show completions" Some(IN_EDITOR), ["ctrl-space", "alt-escape"];
+        ShowSignatureHelp "show-parameters" "Show the parameters of this call" Some(IN_EDITOR), ["cmd-shift-space"];
+        SelectNextOccurrence "select-next-occurrence" "Select the next place with the same text too" Some(IN_EDITOR), ["ctrl-g"];
+        SelectAllOccurrences "select-all-occurrences" "Select every place with the same text" Some(IN_EDITOR), ["ctrl-cmd-g"];
+        MoveLineUp "move-line-up" "Move line up" Some(IN_EDITOR), ["alt-shift-up"];
+        MoveLineDown "move-line-down" "Move line down" Some(IN_EDITOR), ["alt-shift-down"];
+        CopyLineDown "duplicate-line" "Duplicate line" Some(IN_EDITOR), [];
+        DeleteLine "delete-line" "Delete line" Some(IN_EDITOR), ["cmd-shift-k"];
     }
 
     FindAnything "palette" "Find anything" None, ["cmd-k", "cmd-shift-a"];
