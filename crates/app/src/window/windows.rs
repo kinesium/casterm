@@ -478,8 +478,16 @@ pub fn take_over(pane: PaneId, window: AnyWindowHandle, cx: &mut App) -> Option<
     others.into_iter().find_map(|other| other.update(cx, |other, _| other.give_up(pane)))?.leave(cx)
 }
 
-/// Has a browser pane do what an agent asks of its page, in the window that has it or else in the user's.
+/// Does what only a window can.
 fn answer(id: u64, asked: &Request, cx: &mut App) {
+    if *asked == Request::Raise {
+        cx.activate(true);
+        if let Some(users) = users(cx) {
+            let _ = users.window.update(cx, |_, window, _| window.activate_window());
+        }
+        return request(Request::Answer { id, result: Ok(serde_json::Value::Null) }, cx);
+    }
+    // A browser pane does what an agent asks of its page, in the window that has it or else in the user's.
     let Request::Browser { pane: Some(browser), dialog, action } = asked else { return };
     let tab = state(cx).place(*browser).map(|(_, tab)| tab);
     let open = cx.global::<Windows>().open.clone();
@@ -707,6 +715,7 @@ mod tests {
                     mark: Default::default(),
                     tabs: Vec::new(),
                     active_tab: 0,
+                    been: Vec::new(),
                     branch: None,
                 }
             };
@@ -889,6 +898,7 @@ mod tests {
                         mark: Default::default(),
                         tabs: Vec::new(),
                         active_tab: 0,
+                        been: Vec::new(),
                         branch: None,
                     };
                     state.sessions.push(session);

@@ -14,7 +14,7 @@ impl State {
     pub fn focus(&mut self, pane: PaneId) -> Result<()> {
         let (session, tab) = self.place(pane).context("no such pane")?;
         self.active_session = session;
-        self.session_mut(session).context("no such session")?.active_tab = tab;
+        self.session_mut(session).context("no such session")?.go_to(tab);
         let tab = self.tab_mut(tab).context("no such tab")?;
         tab.active_pane = pane;
         tab.zoomed = tab.zoomed.filter(|zoomed| *zoomed == pane);
@@ -69,7 +69,7 @@ impl State {
         } else {
             self.take_out(pane);
             let own = self.add_tab(session, Some(tab), None, pane)?;
-            self.session_mut(session).context("no such session")?.active_tab = own;
+            self.session_mut(session).context("no such session")?.go_to(own);
             own
         };
         index.map_or(Ok(()), |index| self.move_tab(own, index, None))
@@ -136,7 +136,7 @@ impl State {
         let session = self.session_mut(to).context("no such session")?;
         session.tabs.insert(index.min(session.tabs.len()), tab);
         if was_active || from != to {
-            session.active_tab = id;
+            session.go_to(id);
         }
         if from != to {
             self.active_session = to;
@@ -172,8 +172,7 @@ impl State {
             let index = session.tabs.iter().position(|tab| tab.id == id)?;
             let tab = session.tabs.remove(index);
             if session.active_tab == id {
-                let next = session.tabs.get(index).or(session.tabs.last());
-                session.active_tab = next.map_or(0, |tab| tab.id);
+                session.go_back(index);
             }
             Some((session.id, tab))
         })
@@ -200,6 +199,7 @@ mod tests {
             mark: Default::default(),
             tabs: Vec::new(),
             active_tab: 0,
+            been: Vec::new(),
             branch: None,
         };
         let mut state = State { sessions: vec![session(1), session(2)], active_session: 1, ..State::default() };
@@ -226,6 +226,28 @@ mod tests {
         assert!(state.session(2).is_none());
         assert!(state.move_tab(12, 0, Some(2)).is_err());
         assert_eq!(tabs(&state, 1), [12, 21, 11]);
+    }
+
+    #[test]
+    fn a_tab_that_closes_leads_back_to_where_the_user_was() {
+        let mut state = state();
+        state.add_tab(1, None, None, 130).unwrap();
+        let own = |state: &State| state.session(1).unwrap().active_tab;
+        let third = state.place(130).unwrap().1;
+        for pane in [130, 101, 120, 101, 120] {
+            state.focus(pane).unwrap();
+        }
+        assert_eq!(state.session(1).unwrap().been, [third, 11]);
+        state.remove_tab(12);
+        assert_eq!(own(&state), 11);
+        state.remove_tab(11);
+        assert_eq!(own(&state), third);
+
+        // Where they were nowhere else, it is the one that is at its place now.
+        let mut state = self::state();
+        state.add_tab(1, None, None, 130).unwrap();
+        state.remove_tab(11);
+        assert_eq!((own(&state), state.session(1).unwrap().been.len()), (12, 0));
     }
 
     #[test]

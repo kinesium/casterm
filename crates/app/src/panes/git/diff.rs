@@ -93,7 +93,7 @@ impl GitPane {
         let (Some(staged), Some(file)) = (staged, self.patch.files.first()) else { return diff };
         let act = if staged { Act::Unstage } else { Act::Stage };
         let lines = self.patch.selected(cx).map_or(0, |(_, range)| count(file, &range));
-        let (markers, buttons) = (cx.entity(), cx.entity());
+        let (markers, buttons, version) = (cx.entity(), cx.entity(), self.patch.version);
         diff.gutter_markers((0..file.hunks.len()).filter_map(|hunk| {
             let marker = self.patch.marker(hunk, 0, hunk, 0, cx)?;
             Some(marker.with_label(format!("{} this hunk", act.name())))
@@ -106,7 +106,7 @@ impl GitPane {
             let icon = if staged { IconName::SquareMinus } else { IconName::SquarePlus };
             let button = icon_button("act", icon, marker.label().clone()).color(cx.tones().accent);
             let button = button.on_click(move |_, window, cx| {
-                this.update(cx, |this, cx| this.act(act, move |at, _| at == hunk, window, cx));
+                this.update(cx, |this, cx| this.act_on(version, act, move |at, _| at == hunk, window, cx));
             });
             if staged {
                 return button.into_any_element();
@@ -117,7 +117,9 @@ impl GitPane {
                 .context_menu(move |menu, _, _| {
                     let this = discard.clone();
                     menu.item(PopupMenuItem::new("Discard this hunk").on_click(move |_, window, cx| {
-                        this.update(cx, |this, cx| this.act(Act::Discard, move |at, _| at == hunk, window, cx));
+                        this.update(cx, |this, cx| {
+                            this.act_on(version, Act::Discard, move |at, _| at == hunk, window, cx)
+                        });
                     }))
                 })
                 .into_any_element()
@@ -137,6 +139,21 @@ impl GitPane {
             let acts = if staged { vec![Act::Unstage] } else { vec![Act::Discard, Act::Stage] };
             h_flex().gap_1().children((lines > 0).then(|| acts.into_iter().map(button)).into_iter().flatten())
         })
+    }
+
+    /// Does so by a button of the diff that showed as it was drawn. Another one may have come between that and the click,
+    /// as an agent goes on writing, and its hunks are others.
+    fn act_on(
+        &mut self,
+        version: usize,
+        act: Act,
+        chosen: impl Fn(usize, usize) -> bool,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        if self.patch.version == version {
+            self.act(act, chosen, window, cx);
+        }
     }
 
     /// Stages, unstages or discards some of the changed lines, given as hunk and line.

@@ -5,10 +5,14 @@ use std::ops::Range;
 use casterm_proto::paths;
 use casterm_term::{Engine, KeyAction, shell_words};
 use gpui_kit::*;
+#[cfg(target_os = "macos")]
+use objc2::MainThreadMarker;
+#[cfg(target_os = "macos")]
+use objc2_app_kit::NSApplication;
 
 use super::{TerminalView, keys};
 use crate::window::commands::Copy;
-use crate::window::config::Config;
+use crate::window::config::{Config, OptionAsAlt};
 
 impl TerminalView {
     /// Sends what the user typed, and shows the present again if they had scrolled away.
@@ -26,18 +30,24 @@ impl TerminalView {
         cx.notify();
     }
 
-    /// Whether a key is the program's: ⌘ is Casterm's, and what is typed to find something is that field's.
-    fn takes(&self, key: &Keystroke, window: &Window) -> bool {
-        !key.modifiers.platform && self.composing.is_none() && self.focus.is_focused(window)
+    /// Whether what is typed is the program's, rather than that of the field to find something in.
+    fn takes_keys(&self, window: &Window) -> bool {
+        self.composing.is_none() && self.focus.is_focused(window)
     }
 
     pub fn key_down(&mut self, event: &KeyDownEvent, window: &mut Window, cx: &mut Context<Self>) {
-        let option_as_alt = cx.global::<Config>().window.option_as_alt;
+        let option_as_alt = option_is_alt(cx);
         let stroke = &event.keystroke;
-        if !self.takes(stroke, window) {
+        let is_ours = self.takes_keys(window);
+        let Some(engine) = self.engine.as_mut().filter(|_| is_ours) else { return };
+        if let Some(bytes) = keys::in_line(stroke, engine.tells_keys_apart()) {
+            cx.stop_propagation();
+            return self.typed(bytes.to_vec(), cx);
+        }
+        // Any other chord with ⌘ is Casterm's.
+        if stroke.modifiers.platform {
             return;
         }
-        let Some(engine) = &mut self.engine else { return };
         if keys::types_text(stroke, option_as_alt) && !engine.reports_all_keys() {
             // The system's text input delivers it, composed where the language needs it.
             return;
@@ -52,8 +62,8 @@ impl TerminalView {
     }
 
     pub fn key_up(&mut self, event: &KeyUpEvent, window: &mut Window, cx: &mut Context<Self>) {
-        let option_as_alt = cx.global::<Config>().window.option_as_alt;
-        if !self.takes(&event.keystroke, window) {
+        let option_as_alt = option_is_alt(cx);
+        if event.keystroke.modifiers.platform || !self.takes_keys(window) {
             return;
         }
         let Some(engine) = self.engine.as_mut().filter(|engine| engine.reports_releases()) else { return };
@@ -87,6 +97,30 @@ impl TerminalView {
         self.focus.focus(window, cx);
         self.paste_text(&format!("{} ", shell_words(&paths)), cx);
     }
+}
+
+/// Whether the Option key that is held now is Alt.
+fn option_is_alt(cx: &App) -> bool {
+    match cx.global::<Config>().window.option_as_alt {
+        OptionAsAlt::Both => true,
+        OptionAsAlt::Left => !holds_right_option(),
+        OptionAsAlt::Right => holds_right_option(),
+        OptionAsAlt::Neither => false,
+    }
+}
+
+/// Whether it is the Option key at the right, which only the system's own event says.
+#[cfg(target_os = "macos")]
+fn holds_right_option() -> bool {
+    /// `NX_DEVICERALTKEYMASK` of IOKit.
+    const RIGHT_OPTION: usize = 0x40;
+    let app = MainThreadMarker::new().map(NSApplication::sharedApplication);
+    app.and_then(|app| app.currentEvent()).is_some_and(|event| event.modifierFlags().0 & RIGHT_OPTION != 0)
+}
+
+#[cfg(not(target_os = "macos"))]
+fn holds_right_option() -> bool {
+    false
 }
 
 /// Keeps a picture from the clipboard as a file, and answers with its path.

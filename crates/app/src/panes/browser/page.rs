@@ -2,13 +2,14 @@
 //! it, over what the window draws there.
 
 #[cfg(target_os = "macos")]
-pub use self::mac::{Awake, World, dim, leave_keyboard, picture, round, run};
+pub use self::mac::{Awake, World, dim, find, leave_keyboard, picture, round, run};
 #[cfg(not(target_os = "macos"))]
-pub use self::others::{dim, leave_keyboard, picture, round};
+pub use self::others::{dim, find, leave_keyboard, picture, round};
 
 #[cfg(target_os = "macos")]
 mod mac {
     use std::cell::OnceCell;
+    use std::ptr::NonNull;
 
     use block2::RcBlock;
     use objc2::rc::Retained;
@@ -19,7 +20,7 @@ mod mac {
         NSActivityOptions, NSError, NSNumber, NSPoint, NSProcessInfo, NSRect, NSSize, NSString, ns_string,
     };
     use objc2_quartz_core::CACornerMask;
-    use objc2_web_kit::{WKContentWorld, WKSnapshotConfiguration, WKWebView};
+    use objc2_web_kit::{WKContentWorld, WKFindConfiguration, WKFindResult, WKSnapshotConfiguration, WKWebView};
     use wry::{WebView, WebViewExtMacOS as _};
 
     use crate::window::tiles::CORNER;
@@ -38,6 +39,21 @@ mod mac {
     /// Lets some of the pane show through a page.
     pub fn dim(page: &WebView, shown: f32) {
         page.webview().setAlphaValue(shown.into());
+    }
+
+    /// Selects the next place in a page that has some words, or the one before, and says whether there is any.
+    pub fn find(page: &WebView, words: &str, back: bool, tell: impl Fn(bool) + 'static) {
+        let Some(main) = MainThreadMarker::new() else { return };
+        // SAFETY: WebKit gives a result that lives as long as this call.
+        let found = RcBlock::new(move |result: NonNull<WKFindResult>| tell(unsafe { result.as_ref().matchFound() }));
+        // SAFETY: all of it is made and used on the main thread, and WebKit keeps the block until it has called it.
+        unsafe {
+            let how = WKFindConfiguration::new(main);
+            how.setBackwards(back);
+            how.setWraps(true);
+            let words = NSString::from_str(words);
+            page.webview().findString_withConfiguration_completionHandler(&words, Some(&how), &found);
+        }
     }
 
     /// Takes a picture of a page, or of the part of its view given as x, y, width and height, as many pixels wide as
@@ -176,6 +192,11 @@ mod others {
     pub fn leave_keyboard(_: &WebView) {}
 
     pub fn dim(_: &WebView, _: f32) {}
+
+    pub fn find(page: &WebView, words: &str, back: bool, tell: impl Fn(bool) + Send + 'static) {
+        let script = format!("window.find({}, false, {back}, true)", serde_json::json!(words));
+        let _ = page.evaluate_script_with_callback(&script, move |found| tell(found == "true"));
+    }
 
     pub fn picture(_: &WebView, _: Option<[f64; 4]>, _: f64, _: impl Fn(Vec<u8>) + 'static) {}
 }

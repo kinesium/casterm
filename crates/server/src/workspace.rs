@@ -40,7 +40,16 @@ impl Core {
         let folder = root.file_name().map(|name| name.to_string_lossy().into_owned());
         let name = name.or(folder).unwrap_or_else(|| paths::short(&root));
         let (branch, mark) = (casterm_git::branch(&root), self.mark_of(&root));
-        self.state.sessions.push(Session { id, name, root, mark, tabs: Vec::new(), active_tab: 0, branch });
+        self.state.sessions.push(Session {
+            id,
+            name,
+            root,
+            mark,
+            tabs: Vec::new(),
+            active_tab: 0,
+            been: Vec::new(),
+            branch,
+        });
         if self.state.sessions.len() == 1 {
             self.state.active_session = id;
         }

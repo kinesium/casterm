@@ -26,8 +26,6 @@ pub struct ReviewPane {
     patch: Patch,
     /// Every change in the files, as file, hunk and lines, which its mark in the gutter counts.
     changes: Vec<(usize, usize, Range<usize>)>,
-    /// How often they were read, so that a click on what was there before does nothing.
-    reading: usize,
     left_out: Vec<(String, u64)>,
     /// What was reverted here, the last at the end.
     reverted: Vec<Done>,
@@ -80,7 +78,6 @@ impl ReviewPane {
             review,
             patch,
             changes: Vec::new(),
-            reading: 0,
             left_out: Vec::new(),
             reverted,
             empty: Some("Reading what changed".into()),
@@ -115,7 +112,6 @@ impl ReviewPane {
                     Ok((shown, files, diff, left_out)) => {
                         this.empty = files.is_empty().then(|| "Nothing is different".into());
                         this.changes = all_changes(&files);
-                        this.reading += 1;
                         this.left_out = left_out;
                         this.patch.show(diff, files, shown, cx);
                     }
@@ -293,7 +289,7 @@ impl ReviewPane {
                 let lines = count(&self.patch.files[file], &range);
                 (lines > 0).then(|| (range.path().clone(), range, lines))
             });
-        let (marked, headed, reading) = (cx.entity(), cx.entity(), self.reading);
+        let (marked, headed, version) = (cx.entity(), cx.entity(), self.patch.version);
         self.patch
             .draw(cx)
             .gutter_markers(markers)
@@ -308,7 +304,7 @@ impl ReviewPane {
                     .disabled(is_gone)
                     .on_click(move |_, _, cx| {
                         this.update(cx, |this, cx| {
-                            if this.reading == reading {
+                            if this.patch.version == version {
                                 this.revert_change(index, cx);
                             }
                         });
