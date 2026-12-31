@@ -9,7 +9,7 @@ use std::process::Command;
 
 use anyhow::{Context, Result};
 use casterm_proto::request::Kind;
-use casterm_proto::{Pane, PaneContent, PaneId, State, Then, paths};
+use casterm_proto::{Mark, Pane, PaneContent, PaneId, State, Then, paths};
 use casterm_term::{Engine, shell_words};
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
@@ -95,6 +95,22 @@ impl Core {
         });
     }
 
+    /// The mark of a folder, which is written down once it has one.
+    pub(crate) fn mark_of(&mut self, folder: &Path) -> Mark {
+        let before = self.marks.clone();
+        let mark = self.marks.of(folder);
+        if self.marks != before {
+            let marks = serde_json::to_vec_pretty(&self.marks);
+            self.disk.run(move || {
+                let saved = marks.map_err(io::Error::from).and_then(|marks| paths::write(&paths::marks(), marks));
+                if let Err(error) = saved {
+                    eprintln!("the marks are not saved: {error}");
+                }
+            });
+        }
+        mark
+    }
+
     /// Writes everything and waits for it, for a daemon that is about to end.
     fn save_all(&mut self) {
         for (pane, terminal) in &mut self.terminals {
@@ -128,6 +144,10 @@ impl Core {
                 eprintln!("state.json cannot be read: {error}");
                 return;
             }
+        }
+        let folders: Vec<PathBuf> = self.state.sessions.iter().map(|session| session.root.clone()).collect();
+        for (index, folder) in folders.iter().enumerate() {
+            self.state.sessions[index].mark = self.mark_of(folder);
         }
         // Nobody knows any more how long an agent has had to begin.
         self.state.after_turns.retain(|next| next.then != Then::Begin);

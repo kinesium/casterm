@@ -40,6 +40,11 @@ pub fn state() -> PathBuf {
     home().join("state.json")
 }
 
+/// The marks of the folders that were ever sessions.
+pub fn marks() -> PathBuf {
+    home().join("marks.json")
+}
+
 /// The app's windows, as they come back.
 pub fn windows() -> PathBuf {
     home().join("windows.json")

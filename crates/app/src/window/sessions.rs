@@ -1,5 +1,6 @@
-//! The sessions in their sidebar: this window's, each on a sheet of its own with its agents, or every agent there is,
-//! those that wait for the user first. The sheet of the session the user is in is the one in the light.
+//! The sessions in their sidebar: this window's, each with its mark, and its agents hanging from that on a line, or every
+//! agent there is, those that wait for the user first. One plate lies under the row the user is in, and goes with them to
+//! the next.
 
 use casterm_proto::request::Kind;
 use casterm_proto::{AgentState, Pane, Request, Session, SessionId, State};
@@ -16,7 +17,8 @@ use super::commands::{Cast, OpenFolder};
 use super::hub::{request, state};
 use super::island::agents_of;
 use super::light::{self, placed};
-use super::motion::{self, fade};
+use super::marks;
+use super::motion::{self, glide};
 use super::sidebar::{ASIDE, Bar};
 use super::theme::ActiveTones;
 use super::windows;
@@ -24,22 +26,29 @@ use super::workspace::{Workspace, rename_session};
 use crate::panes::TOOLS;
 use crate::ui::{DragLabel, elapsed, icon_button, keys_of, width_of, written};
 
-/// Between two sheets, around the rows on one, and beside what is in those.
-const APART: f32 = 8.0;
-const AROUND: f32 = 4.0;
+/// Between two sessions.
+const APART: f32 = 9.0;
+/// Beside what is in a row.
 const WITHIN: f32 = 10.0;
-/// What a row's second line begins behind, which is the light over it.
-const LIGHT: f32 = 17.0;
+/// From a row's left end: the mark of a session, the line that hangs from it, the marks of agents on that, and the names of
+/// the two.
+const TILE: Pixels = px(26.0);
+const AT_TILE: f32 = 8.0;
+const AT_LINE: f32 = 20.0;
+const AT_LIGHT: f32 = 34.0;
+const AT_NAME: f32 = 44.0;
+const AT_AGENT: f32 = 51.0;
+/// How round the line bends to an agent.
+const BEND: Pixels = px(7.0);
 
-const SESSION: f32 = 32.0;
-const AGENT: f32 = 30.0;
+const SESSION: f32 = 42.0;
+const AGENT: f32 = 26.0;
 const LINE: f32 = 17.0;
 const ANSWERS: f32 = 33.0;
-const TITLE: f32 = 28.0;
+const TITLE: f32 = 26.0;
 const NEW: f32 = 34.0;
 
-const CORNER: Pixels = px(12.0);
-const ROW_CORNER: Pixels = px(8.0);
+const CORNER: Pixels = px(10.0);
 
 #[derive(Clone, Copy, Default, PartialEq, Eq)]
 pub enum View {
@@ -54,14 +63,10 @@ struct DraggedSession {
     name: SharedString,
 }
 
-/// Rows that belong together, on a sheet unless it is `bare`.
+/// Rows that belong together.
 struct Group {
     id: ElementId,
     rows: Vec<Row>,
-    is_bare: bool,
-    /// Whether the user is in it, and whether an agent in it asks.
-    is_here: bool,
-    asks: bool,
     /// The session it is, and its place among the others, for what is dropped on it.
     session: Option<(SessionId, usize)>,
 }
@@ -69,13 +74,19 @@ struct Group {
 struct Row {
     id: ElementId,
     height: f32,
+    /// Whether the user is in what it stands for.
+    is_here: bool,
     content: AnyElement,
 }
 
-impl Group {
-    fn new(id: impl Into<ElementId>, rows: Vec<Row>) -> Self {
-        Self { id: id.into(), rows, is_bare: false, is_here: false, asks: false, session: None }
-    }
+/// How an agent's row hangs in the list.
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum Hangs {
+    /// On the line of its session, which goes on to the next one unless it is the last.
+    Between,
+    Last,
+    /// By itself, with the session it is of.
+    Alone,
 }
 
 impl Workspace {
@@ -98,34 +109,36 @@ impl Workspace {
                 (px(top), px(spring("height", height, motion::SHEET, window, cx).max(0.0)))
             })
         };
-        let (mut sheets, mut rows) = (Vec::new(), Vec::new());
-        let mut at = 0.0;
-        for mut group in groups {
-            let around = if group.is_bare { 0.0 } else { AROUND };
-            let mut end = at + around;
-            for row in std::mem::take(&mut group.rows) {
+        let (mut areas, mut rows, mut here) = (Vec::new(), Vec::new(), None);
+        let (mut at, wide) = (0.0, width - px(2.0 * ASIDE));
+        for group in groups {
+            let mut end = at;
+            for row in group.rows {
                 let (top, height) = place(row.id, end, row.height, window, cx);
-                rows.push(div().absolute().left(px(around)).right(px(around)).top(top).h(height).child(row.content));
+                if row.is_here {
+                    here = Some(Bounds::new(point(px(0.0), px(end)), size(wide, px(row.height))));
+                }
+                rows.push(div().absolute().left_0().right_0().top(top).h(height).child(row.content));
                 end += row.height;
             }
-            if !group.is_bare {
-                let (top, height) = place(group.id.clone(), at, end + around - at, window, cx);
-                let frame = Bounds::new(point(px(0.0), top), size(width - px(2.0 * ASIDE), height));
-                sheets.push(render_sheet(group, frame, window, cx));
-            }
-            at = end + around + APART;
+            let frame = Bounds::new(point(px(0.0), px(at)), size(wide, px(end - at)));
+            areas.extend(group.session.map(|session| render_area(group.id, session, frame, cx)));
+            at = end + APART;
         }
+        // One piece that goes from row to row, below the words of all of them.
+        let plate = here.map(|here| glide("plate", here, None, motion::SHEET, window, cx));
+        let plate = plate.map(|at| placed(at).rounded(CORNER).bg(tones.select.opacity(0.75)));
         let count = agents_of(&state).len();
         let view = |id: &'static str, view: View, count: Option<usize>| {
             let is_shown = self.sidebars.view == view;
             h_flex()
                 .id(id)
-                .h(px(28.0))
-                .px(px(9.0))
+                .h(px(26.0))
+                .px(px(10.0))
                 .gap(px(6.0))
-                .rounded_lg()
+                .rounded_full()
                 .hover(|it| it.bg(tones.hover).text_color(tones.ink.text))
-                .when(is_shown, |it| it.text_color(tones.ink.text).font_weight(FontWeight::MEDIUM))
+                .when(is_shown, |it| it.text_color(tones.ink.text).font_weight(FontWeight::SEMIBOLD))
                 .child(id)
                 .children(count.map(|count| div().text_color(tones.ink.faint).child(count.to_string())))
                 .on_click(cx.listener(move |this, _, _, cx| {
@@ -139,25 +152,19 @@ impl Workspace {
         let tools = TOOLS.iter().filter(|tool| tool.kind.is_some_and(|kind| kind != Kind::Terminal)).map(|tool| {
             let keys = cast.as_ref().map(|cast| format!(" ({cast} {})", tool.letter.to_uppercase()));
             let tip = format!("{}{}", tool.name, keys.unwrap_or_default());
-            let button = icon_button(tool.name, tool.icon, tip).size(px(28.0));
+            let button = icon_button(tool.name, tool.icon, tip).size(px(30.0));
             let button = button.on_click(move |_, window, cx| window.dispatch_action((tool.command)(), cx));
             h_flex().justify_center().child(button)
         });
         let tools: Vec<_> = tools.collect();
         v_flex()
             .size_full()
-            .text_color(tones.ink.soft)
+            .text_color(tones.ink.faint)
             .child(self.bar_header(Bar::Sessions, views, cx))
             .child(
-                div()
-                    .id("rows")
-                    .flex_1()
-                    .min_h_0()
-                    .overflow_y_scroll()
-                    // The light around a sheet has this much room.
-                    .px(px(ASIDE))
-                    .pt(px(APART))
-                    .child(div().relative().w_full().h(px(at)).children(sheets).children(rows)),
+                div().id("rows").flex_1().min_h_0().overflow_y_scroll().px(px(ASIDE)).pt(px(6.0)).child(
+                    div().relative().w_full().h(px(at)).children(areas).children(plate).children(rows),
+                ),
             )
             .child(
                 // Two rows, one below the other.
@@ -167,45 +174,51 @@ impl Workspace {
                     .grid_cols(tools.len().div_ceil(2) as u16)
                     .px(px(8.0))
                     .pt(px(7.0))
-                    .pb(px(12.0))
+                    .pb(px(10.0))
                     .children(tools),
             )
     }
 
     fn session_groups(&self, state: &State, window: &mut Window, cx: &mut Context<Self>) -> Vec<Group> {
-        let here = self.here(state, cx).map(|(session, _)| session.id);
+        let (here, pane) = (self.here(state, cx).map(|(session, _)| session.id), self.pane(cx));
         let mut groups = Vec::new();
         for (index, session) in state.sessions.iter().enumerate() {
             let panes = self.panes(session, cx);
             if panes.is_empty() {
                 continue;
             }
+            let agents = panes.iter().filter_map(|pane| state.panes.get(pane)).filter(|pane| pane.agent.is_some());
+            let agents: Vec<&Pane> = agents.collect();
+            // The user is in the row of the agent they are in, or else in that of the session.
             let is_here = here == Some(session.id);
+            let is_whole = is_here && !agents.iter().any(|agent| Some(agent.id) == pane);
             let mut rows = vec![Row {
                 id: ("session", session.id).into(),
                 height: SESSION,
-                content: self.render_session(session, is_here, cx),
+                is_here: is_whole,
+                content: self.render_session(session, is_here, !agents.is_empty(), cx),
             }];
-            let agents = panes.iter().filter_map(|pane| state.panes.get(pane)).filter(|pane| pane.agent.is_some());
-            rows.extend(agents.filter_map(|pane| self.agent_row(pane, None, is_here, state, window, cx)));
-            let asks = state.urgency(&panes) == Some(AgentState::Blocked);
-            let place = Some((session.id, index));
-            groups.push(Group { is_here, asks, session: place, ..Group::new(("sheet", session.id), rows) });
+            for (place, pane) in agents.iter().enumerate() {
+                let hangs = if place + 1 == agents.len() { Hangs::Last } else { Hangs::Between };
+                rows.extend(self.agent_row(pane, hangs, state, window, cx));
+            }
+            groups.push(Group { id: ("area", session.id).into(), rows, session: Some((session.id, index)) });
         }
         let tones = *cx.tones();
         let new = h_flex()
             .id("new-session")
             .h_full()
-            .px(px(WITHIN + AROUND))
-            .gap(px(9.0))
+            .pl(px(AT_TILE + 6.0))
+            .pr(px(WITHIN))
+            .gap(px(16.0))
             .rounded(CORNER)
             .hover(|row| row.bg(tones.hover).text_color(tones.ink.text))
             .child(Icon::new(IconName::Plus).size(px(14.0)))
             .child(div().flex_1().child("New session"))
             .children(keys_of(&OpenFolder, cx))
             .on_click(|_, window, cx| window.dispatch_action(Box::new(OpenFolder), cx));
-        let new = Row { id: "new".into(), height: NEW, content: new.into_any_element() };
-        groups.push(Group { is_bare: true, ..Group::new("new-session", vec![new]) });
+        let new = Row { id: "new".into(), height: NEW, is_here: false, content: new.into_any_element() };
+        groups.push(Group { id: "new-session".into(), rows: vec![new], session: None });
         groups
     }
 
@@ -214,60 +227,57 @@ impl Workspace {
         let waiting: Vec<&Pane> = state.waiting().iter().map(|pane| &state.panes[pane]).collect();
         let others = agents_of(state).into_iter().filter(|pane| !waiting.iter().any(|it| it.id == pane.id));
         let (working, idle) = others.partition(|pane| pane.agent_state() == Some(AgentState::Working));
-        let here = self.pane(cx);
         let title = |words: &'static str, cx: &App| {
-            let title = h_flex().h_full().px(px(WITHIN)).text_size(px(12.0)).font_weight(FontWeight::MEDIUM);
+            let title = h_flex().h_full().px(px(WITHIN)).text_size(px(12.0));
             let title = title.text_color(cx.tones().ink.faint).child(words);
-            Row { id: words.into(), height: TITLE, content: title.into_any_element() }
+            Row { id: words.into(), height: TITLE, is_here: false, content: title.into_any_element() }
         };
         let mut groups = Vec::new();
         for (words, panes) in [("Waiting for you", waiting), ("Working", working), ("Idle", idle)] {
             if panes.is_empty() {
                 continue;
             }
-            let is_here = panes.iter().any(|pane| Some(pane.id) == here);
-            let asks = panes.iter().any(|pane| pane.agent_state() == Some(AgentState::Blocked));
             let mut rows = vec![title(words, cx)];
             for pane in panes {
-                let session = state.place(pane.id).and_then(|(session, _)| state.session(session));
-                rows.extend(self.agent_row(pane, session, is_here, state, window, cx));
+                rows.extend(self.agent_row(pane, Hangs::Alone, state, window, cx));
             }
-            groups.push(Group { is_here, asks, ..Group::new(format!("group {words}"), rows) });
+            groups.push(Group { id: format!("group {words}").into(), rows, session: None });
         }
         if groups.is_empty() {
-            groups.push(Group { is_bare: true, ..Group::new("none", vec![title("No agent is open", cx)]) });
+            groups.push(Group { id: "none".into(), rows: vec![title("No agent is open", cx)], session: None });
         }
         groups
     }
 
-    fn render_session(&self, session: &Session, is_here: bool, cx: &mut Context<Self>) -> AnyElement {
+    fn render_session(&self, session: &Session, is_here: bool, has_agents: bool, cx: &mut Context<Self>) -> AnyElement {
         let tones = *cx.tones();
-        let ink = if is_here { tones.ink } else { tones.ink };
         let (id, name, this) = (session.id, SharedString::from(session.name.clone()), cx.entity());
-        h_flex()
+        let tile = marks::tile(&session.mark, TILE).absolute().left(px(AT_TILE)).top((px(SESSION) - TILE) / 2.0);
+        let foot = placed(Bounds::new(point(px(AT_LINE), px(SESSION - 5.0)), size(px(1.0), px(5.0))));
+        v_flex()
             .id(("session", id))
+            .relative()
             .h_full()
-            .px(px(WITHIN))
-            .gap_2()
-            .justify_between()
-            .rounded(ROW_CORNER)
-            .hover(|row| row.bg(tones.hover))
+            .justify_center()
+            .pl(px(AT_NAME))
+            .pr(px(WITHIN))
+            .rounded(CORNER)
+            .hover(|row| row.bg(tones.hover.opacity(0.8)))
+            .child(tile)
+            .children(has_agents.then(|| foot.bg(line_of(cx))))
             .child(
                 div()
-                    .flex_none()
-                    .max_w(relative(0.7))
                     .truncate()
-                    .text_size(px(14.0))
+                    .text_size(px(13.5))
+                    .line_height(px(17.0))
                     .font_weight(FontWeight::SEMIBOLD)
-                    .text_color(ink.text)
+                    .text_color(tones.ink.text)
                     .child(name.clone()),
             )
-            .children(
-                session
-                    .branch
-                    .clone()
-                    .map(|branch| div().min_w_0().truncate().text_size(px(12.0)).text_color(ink.faint).child(branch)),
-            )
+            .children(session.branch.clone().map(|branch| {
+                let ink = if is_here { tones.ink.soft } else { tones.ink.faint };
+                div().truncate().text_size(px(12.0)).line_height(px(17.0)).text_color(ink).child(branch)
+            }))
             .on_click(cx.listener(move |this, _, _, cx| this.go_to_session(id, cx)))
             .on_drag(DraggedSession { id, name }, |dragged, grip, _, cx| {
                 cx.new(|_| DragLabel::new(dragged.name.clone(), grip))
@@ -282,13 +292,11 @@ impl Workspace {
             .into_any_element()
     }
 
-    /// An agent on a sheet: what it is, since when it does what it does, and its question with the answers to it. Among
-    /// those of other sessions it has the name of its own.
+    /// An agent: what it is, since when it does what it does, and its question with the answers to it.
     fn agent_row(
         &self,
         pane: &Pane,
-        within: Option<&Session>,
-        is_lit: bool,
+        hangs: Hangs,
         state: &State,
         window: &mut Window,
         cx: &mut Context<Self>,
@@ -296,7 +304,8 @@ impl Workspace {
         let (id, agent, here) = (pane.id, pane.agent.as_ref()?, self.pane(cx));
         let is_here = here == Some(id);
         let tones = *cx.tones();
-        let ink = if is_lit { tones.ink } else { tones.ink };
+        let within = state.place(id).and_then(|(session, _)| state.session(session)).filter(|_| hangs == Hangs::Alone);
+        let (at_light, at_words) = if within.is_some() { (WITHIN, WITHIN + 17.0) } else { (AT_LIGHT, AT_AGENT) };
         // One with nothing to say of itself needs no line for that.
         let says = agents::own_words(agent);
         let beside = within.map_or_else(|| agents::state_in_words(agent.state), |session| session.name.clone().into());
@@ -304,10 +313,10 @@ impl Workspace {
         let says_in = match agent.state {
             AgentState::Blocked => tones.asks.ink,
             AgentState::Failed => tones.failed.ink,
-            _ => ink.faint,
+            _ => tones.ink.faint,
         };
         // A question has room for a second line.
-        let room = f32::from(self.sidebars.bars.width(Bar::Sessions, window)) - 2.0 * (ASIDE + AROUND + WITHIN) - LIGHT;
+        let room = f32::from(self.sidebars.bars.width(Bar::Sessions, window)) - 2.0 * ASIDE - at_words - WITHIN;
         let is_long =
             |says: &SharedString| f32::from(width_of(says, FontWeight::NORMAL, window, cx)) * 12.0 / 13.0 > room;
         let lines = match &says {
@@ -316,61 +325,76 @@ impl Workspace {
             None => 0,
         };
         let answers = agents::answers(id, state, Offer::YesOrNo, here, cx);
-        let height = AGENT + LINE * lines as f32 + if answers.is_some() { ANSWERS } else { 0.0 };
-        let chosen = fade(("in-agent", id), is_here, motion::SHINE, window, cx);
+        let below = LINE * lines as f32 + if answers.is_some() { ANSWERS } else { 0.0 };
+        let height = AGENT + below + if below > 0.0 { 4.0 } else { 0.0 };
         let first = h_flex()
             .h(px(18.0))
-            .gap(px(9.0))
-            .child(agents::light(agent.state, cx))
-            .child(div().flex_none().font_weight(FontWeight::MEDIUM).text_color(ink.text).child(agents::name(agent)))
-            .child(div().flex_1().min_w_0().truncate().text_color(ink.faint).child(beside))
-            .child(div().flex_none().text_size(px(12.0)).text_color(ink.faint).child(elapsed(agent.since)));
+            .gap(px(8.0))
+            .child(
+                div()
+                    .flex_none()
+                    .text_color(if is_here { tones.ink.text } else { tones.ink.soft })
+                    .when(is_here, |name| name.font_weight(FontWeight::MEDIUM))
+                    .child(agents::name(agent)),
+            )
+            .children(within.map(|session| marks::small(&session.mark)))
+            .child(div().flex_1().min_w_0().truncate().text_size(px(12.0)).child(beside))
+            .child(div().flex_none().text_size(px(12.0)).text_color(tones.ink.hint).child(elapsed(agent.since)));
         let says = says.map(|says| {
-            let line = div().ml(px(LIGHT)).text_size(px(12.0)).line_height(px(LINE)).text_color(says_in).child(says);
+            let line = div().text_size(px(12.0)).line_height(px(LINE)).text_color(says_in).child(says);
             if lines == 1 { line.truncate() } else { line.text_ellipsis().line_clamp(lines) }
         });
+        let light = div().absolute().left(px(at_light)).top(px((AGENT - 8.0) / 2.0)).child(agents::light(agent.state, cx));
         let content = div()
             .id(("agent", id))
             .relative()
             .h_full()
             .overflow_hidden()
-            .rounded(ROW_CORNER)
-            .hover(|row| row.bg(tones.hover))
-            .child(div().absolute().inset_0().rounded(ROW_CORNER).bg(tones.select).opacity(chosen))
+            .rounded(CORNER)
+            .hover(|row| row.bg(tones.hover.opacity(0.8)))
+            .children((hangs != Hangs::Alone).then(|| render_line(hangs == Hangs::Last, cx)))
+            .child(light)
             .child(
                 div()
                     .relative()
-                    .px(px(WITHIN))
-                    .pt(px(6.0))
+                    .pl(px(at_words))
+                    .pr(px(WITHIN))
+                    .pt(px((AGENT - 18.0) / 2.0))
                     .child(first)
                     .children(says)
-                    .children(answers.map(|answers| answers.ml(px(LIGHT)).mt(px(5.0)))),
+                    .children(answers.map(|answers| answers.mt(px(5.0)))),
             )
             .on_click(move |_, _, cx| windows::go_to(id, cx));
-        Some(Row { id: ("agent", id).into(), height, content: content.into_any_element() })
+        Some(Row { id: ("agent", id).into(), height, is_here, content: content.into_any_element() })
     }
 }
 
-/// What a group's rows lie on: a plate, which is lit where the user is, and amber where an agent asks.
-fn render_sheet(group: Group, frame: Bounds<Pixels>, window: &mut Window, cx: &mut App) -> AnyElement {
-    let tones = *cx.tones();
-    let lit = fade(ElementId::from((group.id.clone(), "lit")), group.is_here, motion::SHINE, window, cx);
-    let plate = light::plate(group.asks, &tones);
-    let layer = || div().absolute().inset_0().rounded(CORNER);
-    let sheet = placed(frame)
-        .id(group.id)
+fn line_of(cx: &App) -> Hsla {
+    cx.tones().ink.text.opacity(0.3)
+}
+
+/// The line on which an agent hangs, which bends to it and goes on to the next one.
+fn render_line(is_last: bool, cx: &App) -> Div {
+    let middle = px(AGENT / 2.0);
+    let bend = div().absolute().left_0().top_0().w(px(AT_LIGHT - AT_LINE - 5.0)).h(middle);
+    let bend = bend.border_l_1().border_b_1().rounded_bl(BEND).border_color(line_of(cx));
+    let goes_on = div().absolute().left_0().top(middle - BEND).bottom_0().w(px(1.0)).bg(line_of(cx));
+    div().absolute().left(px(AT_LINE)).top_0().bottom_0().child(bend).children((!is_last).then_some(goes_on))
+}
+
+/// The place of a session, on which others and tabs are put down.
+fn render_area(id: ElementId, (session, index): (SessionId, usize), at: Bounds<Pixels>, cx: &App) -> AnyElement {
+    let lit = cx.tones().accent.opacity(0.16);
+    placed(at)
+        .id(id)
         .rounded(CORNER)
-        .child(layer().bg(plate.rest).shadow(light::around_plate(group.asks, &tones)));
-    let sheet = sheet.child(layer().bg(plate.lit).opacity(lit));
-    let Some((id, index)) = group.session else { return sheet.into_any_element() };
-    sheet
-        .drag_over::<DraggedSession>(move |sheet, _, _, _| sheet.bg(tones.select))
-        .drag_over::<DraggedTab>(move |sheet, _, _, _| sheet.bg(tones.select))
+        .drag_over::<DraggedSession>(move |area, _, _, _| area.bg(lit))
+        .drag_over::<DraggedTab>(move |area, _, _, _| area.bg(lit))
         .on_drop(move |dragged: &DraggedSession, _, cx| {
             request(Request::MoveSession { session: dragged.id, index }, cx);
         })
         .on_drop(move |dragged: &DraggedTab, _, cx| {
-            request(Request::MoveTab { tab: dragged.id, index: usize::MAX, session: Some(id) }, cx);
+            request(Request::MoveTab { tab: dragged.id, index: usize::MAX, session: Some(session) }, cx);
         })
         .into_any_element()
 }

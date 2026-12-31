@@ -11,7 +11,7 @@ use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
 use anyhow::{Context, Result, anyhow};
 use casterm_lang::{Debugger, Languages};
 use casterm_proto::terminal::{Colors, Size};
-use casterm_proto::{Event, Location, PaneId, Request, State, paths};
+use casterm_proto::{Event, Location, Marks, PaneId, Request, State, paths};
 use flume::{Receiver, RecvTimeoutError, Sender};
 use serde_json::Value;
 use tokio::sync::mpsc::UnboundedSender;
@@ -72,6 +72,8 @@ pub(crate) struct Listener {
 
 pub(crate) struct Core {
     pub state: State,
+    /// The marks of all folders that were ever sessions.
+    pub marks: Marks,
     /// The state as the windows know it.
     told: State,
     pub terminals: HashMap<PaneId, Terminal>,
@@ -123,6 +125,10 @@ impl Core {
         let (languages, debugger) = crate::code::start(&messages, &runtime, &config);
         Ok(Self {
             state: State::default(),
+            marks: std::fs::read(paths::marks())
+                .ok()
+                .and_then(|marks| serde_json::from_slice(&marks).ok())
+                .unwrap_or_default(),
             told: State::default(),
             terminals: HashMap::new(),
             agents: Agents::new(config.agents.clone())?,
