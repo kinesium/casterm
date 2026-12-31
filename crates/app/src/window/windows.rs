@@ -12,11 +12,12 @@ use casterm_proto::{Event, PaneId, Request, SessionId, State, Tab, TabId, paths}
 use gpui_kit::*;
 use serde::{Deserialize, Serialize};
 
-use super::carry;
+use super::carry::{self, Carried};
 use super::glass::Glass;
 use super::hub::{self, Hub, HubEvent, ask, fail, request, state};
 use super::island::{Island, ask_which};
 use super::kept::{self, Frame, Kept};
+use super::screens;
 use super::theme;
 use super::top;
 use super::workspace::Workspace;
@@ -41,6 +42,8 @@ struct Windows {
     kept: Vec<Kept>,
     /// Writes them down in a moment.
     keeping: Option<Task<()>>,
+    /// The pane the user put down in another window, where they go once it is there.
+    put: Option<(PaneId, AnyWindowHandle)>,
 }
 
 /// How long the windows change before they are written down.
@@ -57,8 +60,16 @@ struct Shown {
     tabs: Vec<TabId>,
     /// The one it shows; nothing while it has none.
     place: Option<Place>,
-    /// The pane it opened for, until the state has it.
-    first: Option<PaneId>,
+    /// The pane whose tab it is to have.
+    awaits: Option<Awaited>,
+}
+
+/// A pane that gets a tab for a window, until the state has that.
+#[derive(Clone, Copy)]
+struct Awaited {
+    pane: PaneId,
+    /// The tab it is in until then, unless it is new.
+    leaves: Option<TabId>,
 }
 
 /// Where a window is.
@@ -106,7 +117,8 @@ impl Shown {
     fn nearest(&self, state: &State) -> Option<Place> {
         let gone = self.place?;
         let (before, after) = self.tabs.split_at(self.tabs.iter().position(|tab| *tab == gone.tab)?);
-        let place = |tab: &TabId| Place::at(*tab, state);
+        // It may only be gone from this window.
+        let place = |tab: &TabId| Place::at(*tab, state).filter(|place| place.tab != gone.tab);
         nearest(gone.session, after.iter().filter_map(place), before.iter().filter_map(place))
     }
 }
@@ -116,7 +128,7 @@ impl Windows {
     /// nothing left to show.
     fn settle(&mut self, state: &State) {
         let Some(users) = self.open.len().checked_sub(1) else { return };
-        self.give_first_tabs(state);
+        self.give_awaited(state);
         let user = state.focused().and_then(|pane| Some((state.place(pane)?.1, pane)));
         let before = std::mem::replace(&mut self.user, user);
         let went = user.filter(|_| user != before).map(|(tab, _)| tab);
@@ -135,12 +147,16 @@ impl Windows {
         }
     }
 
-    /// Gives each new window the tab it opened for, once the state has it.
-    fn give_first_tabs(&mut self, state: &State) {
+    /// Gives each window the tab it waits for, once the state has it.
+    fn give_awaited(&mut self, state: &State) {
         for index in 0..self.open.len() {
-            // A state that has given out the pane's id but has no such pane is from after the pane closed.
-            let first = self.open[index].first.take_if(|pane| *pane <= state.last_id);
-            if let Some((_, tab)) = first.and_then(|pane| state.place(pane)) {
+            let tab = |awaited: &Awaited| state.place(awaited.pane).map(|(_, tab)| tab);
+            let is_there = |awaited: &mut Awaited| match tab(awaited) {
+                Some(tab) => Some(tab) != awaited.leaves,
+                // A state that has given out the pane's id but has no such pane is from after the pane closed.
+                None => awaited.pane <= state.last_id,
+            };
+            if let Some(tab) = self.open[index].awaits.take_if(is_there).as_ref().and_then(tab) {
                 self.open.iter_mut().for_each(|shown| shown.tabs.retain(|it| *it != tab));
                 self.open[index].tabs.push(tab);
             }
@@ -241,16 +257,19 @@ pub fn open_another(cx: &mut App) {
     cx.spawn(async move |cx| {
         let opened = opened.await;
         cx.update(|cx| match opened {
-            Ok(opened) => show(Kept { bars, ..Kept::default() }, opened["pane"].as_u64(), true, cx).detach(),
+            Ok(opened) => {
+                let awaits = opened["pane"].as_u64().map(|pane| Awaited { pane, leaves: None });
+                show(Kept { bars, ..Kept::default() }, awaits, true, cx).detach();
+            }
             Err(error) => fail(error, cx),
         });
     })
     .detach();
 }
 
-/// Opens a window: one that comes back, or another one for the tab of a new pane. Without `focus` the user stays where
-/// they are.
-fn show(kept: Kept, first: Option<PaneId>, focus: bool, cx: &mut App) -> Task<()> {
+/// Opens a window: one that comes back, or another one for tabs that were elsewhere or for that of a pane which is to get
+/// one. Without `focus` the user stays where they are.
+fn show(kept: Kept, awaits: Option<Awaited>, focus: bool, cx: &mut App) -> Task<()> {
     let Kept { tabs, place, bars, frame } = kept;
     let (display_id, window_bounds) = match frame {
         Some(frame) => {
@@ -258,7 +277,7 @@ fn show(kept: Kept, first: Option<PaneId>, focus: bool, cx: &mut App) -> Task<()
             (display, Some(bounds))
         }
         // As large as the one the user is in, and a little below it to the right.
-        None if first.is_some() => (None, None),
+        None if awaits.is_some() || !tabs.is_empty() => (None, None),
         None => (None, Some(WindowBounds::centered(None, size(px(1440.0), px(900.0)), cx))),
     };
     let options = WindowOptions {
@@ -286,7 +305,8 @@ fn show(kept: Kept, first: Option<PaneId>, focus: bool, cx: &mut App) -> Task<()
         #[cfg(all(feature = "driver", target_os = "macos"))]
         super::pictured::show_behind(window);
         let island = workspace.read(cx).island.clone();
-        let shown = Shown { window: window_handle, workspace: workspace.clone(), island, tabs, place, first };
+        tabs.iter().for_each(|tab| let_go(*tab, cx));
+        let shown = Shown { window: window_handle, workspace: workspace.clone(), island, tabs, place, awaits };
         cx.global_mut::<Windows>().open.push(shown);
         // Deferred, since the window cannot be reached before it is made.
         cx.defer(follow);
@@ -372,6 +392,149 @@ pub fn go_to(pane: PaneId, cx: &mut App) {
     });
 }
 
+/// Has the window at a spot hold what is carried out of another one, and the rest of them let go of it. Says whether it is
+/// at the pointer there, as one of the tabs.
+pub fn carry_over(from: AnyWindowHandle, over: Option<(Carried, Point<Pixels>, f32)>, cx: &mut App) -> bool {
+    let (mut over, mut is_held) = (over, false);
+    for other in others(from, cx) {
+        let there = other.update(cx, |it, window, cx| {
+            let there = over.and_then(|(what, at, grip)| Some((what, screens::within(window, at, cx)?, grip)));
+            (there.is_some(), it.carry_here(there, cx))
+        });
+        if let Some((true, held)) = there {
+            (over, is_held) = (None, held);
+        }
+    }
+    is_held
+}
+
+/// Puts down what was carried out of a window: in the one at that spot, as if it had been picked up there, or else in one
+/// of its own.
+pub fn put_down(from: AnyWindowHandle, what: Carried, at: Point<Pixels>, cx: &mut App) {
+    let is_down = others(from, cx).into_iter().any(|other| {
+        let put_down = |it: &mut Workspace, window: &mut Window, cx: &mut Context<Workspace>| {
+            let is_there = screens::within(window, at, cx).is_some();
+            if is_there {
+                it.put_down(window, cx);
+            }
+            is_there
+        };
+        other.update(cx, put_down).unwrap_or_default()
+    });
+    if !is_down {
+        open_for(what, Some(at), cx);
+    }
+}
+
+/// The other windows, the one the user was in last first, which is in front.
+fn others(window: AnyWindowHandle, cx: &App) -> Vec<Shown> {
+    cx.global::<Windows>().open.iter().rev().filter(|shown| shown.window != window).cloned().collect()
+}
+
+/// The window the user was in before one.
+pub fn before(window: AnyWindowHandle, cx: &App) -> Option<AnyWindowHandle> {
+    others(window, cx).first().map(|shown| shown.window)
+}
+
+/// Takes the user to a pane once it is in a tab of a window.
+pub fn follow_to(pane: PaneId, window: AnyWindowHandle, cx: &mut App) {
+    cx.global_mut::<Windows>().put = Some((pane, window));
+}
+
+/// Gives a window what was in another one, as a tab, and takes the user there. It goes to a place among the tabs of its
+/// session, or stays where it was among them.
+pub fn take(what: Carried, index: Option<usize>, window: AnyWindowHandle, cx: &mut App) {
+    // Deferred, since the window that has it may be in the middle of a click.
+    cx.defer(move |cx| {
+        let state = state(cx);
+        let Some(pane) = what.pane(&state) else { return };
+        follow_to(pane, window, cx);
+        let tab = whole_tab(what, &state);
+        if let Some(tab) = tab {
+            let_go(tab, cx);
+        }
+        if let Some(shown) = cx.global_mut::<Windows>().open.iter_mut().find(|shown| shown.window == window) {
+            shown.tabs.extend(tab);
+            shown.awaits = tab.is_none().then(|| Awaited { pane, leaves: what.tab(&state) });
+        }
+        match (tab, index) {
+            (Some(tab), Some(index)) => request(Request::MoveTab { tab, index, session: None }, cx),
+            (Some(_), None) => {}
+            (None, index) => pane_to_tab(pane, index, cx),
+        }
+        follow(cx);
+    });
+}
+
+/// Opens a window for what was in another one, as large as that one. The pointer has it by its tabs where it let go, or
+/// else it is a little below the other one.
+pub fn open_for(what: Carried, at: Option<Point<Pixels>>, cx: &mut App) {
+    cx.defer(move |cx| {
+        let state = state(cx);
+        let (tab, leaves) = (whole_tab(what, &state), what.tab(&state));
+        let open = &cx.global::<Windows>().open;
+        let from = open.iter().find(|shown| leaves.is_some_and(|tab| shown.tabs.contains(&tab))).cloned();
+        let (Some(from), Some(pane)) = (from, what.pane(&state)) else { return };
+        // One that is alone in its window has that for itself already.
+        if tab.is_some() && from.tabs.len() == 1 {
+            return;
+        }
+        let as_it_was = |it: &mut Workspace, window: &mut Window, _: &mut Context<Workspace>| {
+            // Of one that fills the screen, it is the size it had before.
+            (window.window_bounds().get_bounds().size, it.strip.held_at(), it.sidebars.bars.closed())
+        };
+        let Some((size, by, bars)) = from.update(cx, as_it_was) else { return };
+        let frame = at.map(|at| Frame::held(at, by, size, cx));
+        let place = tab.and_then(|tab| Place::at(tab, &state));
+        let awaits = tab.is_none().then_some(Awaited { pane, leaves });
+        show(Kept { tabs: tab.into_iter().collect(), place, bars, frame }, awaits, true, cx).detach();
+        if tab.is_none() {
+            pane_to_tab(pane, None, cx);
+        }
+    });
+}
+
+/// Moves a pane to a tab of its own, which a window waits for.
+fn pane_to_tab(pane: PaneId, index: Option<usize>, cx: &mut App) {
+    let moved = ask(Request::PaneToTab { pane, index }, cx);
+    cx.spawn(async move |cx| {
+        if let Err(error) = moved.await {
+            cx.update(|cx| {
+                for shown in &mut cx.global_mut::<Windows>().open {
+                    shown.awaits = shown.awaits.filter(|awaited| awaited.pane != pane);
+                }
+                fail(error, cx);
+                follow(cx);
+            });
+        }
+    })
+    .detach();
+}
+
+/// The tab that something is, also a pane that has one for itself.
+fn whole_tab(what: Carried, state: &State) -> Option<TabId> {
+    let tab = what.tab(state)?;
+    let is_whole = |pane| state.tab(tab).is_some_and(|tab| tab.layout.panes() == [pane]);
+    match what {
+        Carried::Tab(_) => Some(tab),
+        Carried::Pane(pane) => is_whole(pane).then_some(tab),
+    }
+}
+
+/// Takes a tab from the window that has it, which goes to where the user was in it before.
+fn let_go(tab: TabId, cx: &mut App) {
+    let state = state(cx);
+    let open = &cx.global::<Windows>().open;
+    let Some(at) = open.iter().position(|shown| shown.tabs.contains(&tab)) else { return };
+    let session = state.sessions.iter().find(|session| session.tab(tab).is_some());
+    let beneath = session.and_then(|session| open[at].workspace.read(cx).beneath(session, tab, cx)).map(|tab| tab.id);
+    let shown = &mut cx.global_mut::<Windows>().open[at];
+    if shown.place.is_some_and(|place| place.tab == tab) {
+        shown.place = beneath.and_then(|tab| Place::at(tab, &state)).or_else(|| shown.nearest(&state));
+    }
+    shown.tabs.retain(|it| *it != tab);
+}
+
 /// How many files an editor has open besides the one it shows, as far as a window has shown it.
 pub fn other_files(pane: PaneId, cx: &App) -> usize {
     let views = cx.global::<Windows>().open.iter().filter_map(|shown| shown.workspace.read(cx).known_view(pane));
@@ -433,6 +596,12 @@ fn follow(cx: &mut App) {
     let state = state(cx);
     let windows = cx.global_mut::<Windows>();
     windows.settle(&state);
+    let is_there = |(pane, window): &mut (PaneId, AnyWindowHandle)| {
+        let tab = state.place(*pane).map(|(_, tab)| tab);
+        let shown = windows.open.iter().find(|shown| shown.window == *window);
+        shown.is_none_or(|shown| tab.is_some_and(|tab| shown.tabs.contains(&tab)))
+    };
+    let put = windows.put.take_if(is_there);
     windows.awaits_session &= state.sessions.is_empty();
     let is_empty = state.sessions.is_empty() && !windows.awaits_session;
     let (open, folder) = (windows.open.clone(), windows.folder.take());
@@ -442,12 +611,15 @@ fn follow(cx: &mut App) {
     }
     // Without a session every window is empty, and the last one waits for the next.
     let stays = open.iter().rposition(|shown| shown.place.is_some()).unwrap_or(open.len().saturating_sub(1));
-    let is_done = |shown: &Shown| shown.place.is_none() && shown.first.is_none();
+    let is_done = |shown: &Shown| shown.place.is_none() && shown.awaits.is_none();
     for (_, shown) in open.iter().enumerate().filter(|(index, shown)| is_done(shown) && *index != stays) {
         close(shown.window, cx);
     }
     if let Some(folder) = folder.or_else(|| is_empty.then(paths::user_home)) {
         open_first(folder, cx);
+    }
+    if let Some((pane, _)) = put {
+        go_to(pane, cx);
     }
     tell_where(cx);
     keep_soon(cx);
@@ -739,6 +911,22 @@ mod tests {
             Self::open(state, self.folder, None)
         }
 
+        /// A desk with two windows: the one of [`Desk::new`], which is small and where the user is, and one with its tab 12,
+        /// which was carried out of it to the right and lies in part over it. Gives where that is, seen from the first.
+        fn with_two() -> (Self, Bounds<Pixels>) {
+            let mut desk = Self::new();
+            desk.cx.simulate_window_resize(desk.windows()[0], size(px(1100.0), px(600.0)));
+            let (tab, out) = (desk.bounds(("tab", 12u64)).center(), point(px(1200.0), px(60.0)));
+            desk.pull(tab, &[out]);
+            desk.let_go(out);
+            desk.activate(1);
+            assert_eq!((desk.own(0), desk.own(1), desk.state.focused()), (vec![11, 21], vec![12], Some(120)));
+            let [own, other] = [0, 1].map(|at| desk.within(at, |_, window, _| window.bounds()));
+            assert!((out.y - (other.origin - own.origin).y).abs() < px(40.0), "the pointer has it by its top");
+            desk.activate(0);
+            (desk, Bounds::new(other.origin - own.origin, other.size))
+        }
+
         /// Opens the app, on a project when one is given.
         fn open(state: State, folder: tempfile::TempDir, project: Option<PathBuf>) -> Self {
             let cx = TestAppContext::single();
@@ -988,9 +1176,13 @@ mod tests {
 
         /// Where something with an id is in the first window, once nothing moves there.
         fn bounds(&mut self, id: impl Into<ElementId>) -> Bounds<Pixels> {
+            self.bounds_in(0, id)
+        }
+
+        fn bounds_in(&mut self, window: usize, id: impl Into<ElementId>) -> Bounds<Pixels> {
             self.pass(Duration::from_secs(1));
             let id = id.into();
-            self.within(0, |_, window, _| window.find(id).bounds())
+            self.within(window, |_, window, _| window.find(id).bounds())
         }
 
         /// The panes of each tab of a session.
@@ -1590,6 +1782,82 @@ mod tests {
         desk.pull_on(left - point(px(9.0), px(9.0)));
         desk.let_go(left);
         assert_eq!(desk.panes(1).len(), 3);
+    }
+
+    #[test]
+    fn a_tab_is_carried_out_of_its_window_and_into_another_one() {
+        let (mut desk, there) = Desk::with_two();
+        let holds = |desk: &mut Desk, at| desk.within(at, |it, _, _| it.held().is_some_and(|held| held.is_at_pointer));
+        let theirs = desk.bounds_in(1, ("tab", 12u64));
+        let over = there.origin + point(theirs.right() + px(80.0), theirs.center().y);
+        let tab = desk.bounds(("tab", 11u64)).center();
+
+        desk.pull(tab, &[over]);
+        assert_eq!((holds(&mut desk, 0), holds(&mut desk, 1)), (false, true));
+        desk.press("escape");
+        assert!(!holds(&mut desk, 1), "it is put back");
+        desk.let_go(over);
+        assert_eq!((desk.own(0), desk.own(1)), (vec![11, 21], vec![12]));
+
+        desk.pull(tab, &[over]);
+        desk.let_go(over);
+        assert_eq!((desk.own(0), desk.own(1), desk.users()), (vec![21], vec![12, 11], 1));
+        assert_eq!((desk.tabs(), desk.state.focused()), (vec![21, 11], Some(110)));
+    }
+
+    #[test]
+    fn the_last_tab_of_a_window_stays_there_unless_another_window_takes_it() {
+        let (mut desk, there) = Desk::with_two();
+        desk.change(|state| state.remove_tab(11));
+        let (tab, out) = (desk.bounds(("tab", 21u64)).center(), point(px(100.0), px(700.0)));
+        desk.pull(tab, &[out]);
+        desk.let_go(out);
+        assert_eq!((desk.windows().len(), desk.own(0)), (2, vec![21]));
+
+        // The other window shows another session, which it leaves for the tab's.
+        let top = there.origin + point(there.size.width - px(200.0), px(27.0));
+        desk.pull(tab, &[top]);
+        assert!(desk.within(1, |it, _, _| it.lands_here()));
+        desk.let_go(top);
+        assert_eq!((desk.windows().len(), desk.own(0), desk.tabs()), (1, vec![12, 21], vec![21]));
+        assert_eq!(desk.state.session(2).unwrap().tabs.len(), 1, "it is still of its session");
+    }
+
+    #[test]
+    fn a_pane_is_carried_into_another_window_beside_a_pane_or_as_a_tab() {
+        let (mut desk, there) = Desk::with_two();
+        desk.press("cmd-d");
+        let first = desk.state.focused().unwrap();
+        desk.press("cmd-d");
+        let second = desk.state.focused().unwrap();
+
+        let header = desk.bounds(("header", second)).center();
+        let beside = there.origin + point(there.size.width - px(100.0), px(300.0));
+        desk.pull(header, &[beside]);
+        desk.let_go(beside);
+        assert_eq!(desk.state.tab(12).unwrap().layout.panes(), [120, second]);
+        assert_eq!((desk.users(), desk.state.focused()), (1, Some(second)));
+
+        desk.activate(0);
+        let header = desk.bounds(("header", first)).center();
+        let theirs = desk.bounds_in(1, ("tab", 12u64));
+        let over = there.origin + point(theirs.right() + px(80.0), theirs.center().y);
+        desk.pull(header, &[over]);
+        desk.let_go(over);
+        let new = desk.state.last_id;
+        assert_eq!((desk.own(0), desk.own(1)), (vec![11, 21], vec![12, new]));
+        assert_eq!((desk.state.tab(new).unwrap().layout.panes(), desk.users()), (vec![first], 1));
+
+        // The commands do the same with a tab.
+        desk.activate(0);
+        let window = desk.windows()[0];
+        desk.cx.dispatch_action(window, commands::TabToOtherWindow);
+        desk.settle();
+        assert_eq!((desk.own(0), desk.own(1).contains(&11), desk.users()), (vec![21], true, 1));
+        let window = desk.windows()[1];
+        desk.cx.dispatch_action(window, commands::TabToWindow);
+        desk.settle();
+        assert_eq!((desk.own(1), desk.own(2)), (vec![12, new], vec![11]));
     }
 
     #[test]

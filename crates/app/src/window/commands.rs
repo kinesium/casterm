@@ -108,6 +108,8 @@ commands! {
     BalancePanes "balance-panes" "Give every pane the same space" None, ["cmd-alt-="];
     PaneToTab "pane-to-tab" "Move pane to a tab of its own" None, [];
     TabToPane "tab-to-pane" "Move tab into another one, beside its panes" None, [];
+    TabToWindow "tab-to-window" "Move tab to a window of its own" None, [];
+    TabToOtherWindow "tab-to-other-window" "Move tab to the window you were in before" None, [];
     FocusLeft "focus-left" "Go to the pane on the left" None, ["cmd-alt-left"];
     FocusRight "focus-right" "Go to the pane on the right" None, ["cmd-alt-right"];
     FocusUp "focus-up" "Go to the pane above" None, ["cmd-alt-up"];

@@ -159,6 +159,10 @@ A tab and a pane are the same thing in two places, so each becomes the other whe
   A tab brings all its panes along, laid out as they are.
 - While the open tab is carried away from the others, the tab beneath it shows, which is the one the user was in before.
   So two tabs someone goes back and forth between come together in one move.
+- Another window holds what is carried over it as if it had been picked up there, among its tabs or beside a pane.
+  One that shows another session is lit as a whole, since a tab brings its session along.
+- Let go outside of every window, it gets one of its own there, and the pointer has that by the tab.
+  The last tab of a window stays, as it has that already.
 - Escape puts back whatever is dragged, and so does letting go of it where it cannot go.
 - The menus of a tab and of a pane's header do the same without a drag, and so does Find.
 - What is carried is where it was taken, or its name is at the pointer where it is too large for that.

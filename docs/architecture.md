@@ -22,6 +22,7 @@ phone, browser ┘   (WebSocket for these)  └─ state and screens on disk
   A terminal has one size, and a page or a text that is open twice would be two, so each window has tabs of its own and lists no others.
   ⌘N opens one with a new terminal alone, a new tab is in the window it was opened from, and a window closes with its last tab.
   Going to a pane of another window goes to that window.
+  A tab that is carried to another window takes the views of its panes along, and the daemon hears nothing of it.
   Closing a window ends nothing and asks nothing: its tabs go to the window the user was in before, with what only their views had, such as text that could not be saved.
   Quitting closes none: the app writes down each window's tabs and place on the screens in `windows.json`, and opens them all again before it follows the daemon, so that no window takes the tabs of one still to come.
   The daemon knows of one user and of no windows: the window the user was in last follows them, and when an agent opens something in another one, the app tells the daemon where the user still is.
@@ -318,7 +319,7 @@ Each file starts with what it is, so `head -1` of a folder's files is its table 
 | How fast things move | `app/src/window/motion.rs` |
 | Rows, buttons, bars and keys, as they look everywhere | `app/src/ui.rs` |
 | Where panes are in a tab, and how one lies in the glass | `places.rs` and `tiles.rs` in `app/src/window` |
-| How tabs and panes are carried, and become each other | `app/src/window/carry.rs` |
+| How tabs and panes are carried, also to another window, and become each other | `app/src/window/carry.rs`; where windows are on all screens together, `screens.rs` beside it |
 | The tabs and the island's room, and the view from above | `top.rs` and `above.rs` in `app/src/window` |
 | Where the sidebars are and how large, and what is in them | `sidebar.rs`, and `sessions.rs` and `files.rs` beside it |
 | What is asked before something closes | `app/src/window/closing.rs`; what counts as running, `Pty::job` in `server/src/pty.rs` |
